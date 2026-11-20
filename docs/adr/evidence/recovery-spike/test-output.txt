@@ -1,0 +1,34 @@
+--- 0. set-up
+ok    a first row is delivered ({"n":1})
+--- 1. admin surfaces from the platform network
+ok    Kafka's controller port is closed to the platform network (1)
+ok    Kafka's client port is open to the platform network (0)
+ok    the superuser cannot sign in from the platform network (1)
+ok    the replication role cannot sign in from the platform network (1)
+ok    a service role can sign in from the platform network (1)
+ok    Kafka Connect cannot be reached from the platform network (unreachable)
+--- 2. a database outage of ninety seconds
+ok    the connector task does not fail while the database is away (RUNNING)
+ok    it reconnects by itself when the database returns (t)
+ok    and publishing resumes ({"n":1}{"n":2})
+--- 3. a replication slot lost to the size cap, with the supervisor stopped
+ok    Postgres marks the slot lost and keeps it (lost)
+ok    Kafka Connect reports the task as running (RUNNING)
+ok    but the slot is not in use (f)
+ok    and nothing has been published ()
+ok    while Compose calls the container healthy (healthy)
+--- 4. the same, with the supervisor
+ok    the supervisor drops the lost slot and the connector takes a new one (reserved|t)
+ok    the outbox is re-read in commit order and nothing is lost ({"n":1}{"n":2})
+ok    the neighbour, whose slot was lost with it, re-sends in order too ({"n":1}{"n":2}{"n":1}{"n":2})
+      supervisor: 07:19:18 dropped lost slot svc_1_outbox
+      supervisor: 07:19:18 dropped lost slot svc_2_outbox
+--- 5. capabilities
+ok    every container runs with all capabilities dropped (5)
+      /adr-recovery-spike-connect-1 adds back []
+      /adr-recovery-spike-kafka-1 adds back []
+      /adr-recovery-spike-postgres-1 adds back [CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETGID CAP_SETUID]
+      /adr-recovery-spike-probe-1 adds back []
+      /adr-recovery-spike-supervisor-1 adds back []
+all checks passed
+exit=0

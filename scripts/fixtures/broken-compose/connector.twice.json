@@ -1,0 +1,4 @@
+{
+  "database.password": "${file:/run/secrets/debezium_properties:password}",
+  "database.password": "hunter2"
+}
