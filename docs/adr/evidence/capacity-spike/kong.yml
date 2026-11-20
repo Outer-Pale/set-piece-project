@@ -1,0 +1,96 @@
+_format_version: "3.0"
+
+upstreams:
+  - name: svc-a
+    targets:
+      - target: svc-a:8082
+    healthchecks:
+      active:
+        type: http
+        http_path: /readyz
+        healthy: { interval: 2, successes: 1 }
+        unhealthy: { interval: 2, http_failures: 1, tcp_failures: 1, timeouts: 1 }
+
+services:
+  - name: svc-a
+    host: svc-a
+    port: 8082
+    protocol: http
+    routes:
+      - name: svc-a
+        paths: [/api/svc-a]
+    # A service's response is data, never a page: the browser must not guess a type or run it, and a
+    # service sets no cookie. `replace` acts only on a header the service sent and `add` only on one
+    # it did not, so both are needed. Removing a header and adding it again in one plugin leaves it
+    # out: `add` looks at what the service sent, before anything was removed.
+    plugins:
+      - name: response-transformer
+        config:
+          remove:
+            headers: [Set-Cookie]
+          replace:
+            headers:
+              - "X-Content-Type-Options:nosniff"
+              - "Content-Security-Policy:default-src 'none'; sandbox"
+          add:
+            headers:
+              - "X-Content-Type-Options:nosniff"
+              - "Content-Security-Policy:default-src 'none'; sandbox"
+  # Keycloak's own pages, on a host name of their own. Only the paths a sign-in needs are routed.
+  # The administrators' realm, the admin console, the account console, registration and the token
+  # endpoint have no route: edge-auth reaches the token endpoint on the identity network.
+  - name: identity
+    url: http://keycloak:8080
+    routes:
+      - name: identity
+        hosts: [id.platform.example]
+        paths:
+          - /realms/platform/protocol/openid-connect/auth
+          - /realms/platform/login-actions/authenticate
+          - /realms/platform/login-actions/required-action
+          - /resources/
+        strip_path: false
+
+# One script for every route. The audience is the matched service's name, so no route has its own copy.
+plugins:
+  - name: pre-function
+    config:
+      access:
+        - |
+          local http = require "resty.http"
+          local service = kong.router.get_service()
+          -- Keycloak's pages keep their own cookies and are not checked by edge-auth.
+          if service and service.name == "identity" then return end
+          -- Only these request headers go on to a service. Everything else a caller sends is dropped.
+          local allowed = { ["accept"] = true, ["accept-language"] = true, ["content-type"] = true,
+            ["content-length"] = true, ["idempotency-key"] = true, ["if-match"] = true,
+            ["if-none-match"] = true, ["user-agent"] = true, ["host"] = true }
+          local headers, err = kong.request.get_headers(1000)
+          if err == "truncated" then
+            return kong.response.exit(431, { message = "too many headers" })
+          end
+          for name, _ in pairs(headers) do
+            if not allowed[name] then kong.service.request.clear_header(name) end
+          end
+          local httpc = http.new()
+          httpc:set_timeout(2000)
+          local res = httpc:request_uri("http://edge-auth:8081/auth", {
+            method = "GET",
+            headers = {
+              ["cookie"] = headers["cookie"],
+              ["x-target"] = service and service.name or "",
+              ["x-original-method"] = kong.request.get_method(),
+              ["x-original-path"] = kong.request.get_path(),
+              ["x-original-origin"] = headers["origin"],
+              ["x-platform-request"] = headers["x-platform-request"],
+            },
+          })
+          if res and res.status == 200 and res.headers["x-internal-token"] then
+            kong.service.request.set_header("authorization", "Bearer " .. res.headers["x-internal-token"])
+            return
+          end
+          if res and (res.status == 401 or res.status == 403) then
+            return kong.response.exit(res.status, { message = "refused" })
+          end
+          -- No answer, or any other answer: refuse, never pass through.
+          return kong.response.exit(503, { message = "sign-in check unavailable" })

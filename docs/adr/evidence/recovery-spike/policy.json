@@ -1,0 +1,40 @@
+{
+  "networks": {
+    "postgres": [
+      "platform",
+      "admin"
+    ],
+    "kafka": [
+      "platform",
+      "admin"
+    ],
+    "connect": [
+      "admin"
+    ],
+    "supervisor": [
+      "admin"
+    ],
+    "probe": [
+      "platform"
+    ]
+  },
+  "oneShots": [],
+  "capabilities": {
+    "postgres": [
+      "CHOWN",
+      "DAC_OVERRIDE",
+      "FOWNER",
+      "SETGID",
+      "SETUID"
+    ]
+  },
+  "envSecrets": {},
+  "sharedSecrets": {},
+  "stateless": [
+    "supervisor",
+    "probe"
+  ],
+  "adminNetwork": [
+    "supervisor"
+  ]
+}
