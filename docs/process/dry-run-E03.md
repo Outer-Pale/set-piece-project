@@ -32,9 +32,9 @@ With both fixed, the run would get as far as the end of stage 6 and then **park 
 
 ## To unblock a real first night
 
-1. **CI.** Add a minimal workflow that runs `node scripts/adr-check.mjs` on every PR, and later each epic's tests. Then make it a required check on `main` in the repository settings. Only Harry can change the settings. The workflow itself can be its own small PR.
+1. **CI.** Done in this PR: `.github/workflows/ci.yml` runs `adr-check` on every PR and on pushes to `main`. Still needed: make it a required check. The original step was: add a minimal workflow that runs `node scripts/adr-check.mjs` on every PR, and later each epic's tests. Then make it a required check on `main` in the repository settings. Only Harry can change the settings. The workflow itself can be its own small PR.
 2. **Where E03 runs.** One of:
    - **a cloud environment with Docker.** This only works if a cloud environment can run a Docker daemon. If it can't, the cloud can't be the "target host";
    - **the target host itself**, through a Remote Control session or a self-hosted GitHub Actions runner. The host has to stay on overnight, and a Remote Control approval can't be given while Harry is asleep, so a runner is the better fit there.
-   Which machine is "the target host" isn't written down in the sources. Once it is named, the runs follow.
+   **Settled 25 Nov 2026:** Harry named `harry-msi-server` (stacks folder `/opt/stacks`) as the target host. How a nightly run reaches it unattended still has to be proven on the first night.
 3. **E01 in Linear.** P-OUT-1 still shows Backlog, although step 0's work is on `main`. That doesn't block E03 under these rules, because G0 is checked by command.
