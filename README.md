@@ -4,10 +4,10 @@ The overall project repository for Setpiece. It holds the design and decision re
 
 ## Code lives in its own repositories
 
-As master ADR 0002 decides, code goes in separate repositories under the `Outer-Pale` org. They will be **public** (Harry, 25 Nov 2026):
+As master ADR 0002 decides, code goes in separate repositories under the `Outer-Pale` org. They will be **public**, and Harry chose the names on 25 Nov 2026:
 
 | Repository | Holds | Status |
 |---|---|---|
-| the microservice chassis | the `@outer-pale/chassis-*` packages, the service template, the reusable workflows (design: `<chassis repo>`) | not created yet; name to be chosen |
-| the core platform monorepo | the platform's services and their contract packages (design: `<platform repo>`) | not created yet; name to be chosen |
+| `Outer-Pale/chassis` | the `@outer-pale/chassis-*` packages, the service template, the reusable workflows (design: `<chassis repo>`) | not created yet |
+| `Outer-Pale/setpiece` | the platform's services and their contract packages (design: `<platform repo>`, the "Setpiece repository") | not created yet |
 | one per application | each product application | after the skeleton |
