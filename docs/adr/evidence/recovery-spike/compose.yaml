@@ -1,0 +1,161 @@
+# Recovery spike for docs/adr. Throwaway. It tests what the capacity spike left unproven:
+# a failed connector task after a database outage, a replication slot lost to the size cap,
+# admin ports kept off the platform network, and containers with every capability dropped.
+# Run: docker compose up -d --wait && bash run-tests.sh
+name: adr-recovery-spike
+
+x-defaults: &defaults
+  restart: unless-stopped
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  logging:
+    driver: json-file
+    options: { max-size: 10m, max-file: "3" }
+
+networks:
+  platform:
+    ipam: { config: [{ subnet: 172.30.8.0/24 }] }
+  admin:
+    ipam: { config: [{ subnet: 172.30.9.0/24 }] }
+
+volumes:
+  postgres-data: {}
+  kafka-data: {}
+
+services:
+  postgres:
+    <<: *defaults
+    image: postgres:18
+    # The image's entrypoint changes user and owns its data directory, so it needs these back.
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=8
+      - -c
+      - max_wal_senders=8
+      # A small cap, so the test can pass it quickly.
+      - -c
+      - max_slot_wal_keep_size=64MB
+      - -c
+      - max_wal_size=64MB
+      - -c
+      - shared_buffers=128MB
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    networks: [platform, admin]
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./init:/docker-entrypoint-initdb.d:ro
+    mem_limit: 768m
+    memswap_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d svc_2"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+
+  kafka:
+    <<: *defaults
+    image: apache/kafka:4.2.2
+    environment:
+      KAFKA_NODE_ID: "1"
+      KAFKA_PROCESS_ROLES: broker,controller
+      # The controller listener is bound to loopback: nothing else on any network can reach it.
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://127.0.0.1:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@127.0.0.1:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: "1"
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: "1"
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_FLUSH_INTERVAL_MESSAGES: "1"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx512m -XX:+ExitOnOutOfMemoryError
+    networks: [platform, admin]
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    mem_limit: 1g
+    memswap_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+
+  connect:
+    <<: *defaults
+    image: quay.io/debezium/connect:3.7
+    depends_on:
+      kafka: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: connect
+      CONFIG_STORAGE_TOPIC: connect.configs
+      OFFSET_STORAGE_TOPIC: connect.offsets
+      STATUS_STORAGE_TOPIC: connect.statuses
+      CONNECT_CONFIG_PROVIDERS: file
+      CONNECT_CONFIG_PROVIDERS_FILE_CLASS: org.apache.kafka.common.config.provider.FileConfigProvider
+      HEAP_OPTS: -Xms256m -Xmx512m -XX:+ExitOnOutOfMemoryError
+    secrets: [debezium_properties]
+    networks: [admin]
+    mem_limit: 1g
+    memswap_limit: 1g
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8083/connectors > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+
+  # Restarts failed connector tasks and drops lost slots. Compose does neither.
+  supervisor:
+    <<: *defaults
+    image: postgres:18
+    entrypoint: ["bash", "/supervisor.sh"]
+    # The Postgres image is used here for its client tools only; policy.json lists it as holding no state.
+    user: "999:999"
+    # It waits for Postgres and Kafka, not for Kafka Connect: a failed task is what it is there to mend.
+    depends_on:
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    secrets: [debezium_password]
+    volumes:
+      - ./supervisor.sh:/supervisor.sh:ro
+    networks: [admin]
+    mem_limit: 64m
+    memswap_limit: 64m
+    # Fails when the supervisor cannot reach what it watches, not merely when its process is gone.
+    healthcheck:
+      test: ["CMD-SHELL", "pgrep -f supervisor.sh > /dev/null && pg_isready -q -h postgres && timeout 3 bash -c '</dev/tcp/connect/8083'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 180s
+
+  # Stands in for a platform service: on the platform network only.
+  probe:
+    <<: *defaults
+    image: postgres:18
+    entrypoint: ["sleep", "infinity"]
+    # The Postgres image is used here for its client tools only; policy.json lists it as holding no state.
+    user: "999:999"
+    networks: [platform]
+    mem_limit: 64m
+    memswap_limit: 64m
+    healthcheck:
+      test: ["CMD-SHELL", "getent hosts postgres > /dev/null"]
+      interval: 30s
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres_password.txt
+  debezium_properties:
+    file: ./secrets/debezium.properties
+  debezium_password:
+    file: ./secrets/debezium_password.txt
