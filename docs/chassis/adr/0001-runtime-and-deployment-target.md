@@ -1,5 +1,12 @@
 # ADR 0001 · Runtime and deployment target
 
+> **Superseded by** master ADR 0003, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** Kubernetes in every environment, and every part of this record that depends on it.
+> - **Replaced by:** master ADR 0003: Docker Compose on one host.
+> - **Still stands:** the runtime contract: one process, health routes, a config file, secrets as files, JSON logs to stdout, a read-only root and one port.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2 and 6. Where this record and the checkpoint differ, the checkpoint wins.
+
 ## Status
 
 - **Status:** Proposed, 18 Nov 2026. Accepted in drafting on 17 Nov 2026, then reopened on 18 Nov, when Harry ruled that the whole chassis design is work in progress and nothing stands yet. Harry chose Kubernetes from day one, in every environment.

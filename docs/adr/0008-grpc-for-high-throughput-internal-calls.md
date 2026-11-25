@@ -2,59 +2,50 @@
 
 ## Status
 
-- **Status:** Accepted, 19 Nov 2026
-- **Level:** Architecture
-- **Serves:** none yet. No scenario on `scenarios.md` needs it at the stated scale · **Within:** C-2
-- **Reversal cost:** Medium. Each gRPC interface is a contract its callers are written against, but only services that opt in are affected.
-- **Chassis records affected:** an addition. Chassis ADRs 0005, 0009 and 0016 assume JSON over HTTP for every synchronous call.
+- **Status:** Accepted, 19 Nov 2026. Locked in by Harry. I advise treating it as an exception with a test, not a default; see "Advice recorded with this decision".
+- **Reversal cost:** Medium. Each gRPC interface is a contract its callers are written against, but only the services that opt in are affected.
 
 ## Context
 
-Most collaboration between services is asynchronous (ADR 0007). Some calls need an answer now ([remote procedure invocation](https://microservices.io/patterns/communication-style/rpi.html)), and those are REST calls with JSON bodies (ADR 0023). gRPC sends compact binary messages over long-lived HTTP/2 connections, from contracts written in Protocol Buffers. It is cheaper per call and adds streaming. It also adds a second contract language, a second set of conventions and a second client.
+Most collaboration between services is asynchronous, through events (ADR 0007). Some calls need an answer now ([remote procedure invocation](https://microservices.io/patterns/communication-style/rpi.html)). The chassis records make those HTTP calls with JSON bodies: Fastify on the server, contracts generated as OpenAPI, and one outbound client with deadlines, retries and limits (chassis ADRs 0005, 0009 and 0016).
 
-At the stated scale (under 50 requests a second at the gateway) no call path is known to need it.
-
-### Options considered
-
-| Option | Benefits | Drawbacks |
-|---|---|---|
-| JSON over HTTP only | One contract language, one client, one set of conventions | No answer if a path is later measured as too slow |
-| gRPC for all internal calls | Typed contracts and lower cost everywhere | Two of everything from the first service, for no measured need |
-| **gRPC allowed, by measured exception** | The option exists. Nothing is built until a path proves the need | The exception needs a test, or it becomes a matter of taste |
+gRPC sends compact binary messages over long-lived HTTP/2 connections, from contracts written in Protocol Buffers. It is faster per call and adds streaming. It also adds a second contract language and a second way to call.
 
 ## Decision
 
-**gRPC may be used for a synchronous call between services where high throughput is measured to need it.** JSON over HTTP is the default for every other synchronous call and for every call from outside through the gateway.
-
-### Rules
-
-| ID | Rule |
-|---|---|
-| R-08.1 | A call path uses gRPC only after a recorded measurement shows that JSON over HTTP misses a stated target for that path. The measurement is kept with the service |
-| R-08.2 | gRPC is never exposed through the gateway (ADR 0006) |
-| R-08.3 | gRPC is served and called through the chassis, so token checks, tenant handling, deadlines and telemetry are the same code as for HTTP |
-| R-08.4 | The gRPC equivalents of the REST conventions (errors, safe retries, version checks, deadlines) are decided in one record before the first gRPC interface ships |
-| R-08.5 | No chassis work is done for gRPC until a path passes R-08.1 |
+**gRPC is used for synchronous calls between services where high throughput is needed.** JSON over HTTP stays the default for every other synchronous call, and for every call from outside through the gateway (ADR 0006).
 
 ## Consequences
 
 - **Positive:**
-  - A lower-cost path is available without reopening the API style.
-  - Nothing is paid until it is needed.
+  - Lower cost per call and per connection on the paths that need it.
+  - Contracts are typed and checked at build time.
+  - Streaming between services becomes possible.
 - **Negative:**
-  - Once used, two contract languages and two clients exist, and the conventions must behave the same in both.
+  - **Two contract languages.** Protocol Buffers beside the schemas the HTTP contracts are generated from.
+  - **Two sets of conventions.** The HTTP rules for errors, safe retries, version checks and deadlines (chassis ADR 0009) each need a gRPC equivalent, and the two must behave the same.
+  - **A second client.** The outbound client's retries, limits and deadlines (chassis ADR 0016) must be matched for gRPC.
   - Harder to inspect by hand than JSON.
-- **Implementation note.** `@connectrpc/connect-fastify` adds gRPC to a Fastify server as a plugin. It serves the gRPC protocol over HTTP/2 only; over HTTP/1.1 it serves the Connect protocol and no bidirectional streaming ([Connect server plugins](https://connectrpc.com/docs/node/server-plugins/)). A Fastify server speaks either HTTP/1.1 or cleartext HTTP/2 on a port, not both, so a service that serves gRPC needs a second listener, or uses the Connect protocol on its existing port. This is settled under R-08.4.
+- **Against the chassis records:** an addition, and a moderate deviation. No chassis record mentions gRPC. Chassis ADRs 0005, 0009 and 0016 assume HTTP with JSON for every synchronous call, and chassis ADR 0003 (rule T-6) keeps synchronous chains to one hop, which limits how often a high-throughput internal call should arise.
 
-### Fitness functions
+### Fastify can serve it as a plugin
 
-| ID | Checks | How and where | On failure |
-|---|---|---|---|
-| FF-08.1 | R-08.1: no `.proto` file and no gRPC or Connect import exists in a service that has no recorded measurement | Script: a service with gRPC artefacts must have a `grpc-justification.md` in its own folder, naming the path, the target and the measured result. On every pull request | Block |
-| FF-08.2 | R-08.2, R-08.3: no gateway route points at a gRPC listener, and no service imports a gRPC or Connect package except through the chassis | Check on the generated gateway configuration (ADR 0015), and a lint rule | Block |
-| FF-08.3 | R-08.4, R-08.5: the first change that adds a gRPC interface comes after the record of gRPC conventions exists, and no chassis work for gRPC was done before a path passed R-08.1 | Review checklist: no tool can tell when work was done | Review |
+Fastify does not speak gRPC by itself. There are two ways to add it:
+
+| Way | What it means |
+|---|---|
+| **A plugin on the existing Fastify server**, `@connectrpc/connect-fastify` | The same server serves gRPC and HTTP. Token checks, tenant handling, deadlines and telemetry from the chassis apply to both, because they are the same Fastify hooks. One port, one process, no second server |
+| A separate gRPC server in the same service, `@grpc/grpc-js` | A second server and a second port, with the chassis's checks written again for it |
+
+**The plugin is the one to use.** It keeps gRPC inside the chassis instead of beside it. Checked on the npm registry on 19 Nov 2026: `@connectrpc/connect-fastify` 2.3.0, published Oct 2026, Apache-2.0, for Node 22 and later. It has not been tried on Node 26.
+
+### Advice recorded with this decision
+
+- **Make it an exception with a test.** A call path uses gRPC only when a measurement shows JSON over HTTP is too slow or too costly for it. Without that test, "high throughput" becomes a matter of taste and the platform grows two of everything.
+- **No service needs it yet.** Nothing in the design so far has a measured high-throughput internal call. This record allows gRPC; it does not ask any service to adopt it.
+- **The chassis work can wait** until the first service passes the test.
 
 ### Revisit when
 
-- The first call path passes R-08.1. Write the record R-08.4 asks for.
-- No path has passed after the first services are built. Withdraw this record.
+- The first call path passes the test. Decide the gRPC equivalents of the HTTP conventions then.
+- No call path has passed the test after the first services are built. Consider withdrawing this record.

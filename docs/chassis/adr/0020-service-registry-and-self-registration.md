@@ -1,5 +1,12 @@
 # ADR 0020 · Service registry and self registration
 
+> **Superseded by** master ADRs 0007, 0010 and 0015, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** the registry and self registration (20.2 to 20.5): Kubernetes Services, pod names, the controller and the deployer's service account.
+> - **Replaced by:** master ADR 0015: no registry; Compose names are the addresses, and each service's declarations are a generated file. Master ADRs 0007 and 0010: Kafka users, topics and connectors are generated from the declarations.
+> - **Still stands:** 20.1, the declarations format.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2 and 4.10. Where this record and the checkpoint differ, the checkpoint wins.
+
 ## Status
 
 - **Status:** Proposed, 18 Nov 2026. Harry ruled the pattern on 18 Nov: a service registry, filled by self registration (20.2), with callers using the Kubernetes Service address the registry gives (20.3). The rest of this record is proposed for his ruling: the registry's contents (20.1), when declarations are registered (20.4) and behaviour when it is down (20.5).

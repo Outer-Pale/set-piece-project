@@ -36,6 +36,13 @@
 
 ## ADR 0001 · Runtime and deployment target
 
+> **Superseded by** master ADR 0003, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** Kubernetes in every environment, and every part of this record that depends on it.
+> - **Replaced by:** master ADR 0003: Docker Compose on one host.
+> - **Still stands:** the runtime contract: one process, health routes, a config file, secrets as files, JSON logs to stdout, a read-only root and one port.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2 and 6. Where this record and the checkpoint differ, the checkpoint wins.
+
 ### Status
 
 - **Status:** Proposed, 18 Nov 2026. Accepted in drafting on 17 Nov 2026, then reopened on 18 Nov, when Harry ruled that the whole chassis design is work in progress and nothing stands yet. Harry chose Kubernetes from day one, in every environment.
@@ -758,6 +765,13 @@ Services never call `fastify()` themselves. `http({ routes })` in `defineService
 
 ## ADR 0006 · Identity provider and token model
 
+> **Superseded by** master ADRs 0006, 0012 and 0014, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** Envoy Gateway as the edge, and the Kubernetes wording.
+> - **Replaced by:** master ADR 0006 (Kong as the gateway), master ADR 0012 (`edge-auth` validates tokens at the gateway) and master ADR 0014 (Keycloak). Ruling R-0: Kong 3.9.x open source, DB-less, calls `edge-auth` from `pre-function` and `post-function` Lua.
+> - **Still stands:** the split between the gateway and `edge-auth`, the token model in 6.2 (I-1 to I-7), and stripping untrusted headers at the edge. I-1's `public: true` is suspended until a master record allows it. Ruling R-15: the Keycloak user id is the permanent person id.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2, 1.3 (R-0, R-15) and 4.6. Where this record and the checkpoint differ, the checkpoint wins.
+
 ### Status
 
 - **Status:** Proposed, 18 Nov 2026. Accepted in drafting on 17 Nov 2026, then reopened on 18 Nov, when Harry ruled that the whole chassis design is work in progress and nothing stands yet.
@@ -998,6 +1012,13 @@ The brief left this open, so this ADR decides it. **The tenant travels in the ev
 ---
 
 ## ADR 0008 · Authorization interface and engine
+
+> **Superseded by** master ADRs 0015 and 0022, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** "registered declarations": master ADR 0015 withdrew the service registry.
+> - **Replaced by:** the generated declarations files (master ADR 0015). Master ADR 0022 governs authorization.
+> - **Still stands:** OpenFGA, `can()` called straight from the service, the permissions service as the only writer, and fail closed. Ruling R-8 (interim): services hold the OpenFGA key, and lint forbids writes outside `permissions`. Ruling R-12: one refusal audit record per minute. Ruling R-16: the store-first, converge write path goes to OUT-5 as its starting design.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2, 1.3 (R-8, R-12, R-16) and 4.5b. Where this record and the checkpoint differ, the checkpoint wins.
 
 ### Status
 
@@ -1285,6 +1306,13 @@ ADR 16 sets the timeout and retry numbers.
 
 ## ADR 0010 · Data store, isolation, access and migrations
 
+> **Superseded by** master ADRs 0003, 0004 and 0010, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** CloudNativePG for databases, roles, pooling and backups, and the Kubernetes wording.
+> - **Replaced by:** master ADR 0003 and master ADR 0004: a Postgres 18 container, a database per service, with init scripts. Master ADR 0010 (Debezium): logical replication on, and a replication role per database.
+> - **Still stands:** `pg`, Kysely, SQL migrations with node-pg-migrate linted by squawk, and the isolation model. Ruling R-1: the `chassis` prefix. Ruling R-3: chassis tables are global and have no RLS.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2, 1.3 (R-1, R-3), 4.3 and 4.4. Where this record and the checkpoint differ, the checkpoint wins.
+
 ### Status
 
 - **Status:** Proposed, 18 Nov 2026. Accepted in drafting on 17 Nov 2026, then reopened on 18 Nov, when Harry ruled that the whole chassis design is work in progress and nothing stands yet.
@@ -1468,6 +1496,13 @@ Passwords live in Secrets mounted as files (ADR 14). `PUBLIC` is revoked on each
 
 ## ADR 0011 · Messaging broker
 
+> **Superseded by** master ADRs 0007 and 0015, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** NATS JetStream, the NATS chart, and subjects and access rules taken from a registry.
+> - **Replaced by:** master ADR 0007: Apache Kafka, one node, KRaft. Master ADR 0015: topics and access rules are generated by the release step.
+> - **Still stands:** per-key parking, the command channel and the audit channel. Ruling R-10: `ev.*` and `audit.*` are kept without limit until the audit service exists.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2, 1.3 (R-10) and 4.2. Where this record and the checkpoint differ, the checkpoint wins.
+
 ### Status
 
 - **Status:** Proposed, 18 Nov 2026. Accepted in drafting on 17 Nov 2026, then reopened on 18 Nov, when Harry ruled that the whole chassis design is work in progress and nothing stands yet.
@@ -1577,6 +1612,13 @@ Only `@outer-pale/chassis-events` imports the NATS client. Services see `publish
 ---
 
 ## ADR 0012 · Outbox, inbox and the event envelope
+
+> **Superseded by** master ADRs 0007 and 0010, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** 12.3, the polling relay, with its Kubernetes Lease, its fence and its pruning rule; and the NATS transport.
+> - **Replaced by:** master ADR 0010: Debezium's outbox router reads the outbox and publishes to Kafka (master ADR 0007).
+> - **Still stands:** 12.2 and 12.4: the outbox, inbox and parking tables, and the envelope. The outbox table is reshaped in section 4.2. Ruling R-14: `authid` = `sub`; `authclaims` holds `client_id`, or `via` through a service hop.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2, 1.3 (R-1, R-14) and 4.2. Where this record and the checkpoint differ, the checkpoint wins.
 
 ### Status
 
@@ -1845,6 +1887,13 @@ The reference code pulled DBOS into every service through its kit, but only one 
 
 ## ADR 0014 · Configuration and secrets
 
+> **Superseded by** master ADRs 0003 and 0013, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** ConfigMaps and the Kubernetes wording, and K-1's limit on which settings the environment can override.
+> - **Replaced by:** master ADR 0003: Compose mounts the config file and the secret files. Master ADR 0013: any non-secret setting can be overridden from an environment variable.
+> - **Still stands:** a YAML config file, and secrets only as files.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, section 1.2. Where this record and the checkpoint differ, the checkpoint wins.
+
 ### Status
 
 - **Status:** Proposed, 18 Nov 2026. Accepted in drafting on 17 Nov 2026, then reopened on 18 Nov, when Harry ruled that the whole chassis design is work in progress and nothing stands yet. Revised to Harry's direction: **non-secret config comes from ConfigMaps.**
@@ -1962,6 +2011,13 @@ It also had good parts to keep:
 ---
 
 ## ADR 0015 · Observability
+
+> **Superseded by** master ADRs 0003, 0010, 0016 and 0017, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** the OpenTelemetry Operator, relay lag as a metric, and `@opentelemetry/instrumentation-fastify`.
+> - **Replaced by:** master ADR 0003: one Collector container. Master ADR 0010: connector lag and replication slot size replace relay lag. Master ADRs 0016 and 0017. The instrumentation is `@fastify/otel`. Ruling R-9: one `grafana/otel-lgtm` container stores telemetry.
+> - **Still stands:** OpenTelemetry with OTLP to one Collector, and the correlation id on every log line.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2, 1.3 (R-9), 4.9 and 4.10. Where this record and the checkpoint differ, the checkpoint wins.
 
 ### Status
 
@@ -2110,6 +2166,13 @@ Following the SRE Workbook ("start simple", "pick an aspect of your system that'
 
 ## ADR 0016 · Resilience and health
 
+> **Superseded by** master ADRs 0003, 0010, 0020 and 0028, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** liveness, readiness and start-up probes; releasing a relay lease on drain; and the circuit breaker off by default in 16.4.
+> - **Replaced by:** master ADR 0003 and master ADR 0028: a Compose health check on `/readyz`, and draining on SIGTERM. Master ADR 0010: there is no relay. Master ADR 0020: the breaker is on by default for every target. Ruling R-6: what `/readyz` fails on. Ruling R-7: request timeout 15 s (18 s at most), drain 20 s, grace period 30 s.
+> - **Still stands:** timeouts, the deadline, a 504 on an exhausted budget, two retries with a budget, and the bulkhead.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2, 1.3 (R-6, R-7) and 4.7. Where this record and the checkpoint differ, the checkpoint wins.
+
 ### Status
 
 - **Status:** Proposed, 18 Nov 2026. Accepted in drafting on 17 Nov 2026, then reopened on 18 Nov, when Harry ruled that the whole chassis design is work in progress and nothing stands yet.
@@ -2226,6 +2289,13 @@ Partition concurrency is 1, with `MaxAckPending` 1 per partition (ADR 11). Handl
 ---
 
 ## ADR 0018 · Testing, conformance and fitness functions
+
+> **Superseded by** master ADRs 0015 and 0026, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** checks against a service registry. The check that code and declarations agree runs at build time only.
+> - **Replaced by:** master ADR 0015 (generated declarations files) and master ADR 0026 (testing strategy).
+> - **Still stands:** unit, integration, contract, conformance and end-to-end tests, and the fitness rules. Under ruling R-8, chassis ADR 0008's check that a service's own credential cannot write is recorded as known failing.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2 and 6 (step 9). Where this record and the checkpoint differ, the checkpoint wins.
 
 ### Status
 
@@ -2344,6 +2414,13 @@ All of them run from one `pnpm check`, provided by the chassis, and from one reu
 ---
 
 ## ADR 0019 · Supply chain, packaging and release
+
+> **Superseded by** master ADRs 0003 and 0027, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** Helm and the `augur-service` library chart, Flux, Kyverno, and enforcing signatures when a container starts.
+> - **Replaced by:** master ADR 0003 and master ADR 0027. Ruling R-11: Compose files, a signed `release.json`, and `scripts/deploy`.
+> - **Still stands:** GitHub Packages under the Outer-Pale org, the reusable CI workflow, the base image, the pnpm and Renovate presets, and signed images.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2, 1.3 (R-11) and 4.10. Where this record and the checkpoint differ, the checkpoint wins.
 
 ### Status
 
@@ -2515,6 +2592,13 @@ GitHub's npm registry requires the scope to be the owning account. "Package name
 ---
 
 ## ADR 0020 · Service registry and self registration
+
+> **Superseded by** master ADRs 0007, 0010 and 0015, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** the registry and self registration (20.2 to 20.5): Kubernetes Services, pod names, the controller and the deployer's service account.
+> - **Replaced by:** master ADR 0015: no registry; Compose names are the addresses, and each service's declarations are a generated file. Master ADRs 0007 and 0010: Kafka users, topics and connectors are generated from the declarations.
+> - **Still stands:** 20.1, the declarations format.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2 and 4.10. Where this record and the checkpoint differ, the checkpoint wins.
 
 ### Status
 
@@ -2788,6 +2872,13 @@ A saga or job records the tenant, the actor and the correlation id (ADR 0015) of
 
 ## ADR 0022 · Tokens for onward hops
 
+> **Superseded by** master ADR 0015, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** declared calls read from a registry.
+> - **Replaced by:** master ADR 0015: a service's declared calls come from the generated declarations files.
+> - **Still stands:** the record, as ruled. Ruling R-4: 22.1 option B, after the skeleton. Ruling R-5: 22.2 option B, with a client-secret file written by `scripts/secrets-init` in place of a Keycloak client.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.3 (R-4, R-5) and 4.6. Where this record and the checkpoint differ, the checkpoint wins.
+
 ### Status
 
 - **Status:** Proposed, 18 Nov 2026. Written at Harry's request after the 18 Nov review (finding M3). Nothing here is decided.
@@ -2885,6 +2976,13 @@ Work in a `message`, `job` or `system` context (ADR 0021) has no inbound token.
 ---
 
 ## ADR 0023 · Aggregates and views
+
+> **Superseded by** master ADRs 0007 and 0015, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** NATS stream positions, and "registered subscribers".
+> - **Replaced by:** master ADR 0007: partition offsets, with log compaction as an option for rebuilding a view. Master ADR 0015: subscribers are declared in the generated files.
+> - **Still stands:** `trx.change`, every change published, version numbering, payload kinds and the view helper.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2 and 4.2. Where this record and the checkpoint differ, the checkpoint wins.
 
 ### Status
 

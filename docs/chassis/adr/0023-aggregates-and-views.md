@@ -1,5 +1,12 @@
 # ADR 0023 · Aggregates and views
 
+> **Superseded by** master ADRs 0007 and 0015, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** NATS stream positions, and "registered subscribers".
+> - **Replaced by:** master ADR 0007: partition offsets, with log compaction as an option for rebuilding a view. Master ADR 0015: subscribers are declared in the generated files.
+> - **Still stands:** `trx.change`, every change published, version numbering, payload kinds and the view helper.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2 and 4.2. Where this record and the checkpoint differ, the checkpoint wins.
+
 ## Status
 
 - **Status:** Proposed, 19 Nov 2026. Accepted in drafting on 19 Nov 2026: Harry ruled 23.2 (every change to an aggregate is published), then accepted 23.1 and 23.3 to 23.6 as drafted. Not final, because the whole chassis design is work in progress. Written after the review of the collaboration standard (findings S8, S9, S10, S11 and S17).

@@ -1,4 +1,0 @@
-{
-  "database.password": "${file:/run/secrets/debezium_properties:password}",
-  "producer.override.sasl.jaas.config": "org.apache.kafka.common.security.plain.PlainLoginModule required username=\"a\" password=\"hunter2\";"
-}

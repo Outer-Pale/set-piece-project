@@ -1,5 +1,12 @@
 # ADR 0015 · Observability
 
+> **Superseded by** master ADRs 0003, 0010, 0016 and 0017, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** the OpenTelemetry Operator, relay lag as a metric, and `@opentelemetry/instrumentation-fastify`.
+> - **Replaced by:** master ADR 0003: one Collector container. Master ADR 0010: connector lag and replication slot size replace relay lag. Master ADRs 0016 and 0017. The instrumentation is `@fastify/otel`. Ruling R-9: one `grafana/otel-lgtm` container stores telemetry.
+> - **Still stands:** OpenTelemetry with OTLP to one Collector, and the correlation id on every log line.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2, 1.3 (R-9), 4.9 and 4.10. Where this record and the checkpoint differ, the checkpoint wins.
+
 ## Status
 
 - **Status:** Proposed, 18 Nov 2026. Accepted in drafting on 17 Nov 2026, then reopened on 18 Nov, when Harry ruled that the whole chassis design is work in progress and nothing stands yet.

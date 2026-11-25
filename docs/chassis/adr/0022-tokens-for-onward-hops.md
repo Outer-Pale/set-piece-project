@@ -1,5 +1,12 @@
 # ADR 0022 · Tokens for onward hops
 
+> **Superseded by** master ADR 0015, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** declared calls read from a registry.
+> - **Replaced by:** master ADR 0015: a service's declared calls come from the generated declarations files.
+> - **Still stands:** the record, as ruled. Ruling R-4: 22.1 option B, after the skeleton. Ruling R-5: 22.2 option B, with a client-secret file written by `scripts/secrets-init` in place of a Keycloak client.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.3 (R-4, R-5) and 4.6. Where this record and the checkpoint differ, the checkpoint wins.
+
 ## Status
 
 - **Status:** Proposed, 18 Nov 2026. Written at Harry's request after the 18 Nov review (finding M3). Nothing here is decided.

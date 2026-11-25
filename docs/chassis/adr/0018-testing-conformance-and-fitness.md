@@ -1,5 +1,12 @@
 # ADR 0018 · Testing, conformance and fitness functions
 
+> **Superseded by** master ADRs 0015 and 0026, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** checks against a service registry. The check that code and declarations agree runs at build time only.
+> - **Replaced by:** master ADR 0015 (generated declarations files) and master ADR 0026 (testing strategy).
+> - **Still stands:** unit, integration, contract, conformance and end-to-end tests, and the fitness rules. Under ruling R-8, chassis ADR 0008's check that a service's own credential cannot write is recorded as known failing.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2 and 6 (step 9). Where this record and the checkpoint differ, the checkpoint wins.
+
 ## Status
 
 - **Status:** Proposed, 18 Nov 2026. Accepted in drafting on 17 Nov 2026, then reopened on 18 Nov, when Harry ruled that the whole chassis design is work in progress and nothing stands yet.

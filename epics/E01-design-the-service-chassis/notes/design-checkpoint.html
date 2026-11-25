@@ -1,0 +1,605 @@
+<title>Setpiece Chassis Checkpoint</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<style>
+/* Layout: an engineering design note. Sticky contents rail on the left at desktop width, one reading column on the right; stacks to one column on phones. */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --fg: #17202e;
+  --muted: #5a6474;
+  --line: #d9dee6;
+  --accent: #1f4fa8;
+  --accent-soft: #e6edf9;
+  --warn: #9a5b00;
+  --warn-soft: #fdf1dc;
+  --crit: #b3261e;
+  --crit-soft: #fbe7e5;
+  --ok: #1d6b45;
+  --ok-soft: #e1f2e8;
+  --bar2: #8aa4d6;
+  --code-bg: #eef1f5;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, sans-serif;
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #10151d; --surface: #161d28; --fg: #e3e8f0; --muted: #98a3b4; --line: #2a3443;
+  --accent: #8fb0f2; --accent-soft: #1c2a44; --warn: #f0b860; --warn-soft: #33270f;
+  --crit: #f28b82; --crit-soft: #3a1c1a; --ok: #7dd3a3; --ok-soft: #14301f; --bar2: #4a6699; --code-bg: #1c2431;
+  color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #10151d; --surface: #161d28; --fg: #e3e8f0; --muted: #98a3b4; --line: #2a3443;
+  --accent: #8fb0f2; --accent-soft: #1c2a44; --warn: #f0b860; --warn-soft: #33270f;
+  --crit: #f28b82; --crit-soft: #3a1c1a; --ok: #7dd3a3; --ok-soft: #14301f; --bar2: #4a6699; --code-bg: #1c2431;
+  color-scheme: dark; }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.6; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px 64px; display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: 48px; }
+nav.toc { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; font-size: 13px; }
+nav.toc p { font-family: var(--font-mono); font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+nav.toc a { display: block; padding: 4px 10px; border-left: 2px solid var(--line); color: var(--muted); text-decoration: none; }
+nav.toc a:hover, nav.toc a:focus-visible { color: var(--accent); border-left-color: var(--accent); outline: none; }
+main { min-width: 0; }
+@media (max-width: 860px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 24px; } nav.toc { display: none; } }
+
+h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; line-height: 1.2; }
+h1 { font-size: clamp(30px, 4.4vw, 42px); font-weight: 600; margin: 6px 0 12px; letter-spacing: -.01em; }
+h2 { font-size: 26px; font-weight: 600; margin: 0 0 6px; }
+h3 { font-size: 18px; font-weight: 600; margin: 24px 0 8px; }
+section { padding-block: 40px 8px; border-top: 1px solid var(--line); margin-top: 32px; scroll-margin-top: 16px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.lede { max-width: 68ch; color: var(--muted); margin: 0 0 20px; }
+p, li { max-width: 72ch; }
+code, .mono { font-family: var(--font-mono); font-size: .88em; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+a { color: var(--accent); }
+
+/* status strip */
+.status { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: 24px 0 8px; }
+.status div { background: var(--surface); padding: 14px 16px; }
+.status b { display: block; font-family: var(--font-display); font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.status span { font-size: 13px; color: var(--muted); }
+.status .good b { color: var(--ok); }
+.status .pend b { color: var(--warn); }
+@media (max-width: 640px) { .status { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* chips */
+.chip { display: inline-block; font-family: var(--font-mono); font-size: 11.5px; padding: 1px 7px; border-radius: 99px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.chip.crit { color: var(--crit); background: var(--crit-soft); border-color: transparent; }
+.chip.warn { color: var(--warn); background: var(--warn-soft); border-color: transparent; }
+.chip.ok { color: var(--ok); background: var(--ok-soft); border-color: transparent; }
+.chip.acc { color: var(--accent); background: var(--accent-soft); border-color: transparent; }
+
+/* tables */
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); margin: 12px 0 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; vertical-align: top; padding: 9px 12px; border-bottom: 1px solid var(--line); }
+tr:last-child td { border-bottom: 0; }
+th { font-family: var(--font-mono); font-size: 11.5px; font-weight: 500; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); background: var(--code-bg); }
+td.id { font-family: var(--font-mono); font-weight: 500; white-space: nowrap; }
+td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* rulings */
+.rulings { display: grid; gap: 10px; margin-top: 16px; }
+.ruling { display: grid; grid-template-columns: 64px minmax(0, 1fr) 92px; gap: 16px; align-items: start; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; }
+.ruling.key { border-color: var(--warn); box-shadow: inset 3px 0 0 var(--warn); }
+.ruling .rid { font-family: var(--font-mono); font-weight: 500; font-size: 15px; }
+.ruling h4 { margin: 0 0 4px; font-size: 15px; font-weight: 600; }
+.ruling p { margin: 0; font-size: 14px; color: var(--muted); }
+.ruling p strong { color: var(--fg); font-weight: 600; }
+.ruling .blocks { text-align: right; font-size: 12px; color: var(--muted); }
+.ruling .blocks b { display: block; font-family: var(--font-mono); font-size: 13px; color: var(--fg); font-weight: 500; }
+@media (max-width: 640px) { .ruling { grid-template-columns: minmax(0, 1fr); gap: 6px; } .ruling .blocks { text-align: left; } .ruling .blocks b { display: inline; margin-left: 4px; } }
+
+/* figure */
+figure { margin: 16px 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px; overflow-x: auto; }
+figcaption { font-size: 13px; color: var(--muted); margin-top: 10px; }
+pre.mermaid { margin: 0; background: transparent; text-align: center; }
+pre.tree { font-family: var(--font-mono); font-size: 13px; background: var(--code-bg); border-radius: 8px; padding: 14px 16px; overflow-x: auto; margin: 12px 0; line-height: 1.55; }
+pre.tree .c { color: var(--muted); }
+
+/* mechanism cards */
+.mech { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 16px; }
+.mech article { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 16px 18px; min-width: 0; }
+.mech h3 { margin: 0 0 4px; font-size: 17px; }
+.mech .ref { font-family: var(--font-mono); font-size: 11.5px; color: var(--muted); }
+.mech ul { margin: 10px 0 0; padding-left: 18px; font-size: 14px; display: grid; gap: 4px; }
+@media (max-width: 720px) { .mech { grid-template-columns: minmax(0, 1fr); } }
+
+ol.steps { counter-reset: none; list-style: none; padding: 0; margin: 12px 0; display: grid; gap: 6px; }
+ol.steps li { display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 10px; font-size: 14px; }
+ol.steps li > span { font-family: var(--font-mono); color: var(--accent); font-weight: 500; }
+
+/* build plan */
+.plan { display: grid; gap: 0; margin-top: 16px; position: relative; }
+.stage { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 16px; padding-bottom: 18px; position: relative; }
+.stage::before { content: ""; position: absolute; left: 27px; top: 36px; bottom: 0; width: 2px; background: var(--line); }
+.stage:last-child::before { display: none; }
+.stage .n { width: 56px; height: 36px; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font-family: var(--font-display); font-weight: 600; font-size: 18px; display: grid; place-items: center; position: relative; z-index: 1; }
+.stage.gate .n { background: var(--warn-soft); color: var(--warn); }
+.stage .body { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 12px 16px; min-width: 0; }
+.stage h4 { margin: 0 0 4px; font-size: 15.5px; font-weight: 600; }
+.stage p { margin: 4px 0 0; font-size: 14px; }
+.stage .done { color: var(--muted); }
+.stage .done b { color: var(--fg); font-weight: 600; }
+.stage .tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+
+/* chart */
+.chart-legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: 13px; color: var(--muted); margin-top: 8px; }
+.chart-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+svg text { font-family: var(--font-mono); }
+
+.callout { background: var(--accent-soft); border-radius: 8px; padding: 14px 18px; margin: 16px 0; font-size: 14.5px; }
+.callout p { margin: 0; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+@media (max-width: 720px) { .two { grid-template-columns: minmax(0, 1fr); } }
+.foot { color: var(--muted); font-size: 13px; margin-top: 40px; }
+@media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }
+html { scroll-behavior: smooth; }
+</style>
+
+<div class="wrap">
+<nav class="toc" aria-label="Contents">
+  <p>Contents</p>
+  <ol>
+    <li><a href="#rulings">Rulings needed</a></li>
+    <li><a href="#placement">Where things live</a></li>
+    <li><a href="#containers">Baseline platform</a></li>
+    <li><a href="#chassis">Chassis packages</a></li>
+    <li><a href="#template">Service template</a></li>
+    <li><a href="#mechanisms">Key mechanisms</a></li>
+    <li><a href="#events">Event path</a></li>
+    <li><a href="#scenarios">Scenarios</a></li>
+    <li><a href="#plan">Build plan</a></li>
+    <li><a href="#punch">Punch list</a></li>
+    <li><a href="#review">Review history</a></li>
+    <li><a href="#later">Left for later</a></li>
+  </ol>
+</nav>
+
+<main>
+<header>
+  <div class="eyebrow">E01 · Design checkpoint · Version 15 · 24 Nov 2026</div>
+  <h1>Service template, chassis and baseline platform</h1>
+  <p class="lede">The design the first build follows: a Copier template, a set of chassis packages every service is built on, and the platform services that must run before any domain service exists. It is drawn from 29 master records and 24 chassis records. Where they disagree, the master record wins.</p>
+  <div class="status">
+    <div class="good"><b>0</b><span>critical findings open after round 15</span></div>
+    <div><b>15</b><span>independent review rounds</span></div>
+    <div class="good"><b>17</b><span>rulings accepted, 25 Nov 2026</span></div>
+    <div><b>10</b><span>build steps, 0 to 9</span></div>
+  </div>
+  <p style="font-size:13px;color:var(--muted)">Status: checkpoint confirmed on 25 Nov 2026. Harry accepted every recommended ruling. Step 0 still writes the "Superseded by" blocks on the flagged records. Source: <code>epics/E01-design-the-service-chassis/notes/design-checkpoint.md</code>, with its scenarios and review log.</p>
+</header>
+
+<section id="rulings">
+  <div class="eyebrow">Step 0</div>
+  <h2>Rulings</h2>
+  <p class="lede"><b>All accepted as recommended on 25 Nov 2026.</b> Each shows the first build step it unblocks. The four outlined ones matter most: R-0 can stop the host spike, R-1 fixes identifiers that last for ever, and R-15 and R-16 must be ruled before step 8 stores the first permission.</p>
+  <div class="rulings">
+    <div class="ruling key"><div class="rid">R-0</div><div><h4>Kong's open-source edition</h4><p>The open-source line ends at 3.9.x (3.9.5 shipped 19 Nov 2026, still patched, no 3.10). It has no external-auth plugin. <strong>Recommended A:</strong> keep Kong 3.9.x with about 30 lines of <code>pre-function</code> and <code>post-function</code> Lua that strip headers, then call <code>edge-auth</code> after rate limiting. Revisit when 3.9 stops getting patches. Alternatives: Caddy's <code>forward_auth</code>, or a Fastify edge.</p></div><div class="blocks">blocks step<b>1</b></div></div>
+    <div class="ruling key"><div class="rid">R-1</div><div><h4>Names in permanent identifiers</h4><p><strong>Prefix <code>chassis</code></strong> in place of <code>augur</code> (<code>chassis_outbox</code>, <code>x-chassis-budget-ms</code>). Reserved tenant: the nil UUID. <strong>Schema URL</strong> on a domain you own, one immutable file per revision: <code>…/&lt;repo&gt;/&lt;svc&gt;/&lt;ce_type&gt;/&lt;rev&gt;.json</code>, published by each repository's own Pages site. The fallback is <code>outer-pale.github.io</code>, tied to GitHub for ever.</p></div><div class="blocks">blocks step<b>1 · 7</b></div></div>
+    <div class="ruling"><div class="rid">R-2</div><div><h4><code>actsFor</code> (C0021 21.3)</h4><p><strong>B, as proposed.</strong></p></div><div class="blocks">blocks<b>later</b></div></div>
+    <div class="ruling"><div class="rid">R-3</div><div><h4>Chassis tables are global (C0021 21.4)</h4><p><strong>B, as proposed:</strong> no RLS on <code>chassis_*</code> tables. The <code>db.system</code> API comes later, with the prune job.</p></div><div class="blocks">blocks step<b>6</b></div></div>
+    <div class="ruling"><div class="rid">R-4</div><div><h4>Onward tokens (C0022 22.1)</h4><p><strong>B, as proposed.</strong></p></div><div class="blocks">blocks<b>later</b></div></div>
+    <div class="ruling"><div class="rid">R-5</div><div><h4>Service-context tokens (C0022 22.2)</h4><p><strong>B, with one change:</strong> a service proves itself to <code>edge-auth</code> with a client secret file written on the host by <code>scripts/secrets-init</code>, not a Keycloak client. Keycloak serves people only.</p></div><div class="blocks">blocks step<b>8</b></div></div>
+    <div class="ruling"><div class="rid">R-6</div><div><h4>What <code>/readyz</code> fails on</h4><p>The process, its own database, the migration version and draining. OpenFGA, Kafka and the JWKS are reported but do not fail it; a request that needs one still fails closed with 503.</p></div><div class="blocks">blocks step<b>3</b></div></div>
+    <div class="ruling"><div class="rid">R-7</div><div><h4>Timeouts against the drain</h4><p>Request timeout 15 s, 18 s at most. Kong's route timeout is the route's plus 1 s. Drain 20 s, <code>stop_grace_period</code> 30 s.</p></div><div class="blocks">blocks step<b>3</b></div></div>
+    <div class="ruling"><div class="rid">R-8</div><div><h4>OpenFGA access is meant to be read-only</h4><p>A preshared key grants full read and write. <strong>Interim C:</strong> services hold the key and check OpenFGA directly; lint forbids every write call outside <code>permissions</code>. W-6 stays open in OUT-5.</p></div><div class="blocks">blocks step<b>8</b></div></div>
+    <div class="ruling"><div class="rid">R-9</div><div><h4>Telemetry storage</h4><p>One <code>grafana/otel-lgtm</code> container behind the Collector, on a named volume with 35 days of metrics. Revisit after step 1.</p></div><div class="blocks">blocks step<b>1</b></div></div>
+    <div class="ruling"><div class="rid">R-10</div><div><h4>Retention before an audit service</h4><p><code>ev.*</code> and <code>audit.*</code> topics keep everything until the audit service has read them. Then <code>ev.*</code> returns to 30 days.</p></div><div class="blocks">blocks step<b>7</b></div></div>
+    <div class="ruling"><div class="rid">R-11</div><div><h4>Release and deploy</h4><p>A signed <code>release.json</code> names every image by digest and the commit tree. <code>scripts/deploy</code> verifies offline, checks out that tree, then runs <code>scripts/up</code>. Migrations are expand-then-contract, so rollback is the previous release's images.</p></div><div class="blocks">blocks step<b>9</b></div></div>
+    <div class="ruling"><div class="rid">R-12</div><div><h4>Refusal audit "carrying a count"</h4><p>One audit record on the first refusal in each one-minute window. Repeats are counted in a metric, not the trail, because Debezium ignores outbox updates.</p></div><div class="blocks">blocks step<b>8</b></div></div>
+    <div class="ruling"><div class="rid">R-13</div><div><h4>Which responses idempotency stores</h4><p>Only 2xx. A refused request did not act, so "a repeat does not act twice" still holds. Amends C0009 R-3.</p></div><div class="blocks">blocks step<b>6</b></div></div>
+    <div class="ruling"><div class="rid">R-14</div><div><h4>The actor's encoding</h4><p><code>authid</code> = <code>sub</code>. <code>authclaims</code> = <code>{"client_id": …}</code> for a person, <code>{"via": "&lt;service&gt;"}</code> through a service hop. The outbox gains <code>ce_authclaims</code>.</p></div><div class="blocks">blocks step<b>7</b></div></div>
+    <div class="ruling key"><div class="rid">R-15</div><div><h4>Whose id is a person</h4><p><strong>Recommended (b):</strong> accept Keycloak's user UUID as the permanent person id. It ends up in OpenFGA tuples and every event's <code>ce_authid</code>. The one rebuild path for Keycloak is <code>pg_dump -Fc</code> then <code>pg_restore</code>, never a fresh realm. Step 9 proves it.</p></div><div class="blocks">blocks step<b>8</b></div></div>
+    <div class="ruling key"><div class="rid">R-16</div><div><h4>The permissions write path</h4><p>Three review rounds found races in it, and it belongs to the platform layer. <strong>Accept the store-first, converge algorithm</strong> as OUT-5's starting design, with its stated crash risk. OUT-5 also adds <code>tenant_id</code> and RLS on <code>relationship_version</code>.</p></div><div class="blocks">blocks step<b>8</b></div></div>
+  </div>
+  <p style="font-size:13.5px;color:var(--muted);margin-top:14px">Open, but blocking nothing in the skeleton: personal data and retention, backups, the browser session, the exception tracker, the audit service's policies, gRPC, GrowthBook, the alert channel, the outside uptime check, and where the real TLS certificate comes from.</p>
+</section>
+
+<section id="placement">
+  <div class="eyebrow">Rule C-1 in C0004</div>
+  <h2>Where each capability lives</h2>
+  <p class="lede">Anything two services would both hold goes in the chassis or in shared config. The template holds only what must differ per service, or what a tool needs at a fixed path. Anything that can be generated from the declarations is generated.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>Capability</th><th>Chassis (library)</th><th>Template (copied, updated by Copier)</th><th>Platform (running or generated)</th></tr></thead>
+    <tbody>
+      <tr><td>Bootstrap</td><td><code>defineService</code>, lifecycle, drain</td><td><code>src/main.ts</code></td><td></td></tr>
+      <tr><td>Config and secrets</td><td>YAML loader, env overrides, secret files</td><td><code>config/config.yaml</code>, <code>src/config.ts</code></td><td>Secret files from <code>secrets-init</code></td></tr>
+      <tr><td>Telemetry</td><td>pino, OTel bootstrap, metrics, exception records</td><td>Dockerfile <code>CMD</code></td><td>Collector, otel-lgtm, alert rules</td></tr>
+      <tr><td>HTTP</td><td>Fastify preset, schema routes, problems, pagination, deadline, idempotency</td><td><code>src/routes/</code></td><td>Kong routes (generated)</td></tr>
+      <tr><td>Identity</td><td>Internal token check, <code>req.caller</code>, token source</td><td></td><td><code>edge-auth</code>, Keycloak</td></tr>
+      <tr><td>Tenancy</td><td>Tenant in <code>ctx</code>, <code>db.tx</code> sets it, RLS conventions</td><td>First migration</td><td><code>deploy/tenants.yaml</code></td></tr>
+      <tr><td>Authorization</td><td><code>can</code>, <code>allowed</code>, <code>which</code>, grant and revoke, refusal audit</td><td><code>src/authz/model.fga</code></td><td>OpenFGA, <code>permissions</code>, <code>fga-init</code></td></tr>
+      <tr><td>Data</td><td>Pool, <code>db.tx</code>, migration runner, <code>trx.change</code></td><td><code>migrations/</code></td><td>Postgres, <code>pg-init</code>, <code>&lt;svc&gt;-migrate</code></td></tr>
+      <tr><td>Events</td><td>Outbox writer, envelope, consumer, inbox, parking, redrive</td><td><code>src/events/</code></td><td>Kafka, Debezium, <code>kafka-init</code>, <code>&lt;svc&gt;-connector</code></td></tr>
+      <tr><td>Health</td><td><code>/livez</code>, <code>/readyz</code>, <code>chassis health</code></td><td></td><td>Compose and Kong checks (generated)</td></tr>
+      <tr><td>Declarations</td><td><code>chassis declarations export</code></td><td><code>contracts/&lt;name&gt;/declarations.json</code></td><td>The generator</td></tr>
+      <tr><td>CI and image</td><td>Reusable workflow, base image</td><td><code>Dockerfile</code></td><td>GHCR, signing, Setpiece root workflow</td></tr>
+    </tbody>
+  </table></div>
+  <p style="font-size:13.5px;color:var(--muted)">One deliberate double home: tenant isolation is checked in the chassis and again in the permission model (C0008 Z-3).</p>
+</section>
+
+<section id="containers">
+  <div class="eyebrow">C4 level 2 · One host, Docker Compose</div>
+  <h2>The baseline platform</h2>
+  <p class="lede">What must run before any domain service exists. Kong is the only way in, on port 443. Kafka Connect sits on the <code>data</code> network alone, because its REST API is unauthenticated and resolves secret files.</p>
+  <figure>
+<pre class="mermaid">
+flowchart TB
+  client([Client])
+  subgraph edge [networks: edge and idp]
+    kong[Kong 3.9, DB-less<br/>pre-function strips headers<br/>post-function calls edge-auth]
+    keycloak[Keycloak]
+  end
+  subgraph svcnet [network: services]
+    edgeauth[edge-auth<br/>token service and JWKS]
+    perms[permissions<br/>only writer to OpenFGA]
+    sample[sample<br/>from the template]
+    fga[OpenFGA]
+    otel[OTel Collector]
+  end
+  subgraph data [network: data]
+    pg[(Postgres 18<br/>a database per service)]
+    kafka[(Kafka 4.4, KRaft<br/>SCRAM and ACLs)]
+    connect[Kafka Connect + Debezium 3.7<br/>one connector per service DB]
+  end
+  subgraph ops [network: ops]
+    lgtm[otel-lgtm and Grafana<br/>host loopback only]
+  end
+  client -- 443 --> kong
+  kong -- /v1/authorize --> edgeauth
+  edgeauth -- JWKS --> keycloak
+  kong -- internal token --> sample & perms
+  sample -- check, direct --> fga
+  sample -- grant, revoke --> perms
+  perms -- write --> fga
+  sample & perms & keycloak & fga --- pg
+  pg -- WAL --> connect -- produce as connect-producer --> kafka
+  kafka -- consume as svc-name --> sample & perms
+  sample & perms & edgeauth -. OTLP and fluent-forward .-> otel --> lgtm
+</pre>
+    <figcaption>Postgres and Kafka also join <code>services</code>. Keycloak's admin endpoints are unreachable from services. <code>idp</code> and <code>data</code> are internal networks with no route off the host.</figcaption>
+  </figure>
+  <div class="tbl"><table>
+    <thead><tr><th>Container</th><th>Kind</th><th>Why it is there</th></tr></thead>
+    <tbody>
+      <tr><td>Kong</td><td><span class="chip">off the shelf</span></td><td>One way in (M0006)</td></tr>
+      <tr><td><code>edge-auth</code></td><td><span class="chip acc">chassis service</span></td><td>Validates sign-in tokens; issues 60 s internal and service-context tokens</td></tr>
+      <tr><td>Keycloak</td><td><span class="chip">off the shelf</span></td><td>Accounts and sign-in, realm as code</td></tr>
+      <tr><td><code>permissions</code></td><td><span class="chip acc">chassis service</span></td><td>The only writer to OpenFGA</td></tr>
+      <tr><td>OpenFGA</td><td><span class="chip">off the shelf</span></td><td>Permission checks, fail closed</td></tr>
+      <tr><td>Postgres, Kafka, Connect with Debezium</td><td><span class="chip">off the shelf</span></td><td>Data, events and publishing</td></tr>
+      <tr><td>OTel Collector, host-metrics Collector, otel-lgtm</td><td><span class="chip">off the shelf</span></td><td>Telemetry and alerts</td></tr>
+      <tr><td><code>sample</code></td><td><span class="chip acc">from the template</span></td><td>Exercises every seam; stands in for a domain service</td></tr>
+      <tr><td>One-shot containers</td><td><span class="chip">init</span></td><td><code>pg-init</code>, <code>kafka-init</code>, <code>keycloak-init</code>, <code>openfga-migrate</code>, <code>fga-init</code> by hand; <code>pg-init-services</code>, <code>&lt;svc&gt;-migrate</code>, <code>&lt;svc&gt;-connector</code> generated</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="chassis">
+  <div class="eyebrow">One shared version, a changesets fixed group</div>
+  <h2>The chassis, package by package</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Package</th><th>Contents</th><th>Changed from C0004</th></tr></thead>
+    <tbody>
+      <tr><td class="id">chassis-core</td><td><code>defineService</code>, config, secrets, logger, telemetry, lifecycle, health, <code>ctx</code> with four kinds, errors, outbound client, token source, exception reporting, declarations export</td><td>No registry client. Onward tokens later</td></tr>
+      <tr><td class="id">chassis-http</td><td>Fastify preset, schema-required routes, internal-token verification, problems, idempotency, pagination, deadline, OpenAPI</td><td>Idempotency redesigned</td></tr>
+      <tr><td class="id">chassis-db</td><td>Pool, <code>db.tx</code>, <code>chassis migrate</code>, role conventions, <code>trx.change</code>, every <code>chassis_*</code> table's DDL</td><td><code>db.system</code> and pruning later</td></tr>
+      <tr><td class="id">chassis-events</td><td>Envelope, <code>trx.publish</code>, <code>trx.command</code>, <code>trx.audit</code>, Kafka consumer (<code>@platformatic/kafka</code>), inbox, parking, redrive, sender and schema checks, schema revisions</td><td>No relay. Kafka, not NATS</td></tr>
+      <tr><td class="id">chassis-authz</td><td><code>can</code>, <code>allowed</code>, <code>which</code>, <code>trx.grant</code>, <code>ctx.revoke</code>, refusal audit</td><td>Checks go through the outbound client's breaker</td></tr>
+      <tr><td class="id">chassis-testing</td><td>Testcontainers, test JWKS and token minter, outbox assertions, <code>conformance()</code> with broken fixtures</td><td>No Debezium in a service's own tests</td></tr>
+      <tr><td class="id">-views, -workflows, -flags</td><td>Optional</td><td>After the skeleton</td></tr>
+      <tr><td class="id">create-service</td><td>Copier template</td><td><code>platform</code> target only for now</td></tr>
+    </tbody>
+  </table></div>
+  <p style="font-size:13.5px;color:var(--muted)">The release generator is platform tooling in Setpiece, at <code>platform/generate/</code>, not a chassis package.</p>
+</section>
+
+<section id="template">
+  <div class="eyebrow">Copier, platform target</div>
+  <h2>The service template</h2>
+  <p class="lede">The template grows with the chassis; each build step adds the files its packages need. It holds no Compose entry, Kong route, topic or connector. All of those are generated.</p>
+<pre class="tree">services/&lt;name&gt;/
+  package.json, tsconfig.json, eslint.config.ts   <span class="c">one-line configs; versions from the pnpm catalog</span>
+  Dockerfile                <span class="c">FROM the chassis base image; exec-form HEALTHCHECK</span>
+  config/config.yaml
+  src/main.ts               <span class="c">one defineService call</span>
+  src/config.ts             <span class="c">the TypeBox config schema</span>
+  src/routes/index.ts, src/routes/example.ts
+  src/events/example.ts     <span class="c">one event schema, kind state            (step 7)</span>
+  src/authz/model.fga, model.test.fga.yaml   <span class="c">                     (step 8)</span>
+  migrations/0001_init.sql  <span class="c">aggregate table, tenant_id leading, RLS  (step 6)</span>
+  test/example.test.ts, test/conformance.test.ts
+  .copier-answers.yml
+contracts/&lt;name&gt;/  openapi.yaml, asyncapi.yaml, declarations.json   <span class="c">generated, committed</span></pre>
+</section>
+
+<section id="mechanisms">
+  <div class="eyebrow">Section 4 of the note</div>
+  <h2>Key mechanisms</h2>
+  <p class="lede">The points the review rounds settled. Each card names the section of the source note that holds the full detail.</p>
+  <div class="mech">
+    <article>
+      <h3>Edge: Kong and edge-auth</h3><div class="ref">4.6 · G-1, K-1</div>
+      <ul>
+        <li><code>pre-function</code> removes <code>Authorization</code>, <code>Cookie</code>, every <code>x-chassis-*</code> and forwarded-identity header on every route.</li>
+        <li><code>rate-limiting</code> runs next, then <code>post-function</code> calls <code>POST edge-auth/v1/authorize</code> with a 2 s timeout.</li>
+        <li>On 200 Kong forwards a 60 s internal <code>at+jwt</code> with one audience. Otherwise it returns <code>edge-auth</code>'s Problem, or 503.</li>
+        <li>No public service routes in the skeleton. Keycloak's sign-in routes are scoped; <code>/admin</code> is never routed.</li>
+      </ul>
+    </article>
+    <article>
+      <h3>Tenancy</h3><div class="ref">4.4 · R4-6</div>
+      <ul>
+        <li>Tenant ids are owned by the platform in <code>deploy/tenants.yaml</code>, a fixed UUID per tenant.</li>
+        <li><code>keycloak-init</code> sets each as an organisation attribute, so a rebuilt Keycloak keeps the same ids.</li>
+        <li><code>edge-auth</code> refuses no organisation, more than one, a mismatch, or the reserved nil tenant.</li>
+        <li>RLS on every tenant table; the runtime role does not own the tables.</li>
+      </ul>
+    </article>
+    <article>
+      <h3>Idempotency</h3><div class="ref">4.5 · R-13</div>
+      <ul>
+        <li>Keys are scoped to tenant, caller, client and route.</li>
+        <li>A short read first replays a stored response or returns 422 on a changed body.</li>
+        <li>Inside the transaction the key row is inserted with a 100 ms lock timeout: a running twin gets 409.</li>
+        <li>A revoke's version is read from the row, never taken from the client: 428 without <code>If-Match</code>, 412 on a mismatch.</li>
+      </ul>
+    </article>
+    <article>
+      <h3>Permissions write path</h3><div class="ref">4.5b · proposed as R-16</div>
+      <ul>
+        <li>Take a session advisory lock on the relationship, on a dedicated connection.</li>
+        <li>On that connection, upsert the version only if newer, and publish an event only if a row changed.</li>
+        <li>Apply the newest stored op to OpenFGA with no transaction open, then check the lock is still held; if not, start again.</li>
+        <li>Gate: a thousand grant/revoke races, a killed lock session, a crash after the OpenFGA call.</li>
+      </ul>
+    </article>
+    <article>
+      <h3>Postgres on Compose</h3><div class="ref">4.3</div>
+      <ul>
+        <li>One <code>postgres:18</code>, <code>wal_level=logical</code>, slot cap 10 GB, alerting long before it.</li>
+        <li>Three roles per service: <code>_owner</code> (migrations only), <code>_app</code>, <code>_cdc</code>.</li>
+        <li><code>pg-init</code> and <code>pg-init-services</code> are safe to run any number of times.</li>
+        <li><code>pg_hba</code> is an allowlist; no physical replication line.</li>
+      </ul>
+    </article>
+    <article>
+      <h3>Networks and hardening</h3><div class="ref">4.12, 4.12b · R6-1</div>
+      <ul>
+        <li>Five networks: <code>edge</code>, <code>idp</code>, <code>services</code>, <code>data</code>, <code>ops</code>.</li>
+        <li>Every container: <code>cap_drop ALL</code>, <code>no-new-privileges</code>, non-root, read-only root, memory and pid limits.</li>
+        <li>Logs go through Docker's async <code>fluentd</code> driver to the Collector. No Collector mounts host files, <code>/proc</code> or the Docker socket.</li>
+      </ul>
+    </article>
+    <article>
+      <h3>Start-up</h3><div class="ref">4.10</div>
+      <ol class="steps">
+        <li><span>1</span><div><code>scripts/secrets-init</code> writes every missing secret file on the host.</div></li>
+        <li><span>2</span><div>Base file only: Postgres and OpenFGA, then <code>fga-init</code> writes the store and model ids.</div></li>
+        <li><span>3</span><div>Everything else, per service in order: migrate, connector (waits for <code>RUNNING</code>), then the service.</div></li>
+      </ol>
+      <ul><li><code>scripts/up</code> is the only way to start, and running it twice changes nothing.</li></ul>
+    </article>
+    <article>
+      <h3>Release and deploy</h3><div class="ref">4.10 · R-11</div>
+      <ul>
+        <li>CI builds <code>release.json</code>: every image by digest, the commit and its tree id, signed keylessly by Setpiece's release workflow.</li>
+        <li><code>scripts/deploy</code> verifies it and every image offline, refuses anything unsigned, checks out the tree, runs <code>scripts/up</code>.</li>
+        <li>Every plain <code>scripts/up</code> on a deployed host requires a clean tree that matches the signed one.</li>
+        <li>Rollback is the previous release's images; expand-then-contract keeps the schema safe.</li>
+      </ul>
+    </article>
+  </div>
+</section>
+
+<section id="events">
+  <div class="eyebrow">4.2 · M0010, M0007, M0025</div>
+  <h2>The event path</h2>
+  <p class="lede">A change and its event commit in one transaction. Debezium reads the outbox from the WAL, and the platform, not the producer, decides whose name a record carries.</p>
+  <figure>
+<pre class="mermaid">
+flowchart LR
+  tx["db.tx in the service<br/>aggregate row + chassis_outbox row"] --> wal[(WAL, slot cdc_db)]
+  wal --> router["EventRouter<br/>topic from the row<br/>ce_* columns become headers"]
+  router --> filter{"isMine?<br/>ev.svc.*, audit.svc,<br/>cmd.declared"}
+  filter -- no --> drop[dropped]
+  filter -- yes --> stamp["ce_source stamped<br/>by the connector"]
+  stamp --> kafka[("Kafka, written as<br/>connect-producer")]
+  kafka --> consumer["consumer checks,<br/>then handler + inbox row"]
+</pre>
+    <figcaption><code>connect-producer</code> may write only the <code>ev.</code>, <code>audit.</code> and <code>cmd.</code> prefixes. Each service's own Kafka principal can only read.</figcaption>
+  </figure>
+  <div class="two">
+    <div>
+      <h3>What the consumer does, in order</h3>
+      <ol class="steps">
+        <li><span>1</span><div>Count the delivery in its own committed transaction. The third delivery parks the record without running the handler.</div></li>
+        <li><span>1a</span><div>Sender check: <code>ce_source</code>, the service part of <code>ce_type</code> and the topic must agree. A failure is dropped and alerts.</div></li>
+        <li><span>1b</span><div>An event type it does not subscribe to is skipped. An unknown command is parked, so it is never lost silently.</div></li>
+        <li><span>1c</span><div>Schema check on receipt; a missing required field parks the record.</div></li>
+        <li><span>2</span><div>If the key is already parked, append to it.</div></li>
+        <li><span>3</span><div>If the inbox already holds the record, skip it.</div></li>
+        <li><span>4</span><div>Run the handler, write the inbox row, commit, then commit the Kafka offset.</div></li>
+      </ol>
+    </div>
+    <div>
+      <h3>When a key keeps failing</h3>
+      <ul>
+        <li>The key parks alone; later messages for it queue behind it and other keys flow.</li>
+        <li>Retries at 1 s, 5 s, 30 s and 2 min, with jitter, then it stays parked and the parked count alerts.</li>
+        <li>Redrive is a CLI only, through <code>scripts/compose exec</code>, and replays in offset order.</li>
+        <li>Outbox rows are kept; a re-snapshot resends them in <code>seq</code> order and the inbox absorbs duplicates.</li>
+        <li>If a slot is invalidated: stop the connector, drop the slot, delete its offsets, resume.</li>
+      </ul>
+      <h3>Permanent identities</h3>
+      <ul>
+        <li>Event <code>ce_type</code>: <code>&lt;svc&gt;.&lt;aggregate&gt;.&lt;verb&gt;.v&lt;major&gt;</code></li>
+        <li>Command: <code>&lt;target&gt;.&lt;command&gt;.v&lt;major&gt;</code>, schema owned by the receiver</li>
+        <li>Person actor: <code>app_user</code>, Keycloak <code>sub</code>. Service: <code>service_account</code>, <code>svc:&lt;name&gt;</code></li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section id="scenarios">
+  <div class="eyebrow">checkpoint-scenarios.md</div>
+  <h2>Scenarios traced through the design</h2>
+  <p class="lede">The walking skeleton covers S1, S2, S5, S6 and S7. S3 and S4 come after it, and are traced so their design still holds.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>#</th><th>Scenario</th><th>Completes?</th><th>Depends on</th></tr></thead>
+    <tbody>
+      <tr><td class="id">S1</td><td>A person calls a service through the gateway</td><td><span class="chip ok">yes</span></td><td>K-1 (Kong Lua calling <code>edge-auth</code>)</td></tr>
+      <tr><td class="id">S2</td><td>A service writes data, publishes an event and grants a permission</td><td><span class="chip ok">yes</span></td><td>A-2 sent to OUT-5</td></tr>
+      <tr><td class="id">S3</td><td>A scheduled job runs with no request</td><td><span class="chip">after skeleton</span></td><td>R-2, R-3, R-5</td></tr>
+      <tr><td class="id">S4</td><td>A service calls another while handling a request</td><td><span class="chip">after skeleton</span></td><td>R-4</td></tr>
+      <tr><td class="id">S5</td><td>A dependency fails while services run</td><td><span class="chip ok">yes</span></td><td>K-2 (Kong upstream checks)</td></tr>
+      <tr><td class="id">S6</td><td>The chassis is upgraded, and an alert reaches Harry</td><td><span class="chip warn">all but one step</span></td><td>Alert channel not chosen</td></tr>
+      <tr><td class="id">S7</td><td>From a clean checkout to a running platform</td><td><span class="chip ok">yes</span></td><td></td></tr>
+    </tbody>
+  </table></div>
+  <h3>S5 in brief: what each failure does</h3>
+  <div class="tbl"><table>
+    <thead><tr><th>Down</th><th>Effect</th></tr></thead>
+    <tbody>
+      <tr><td>OpenFGA</td><td>Checks fail closed with 503; the breaker opens after 50% failures over 20 calls in 10 s, for 5 s.</td></tr>
+      <tr><td>Kafka or Debezium</td><td>Writes still commit; the slot holds WAL. Alerts on consumer lag, then slot lag. No loss unless the cap is hit.</td></tr>
+      <tr><td>Postgres</td><td>Every <code>/readyz</code> fails, Kong answers 503, services recover by themselves.</td></tr>
+      <tr><td><code>edge-auth</code></td><td>Every route gets 503. Issued service tokens last 60 s at most.</td></tr>
+      <tr><td>Keycloak</td><td>Cached JWKS keeps verifying. Nobody new can sign in.</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="plan">
+  <div class="eyebrow">Walking skeleton · dependency order</div>
+  <h2>Build plan</h2>
+  <p class="lede">No step needs a later one. "On Compose" means on the target host, from a clean checkout, with <code>scripts/up</code>. Chips show the rulings each step needs.</p>
+  <div class="plan">
+    <div class="stage gate"><div class="n">0</div><div class="body"><h4>Rulings and "Superseded by" blocks</h4><p>Rule R-0 to R-16. Put a "Superseded by" block on each of the 14 chassis records flagged for rework.</p><p class="done"><b>Done when</b> the rulings are recorded and <code>adr-check</code> passes.</p></div></div>
+    <div class="stage gate"><div class="n">1</div><div class="body"><h4>Host spike</h4><p><code>compose.base.yaml</code> on the five networks, <code>secrets-init</code>, <code>scripts/up</code>, Kafka with full ACLs, a hand-written realm and a stub <code>edge-auth</code>.</p><p class="done"><b>Done when</b> every container is healthy twice in a row, and K-1 to K-6 pass: Kong's Lua order, upstream checks, outbox headers, Keycloak token claims, the Node 26 Kafka client, and no path to Connect's API. <b>Stop rule:</b> if the host cannot carry it or K-1 fails, stop and bring it to Harry.</p><div class="tags"><span class="chip warn">R-0</span><span class="chip warn">R-1 prefix</span><span class="chip warn">R-9</span></div></div></div>
+    <div class="stage"><div class="n">2</div><div class="body"><h4>The chassis repository</h4><p>Shared configs, the reusable workflow, the distroless base image, empty packages on GitHub Packages, the Setpiece workspace.</p><p class="done"><b>Done when</b> Setpiece CI installs <code>chassis-core@0.1.0</code> with <code>GITHUB_TOKEN</code>.</p></div></div>
+    <div class="stage"><div class="n">3</div><div class="body"><h4><code>chassis-core</code> and template v1</h4><p><code>sample</code> generated from the template, run from a hand-written dev entry.</p><p class="done"><b>Done when</b> <code>sample</code> runs from <code>.ts</code> on Node 26 in distroless with telemetry; bad config lists every error; logs reach the store; SIGTERM drains within 20 s; the package token is absent from <code>docker history</code>.</p><div class="tags"><span class="chip warn">R-6</span><span class="chip warn">R-7</span></div></div></div>
+    <div class="stage"><div class="n">4</div><div class="body"><h4><code>chassis-http</code> and <code>chassis-testing</code></h4><p>Template v2 adds an example route with no database.</p><p class="done"><b>Done when</b> identity conformance passes (forged header ignored, ID token, wrong <code>aud</code> and HS256 refused), Problems have the right shape, and a spent budget gives 504.</p></div></div>
+    <div class="stage"><div class="n">5</div><div class="body"><h4>Real <code>edge-auth</code> and the generator</h4><p><code>scripts/build-local</code>, <code>deploy/tenants.yaml</code>, the generated realm, <code>kong.yaml</code> and <code>compose.services.yaml</code>.</p><p class="done"><b>Done when</b> S1's identity half works on Compose: a Keycloak token reaches <code>sample</code> as an internal token, and bad tokens and forged headers are refused at the edge.</p></div></div>
+    <div class="stage"><div class="n">6</div><div class="body"><h4><code>chassis-db</code> and idempotency</h4><p>Migrate containers; template v3 adds a migration and an aggregate.</p><p class="done"><b>Done when</b> tenancy conformance passes, <code>trx.change</code> gives 412 on a concurrent change, and idempotency replays, returns 422, 409 and 400, and scopes keys per caller.</p><div class="tags"><span class="chip warn">R-3</span><span class="chip warn">R-13</span></div></div></div>
+    <div class="stage"><div class="n">7</div><div class="body"><h4><code>chassis-events</code> and the chain test</h4><p>The platform init image, <code>platform/index.json</code>, schema revisions and the Pages job, the Kafka and connector generators; <code>sample</code> subscribes to its own event.</p><p class="done"><b>Done when</b> S2's event half works on Compose: a rollback publishes nothing, a duplicate has no second effect, a poison key parks alone and redrives in order, forged and off-topic records are dropped, and slot recovery works.</p><div class="tags"><span class="chip warn">R-1 URL</span><span class="chip warn">R-10</span><span class="chip warn">R-14</span></div></div></div>
+    <div class="stage gate"><div class="n">8</div><div class="body"><h4><code>chassis-authz</code> and <code>permissions</code></h4><p>The outbound client with breaker and bulkhead, the base model, <code>fga-init</code>, service-context tokens.</p><p class="done"><b>Done when</b> S1 and S2 complete: 403 with one audit record a minute, 503 when OpenFGA is down, cross-tenant checks denied, a lost grant arrives through the outbox, writes outside <code>permissions</code> fail lint, and the R-16 race gate passes.</p><div class="tags"><span class="chip crit">R-15</span><span class="chip crit">R-16</span><span class="chip warn">R-5</span><span class="chip warn">R-8</span><span class="chip warn">R-12</span></div></div></div>
+    <div class="stage"><div class="n">9</div><div class="body"><h4>Conformance, alerts, release and upgrade</h4><p>Broken fixtures, alert rules, the deploy script, the upgrade test.</p><p class="done"><b>Done when</b> S5 passes, S7 passes through <code>scripts/deploy</code> on a fresh host, rollback to N−1 is healthy, unsigned images are refused, Keycloak restored by <code>pg_restore</code> keeps every person id, and chassis 0.2.0 reaches <code>sample</code> through Renovate and <code>copier update</code>.</p><div class="tags"><span class="chip warn">R-11</span></div></div></div>
+  </div>
+  <div class="callout"><p><b>After the skeleton, in order:</b> jobs, pruning and <code>actsFor</code> (needed before first production use) · onward tokens and <code>sample-peer</code> · the audit service · the front end · views · the first saga with DBOS · GrowthBook · the identity domain service · the first product application.</p></div>
+</section>
+
+<section id="punch">
+  <div class="eyebrow">4.17 · majors from round 15</div>
+  <h2>Punch list</h2>
+  <p class="lede">Round 15 found no critical finding. Its majors are deliberately not worked into the design text yet: applying fixes unreviewed is how earlier rounds created new criticals. Each is settled and checked inside the step named.</p>
+  <div class="tbl"><table>
+    <thead><tr><th>#</th><th>Major</th><th>Step</th></tr></thead>
+    <tbody>
+      <tr><td class="id">P-1</td><td><code>connect</code> depends on <code>kafka-init</code>; <code>edge-auth</code> depends on <code>keycloak-init</code>, or the one-shots never run</td><td class="num">1, 5</td></tr>
+      <tr><td class="id">P-2</td><td><code>IMAGE_INIT</code> everywhere as <code>${IMAGE_INIT:?}</code>, signed by Setpiece's workflow with its own exact pin</td><td class="num">7</td></tr>
+      <tr><td class="id">P-3</td><td>Two-stage <code>Dockerfile</code> from the repo root with <code>pnpm deploy</code>; a root <code>.dockerignore</code> keeps out secrets</td><td class="num">3</td></tr>
+      <tr><td class="id">P-4</td><td>Reloaded directory mounts are exempt from hash labels; labels fail loudly outside <code>scripts/compose</code></td><td class="num">6</td></tr>
+      <tr><td class="id">P-5</td><td>On <code>cmd.&lt;me&gt;</code> the chassis sets <code>authclaims</code> to <code>{"via": ce_source}</code></td><td class="num">8</td></tr>
+      <tr><td class="id">P-6</td><td>Keycloak's networks as 4.12 says; diagram and K-6 corrected to match</td><td class="num">1</td></tr>
+      <tr><td class="id">P-7</td><td>Step 1 writes <code>platform/services.txt</code>; from step 5 the generator reads the base list</td><td class="num">1, 5</td></tr>
+      <tr><td class="id">P-8</td><td>"Parked at the third delivery" is the one wording</td><td class="num">7</td></tr>
+      <tr><td class="id">P-9</td><td><code>declarations.json</code> names the service's model module</td><td class="num">8</td></tr>
+      <tr><td class="id">P-10</td><td>S5's pruning line marked "after the skeleton"</td><td class="num">9</td></tr>
+      <tr><td class="id">P-11</td><td>An audited <code>chassis events discard</code> for a parked head that can never succeed</td><td class="num">7</td></tr>
+      <tr><td class="id">P-12</td><td>The contract package is <code>@outer-pale/permissions-contract</code></td><td class="num">2</td></tr>
+      <tr><td class="id">P-13</td><td>A command subscriber or type owner refuses to start without <code>platform/index.json</code></td><td class="num">7</td></tr>
+      <tr><td class="id">P-14</td><td><code>scripts/up</code> step 3 runs with <code>--remove-orphans</code>; stray connectors are deleted</td><td class="num">9</td></tr>
+      <tr><td class="id">P-15</td><td><code>pg-init-services</code> sets passwords as SCRAM verifiers, never plain text</td><td class="num">6</td></tr>
+    </tbody>
+  </table></div>
+</section>
+
+<section id="review">
+  <div class="eyebrow">checkpoint-review-log.md</div>
+  <h2>Review history</h2>
+  <p class="lede">Two fresh reviewers each round, one on design and one on build readiness, until a round found no critical. Rounds 1 to 6 found architecture faults; rounds 7 to 15 found operational wiring, which is what step 1 and each step's "done when" exist to prove.</p>
+  <figure>
+    <svg viewBox="0 0 720 250" width="100%" role="img" aria-label="Critical findings per review round, rounds 0 to 15. Round 0: 10, round 1: 2, round 2: 4 and 0, round 3: 3 and 3, round 4: 2 and 4, round 5: 4 and 5, round 6: 2 and 4, round 7: 1 and 1, round 8: 2 and 1, round 9: 2 and 2, round 10: 1 and 1, round 11: 0 and 2, round 12: 3 and 2, round 13: 1 and 0, round 14: 1 and 0, round 15: 0 and 0." id="chart"></svg>
+    <div class="chart-legend">
+      <span><i style="background:var(--accent)"></i>design reviewer</span>
+      <span><i style="background:var(--bar2)"></i>readiness reviewer</span>
+      <span><i style="background:var(--muted)"></i>combined count (rounds 0 and 1)</span>
+      <span><i style="background:var(--crit);border-radius:50%"></i>a critical introduced by an earlier fix</span>
+    </div>
+  </figure>
+  <p style="font-size:14px">The two items resting on the most unproven behaviour are <b>K-1</b>, Kong 3.9's open-source Lua calling <code>edge-auth</code>, and <b>R-16</b>, the permissions write path handed to OUT-5.</p>
+</section>
+
+<section id="later">
+  <div class="eyebrow">4.15, 4.16</div>
+  <h2>Accepted risks and what is left out</h2>
+  <div class="two">
+    <div>
+      <h3>Accepted for the skeleton</h3>
+      <ul>
+        <li><b>Forged log lines.</b> Any service can send telemetry under any service name. Accepted for one builder's own services; the alerts that matter come from platform metrics.</li>
+        <li><b>Signing-key rotation</b> for <code>edge-auth</code> comes later; <code>secrets-init</code> writes one key.</li>
+        <li><b>OpenFGA write access</b> held by every service under R-8, with lint as the guard.</li>
+        <li><b>No pooler</b>, a recorded deviation from M0004.</li>
+        <li><b>No live secret rotation</b> on Compose; a rotated secret means a restart.</li>
+      </ul>
+    </div>
+    <div>
+      <h3>Left out of the first build</h3>
+      <p style="font-size:14px">gRPC, sagas and DBOS, views, GrowthBook, compaction, a pooler, onward tokens, jobs and pruning, the audit service, the identity domain service, the front end, Copier's <code>app</code> target, mutation and load testing.</p>
+      <h3>Library choices, checked 24 Nov 2026</h3>
+      <p style="font-size:14px"><code>@platformatic/kafka</code> 2.19 (runs on Node 26), <code>apache/kafka</code> 4.4 KRaft, Debezium 3.7, OpenFGA v1.23, Kong 3.9.x open source.</p>
+    </div>
+  </div>
+  <p class="foot">Generated from design-checkpoint.md v15, checkpoint-scenarios.md v15 and checkpoint-review-log.md. The markdown notes remain the source of truth; full SQL, connector config and finding detail live there.</p>
+</section>
+</main>
+</div>
+
+<script>
+(function () {
+  var rounds = [
+    { r: 0, t: 10 }, { r: 1, t: 2 },
+    { r: 2, d: 4, x: 0 }, { r: 3, d: 3, x: 3 }, { r: 4, d: 2, x: 4, f: 1 }, { r: 5, d: 4, x: 5, f: 1 },
+    { r: 6, d: 2, x: 4 }, { r: 7, d: 1, x: 1, f: 1 }, { r: 8, d: 2, x: 1, f: 1 }, { r: 9, d: 2, x: 2, f: 1 },
+    { r: 10, d: 1, x: 1 }, { r: 11, d: 0, x: 2 }, { r: 12, d: 3, x: 2, f: 1 }, { r: 13, d: 1, x: 0, f: 1 },
+    { r: 14, d: 1, x: 0 }, { r: 15, d: 0, x: 0 }
+  ];
+  var svg = document.getElementById('chart');
+  var NS = 'http://www.w3.org/2000/svg';
+  var left = 34, top = 14, h = 180, w = 672, max = 10, step = w / rounds.length, bw = step * 0.56;
+  function y(v) { return top + h - (v / max) * h; }
+  function el(name, attrs, text) {
+    var n = document.createElementNS(NS, name);
+    for (var k in attrs) n.setAttribute(k, attrs[k]);
+    if (text !== undefined) n.textContent = text;
+    svg.appendChild(n); return n;
+  }
+  [0, 2, 4, 6, 8, 10].forEach(function (v) {
+    el('line', { x1: left, x2: left + w, y1: y(v), y2: y(v), stroke: 'var(--line)', 'stroke-width': 1 });
+    el('text', { x: left - 8, y: y(v) + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)' }, v);
+  });
+  rounds.forEach(function (d, i) {
+    var cx = left + step * i + step / 2, x = cx - bw / 2, total;
+    if (d.t !== undefined) {
+      total = d.t;
+      el('rect', { x: x, y: y(d.t), width: bw, height: y(0) - y(d.t), fill: 'var(--muted)', rx: 2 });
+    } else {
+      total = d.d + d.x;
+      if (d.d) el('rect', { x: x, y: y(d.d), width: bw, height: y(0) - y(d.d), fill: 'var(--accent)' });
+      if (d.x) el('rect', { x: x, y: y(total), width: bw, height: y(d.d) - y(total), fill: 'var(--bar2)' });
+    }
+    el('text', { x: cx, y: y(total) - 6, 'text-anchor': 'middle', 'font-size': 11, fill: total === 0 ? 'var(--ok)' : 'var(--fg)', 'font-weight': total === 0 ? 600 : 400 }, total);
+    el('text', { x: cx, y: top + h + 18, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--muted)' }, d.r);
+    if (d.f) el('circle', { cx: cx, cy: top + h + 32, r: 3.5, fill: 'var(--crit)' });
+  });
+  el('line', { x1: left, x2: left + w, y1: y(0), y2: y(0), stroke: 'var(--muted)', 'stroke-width': 1 });
+  el('text', { x: left + w, y: 246, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--muted)' }, 'review round');
+})();
+</script>

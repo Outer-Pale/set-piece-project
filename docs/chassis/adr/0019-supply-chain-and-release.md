@@ -1,5 +1,12 @@
 # ADR 0019 · Supply chain, packaging and release
 
+> **Superseded by** master ADRs 0003 and 0027, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** Helm and the `augur-service` library chart, Flux, Kyverno, and enforcing signatures when a container starts.
+> - **Replaced by:** master ADR 0003 and master ADR 0027. Ruling R-11: Compose files, a signed `release.json`, and `scripts/deploy`.
+> - **Still stands:** GitHub Packages under the Outer-Pale org, the reusable CI workflow, the base image, the pnpm and Renovate presets, and signed images.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2, 1.3 (R-11) and 4.10. Where this record and the checkpoint differ, the checkpoint wins.
+
 ## Status
 
 - **Status:** Proposed, 18 Nov 2026. Accepted in drafting on 17 Nov 2026, then reopened on 18 Nov, when Harry ruled that the whole chassis design is work in progress and nothing stands yet. Harry chose GitHub Packages (19.1). On 18 Nov he set the owner to the **Outer-Pale** GitHub org.

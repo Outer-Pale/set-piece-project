@@ -1,5 +1,12 @@
 # ADR 0014 · Configuration and secrets
 
+> **Superseded by** master ADRs 0003 and 0013, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** ConfigMaps and the Kubernetes wording, and K-1's limit on which settings the environment can override.
+> - **Replaced by:** master ADR 0003: Compose mounts the config file and the secret files. Master ADR 0013: any non-secret setting can be overridden from an environment variable.
+> - **Still stands:** a YAML config file, and secrets only as files.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, section 1.2. Where this record and the checkpoint differ, the checkpoint wins.
+
 ## Status
 
 - **Status:** Proposed, 18 Nov 2026. Accepted in drafting on 17 Nov 2026, then reopened on 18 Nov, when Harry ruled that the whole chassis design is work in progress and nothing stands yet. Revised to Harry's direction: **non-secret config comes from ConfigMaps.**

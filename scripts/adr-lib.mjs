@@ -15,9 +15,9 @@ export function listMarkdown(dir) {
   return readdirSync(dir).filter((name) => name.endsWith('.md') && name !== 'README.md').sort();
 }
 
-export function readAdrs(dir = ADR_DIR) {
-  return listMarkdown(dir).map((name) => {
-    const text = readFileSync(join(dir, name), 'utf8').replace(/\r\n/g, '\n');
+export function readAdrs() {
+  return listMarkdown(ADR_DIR).map((name) => {
+    const text = readFileSync(join(ADR_DIR, name), 'utf8').replace(/\r\n/g, '\n');
     const match = ADR_FILE.exec(name);
     return { name, number: match ? Number(match[1]) : null, text, lines: text.split('\n') };
   });
