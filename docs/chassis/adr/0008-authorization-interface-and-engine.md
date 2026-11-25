@@ -1,5 +1,12 @@
 # ADR 0008 · Authorization interface and engine
 
+> **Superseded by** master ADRs 0015 and 0022, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** "registered declarations": master ADR 0015 withdrew the service registry.
+> - **Replaced by:** the generated declarations files (master ADR 0015). Master ADR 0022 governs authorization.
+> - **Still stands:** OpenFGA, `can()` called straight from the service, the permissions service as the only writer, and fail closed. Ruling R-8 (interim): services hold the OpenFGA key, and lint forbids writes outside `permissions`. Ruling R-12: one refusal audit record per minute. Ruling R-16: the store-first, converge write path goes to OUT-5 as its starting design.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2, 1.3 (R-8, R-12, R-16) and 4.5b. Where this record and the checkpoint differ, the checkpoint wins.
+
 ## Status
 
 - **Status:** Proposed, 18 Nov 2026. Accepted in drafting on 17 Nov 2026, then reopened on 18 Nov, when Harry ruled that the whole chassis design is work in progress and nothing stands yet. Revised to Harry's direction: **OpenFGA only, called directly by the chassis for checks.** Writes go through a permissions service (see the amendments below).

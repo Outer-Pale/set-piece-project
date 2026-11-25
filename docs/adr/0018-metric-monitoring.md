@@ -2,96 +2,74 @@
 
 ## Status
 
-- **Status:** Accepted, 20 Nov 2026
-- **Level:** Convention. The chassis produces the metrics; this record fixes which ones exist and what they are measured against.
-- **Serves:** S-14 · **Within:** C-2, C-3, C-4
-- **Reversal cost:** Low for where metrics are stored. Medium for metric names and labels, because dashboards, alerts and targets are built on them.
-- **Chassis records affected:** 0015 (relay lag is replaced by connector lag and replication slot size; consumer lag is added; targets are rule files, not a chart).
+- **Status:** Accepted, 20 Nov 2026. Locked in by Harry. No product was named, so this record carries through the design in chassis ADR 0015 and marks what later decisions change.
+- **Reversal cost:** Low for where metrics are stored. Medium for metric names and labels, because dashboards, alerts and service-level targets are built on them.
 
 ## Context
 
-Logs describe single events. Metrics describe how the platform behaves over time: how many requests, how many fail, how long they take, and how far behind each queue is ([application metrics](https://microservices.io/patterns/observability/application-metrics.html)). Services already produce metrics through OpenTelemetry (ADR 0016). What remains is which metrics, what is measured against a target, and where they are kept.
-
-The event pipeline has a failure that fills a disk: a stopped Debezium connector makes Postgres keep its change log (ADR 0010). That is the case S-14 exists for.
-
-### Options considered
-
-| Option | Benefits | Drawbacks |
-|---|---|---|
-| Request metrics only, from the standard instrumentation | Nothing to design | The platform's own failure points (a stuck connector, a full slot, parked work, a stale read model) stay invisible until they hurt |
-| **Standard request metrics plus a fixed list for the platform's own mechanisms** | The failures this design can actually have are each measured | A list to keep true as the design changes |
-| Whatever each service chooses to measure | Freedom | No two services comparable, and nothing to build alerts on |
+Logs describe single events. Metrics describe how the platform is behaving over time: how many requests, how many fail, how long they take, and how far behind each queue is ([application metrics](https://microservices.io/patterns/observability/application-metrics.html)). Services already produce metrics through OpenTelemetry (ADR 0016). What remains is which metrics, what is measured against a target, and where they are kept.
 
 ## Decision
 
 ### What every service measures
 
-- **Rate, errors and duration for every request,** in and out, under OpenTelemetry's standard HTTP metric names. The chassis produces these.
-- **The platform's own mechanisms:**
+- **Rate, errors and duration for every request**, in and out, using OpenTelemetry's standard HTTP metric names. The chassis produces these; a service writes nothing.
+- **What the chassis adds**, because the standard metrics do not cover the platform's own mechanisms:
 
 | Metric | Why it matters |
 |---|---|
-| How far each replication slot is behind, and whether it is in use | Events waiting to leave. Published rows are kept, so a count of rows says nothing |
-| Debezium connector state and lag, per service | Publishing has stopped or is behind |
-| Replication slot retained size, per slot | A stopped connector is filling the database disk |
-| Kafka consumer lag, per consumer group | A consumer is behind |
-| Parked messages, per consumer | Work that failed and waits for a person |
-| Read model age, per read model | How stale a read model is |
-| Permission check duration and failures | Permission checks are on every request |
+| Outbox depth | Events waiting to be published |
+| Parked messages, per consumer | Work that failed and is waiting for a person |
+| View age, per read model | How stale a read model is, with an alert past its stated limit |
+| Permission check duration | Permission checks are on every request |
 | Database pool usage | The first sign of a database bottleneck |
 | Event-loop delay | The first sign of an overloaded Node process |
-| Container memory against its limit | The first sign the host budget is wrong (ADR 0003) |
-| Circuit breaker state, per called service | A dependency is failing (ADR 0020) |
-| Age of the oldest event held behind a version gap | A sequential consumer is stuck (ADR 0025) |
-| Sagas that need a person | Work that cannot finish by itself (ADR 0009) |
-| Times the supervisor has acted | The pipeline needed mending (ADR 0010) |
+
+- **Labels never include an id or a tenant** unless the number of possible values is small and known. Otherwise the metric store fills up.
 
 ### What is measured against a target
 
-- Two measures per platform service to start: the share of requests that do not fail, measured at the gateway, and the 95th-percentile response time per group of routes.
-- Over a rolling four weeks. Targets are set from measured performance, rounded down, and never 100%. No availability is promised (C-4); the targets are for noticing change.
+- **Two measures per platform service to start:** the share of requests that do not fail, measured at the gateway, and the 95th-percentile response time per group of routes.
+- **Over a rolling four weeks.**
+- **Targets are set from measured performance**, rounded down, and never 100%.
+- **Targets are kept as rule files** in the repository, in the Prometheus rule format.
 
 ### Where metrics are stored
 
-**The Collector sends metrics to one metric store, viewed in Grafana.** The store is any one that reads the Prometheus rule format.
-
-### Rules
-
-| ID | Rule |
-|---|---|
-| R-18.1 | Every metric in the table above exists from the first deploy, with no code in the service, for each mechanism the service declares: a service with no saga, read model or sequential consumer has no metric for one |
-| R-18.2 | A label never holds an id or a tenant, unless the set of values is small and known |
-| R-18.3 | Alert conditions and targets are rule files in the repository, in the Prometheus rule format |
-| R-18.4 | These alert conditions exist from the first day, each wherever the mechanism it watches is declared: replication slot retained size above a stated size that is below the cap (ADR 0010, R-10.7), a slot not in use for two minutes or not in a healthy state, a slot whose confirmed position has not moved for three minutes although heartbeats are on, a connector task not running, Kafka Connect not answering, the supervisor's metrics absent for two minutes, Postgres or Kafka not answering, the supervisor having had to act, a saga that needs a person, parked messages above zero, a consumer that has read nothing for five minutes while its topic has records for it, a consumer of history that found its offset gone (ADR 0007, R-07.7), an anomaly or a gap that the audit store had to record (ADR 0017, R-17.8), an event held behind a version gap for longer than a stated time, a container within 10% of its memory limit, a container unhealthy for five minutes or not running, a circuit breaker open (ADR 0020, R-20.5), the secret of the platform's registration in the organisation's directory within thirty days of the expiry the host's inputs state (ADR 0028, R-28.15), and the host's disk above 80% full |
-| R-18.5 | Every metric names where it comes from, and none needs the Docker socket. Container memory is read by the Collector from the host's cgroup files through a read-only mount, a listed exception (ADR 0003, R-03.5), and is counted without file cache, which a healthy database or broker fills. Whether a container is running and healthy, whether Postgres and Kafka answer, and how full the disk is, are reported every minute by a timer on the host that runs apply's report subcommand, which can ask Docker and sends them to the Collector's intake on the host's loopback address (ADR 0028, R-28.16 and ADR 0003, R-03.8). Connector state and slot state come from the supervisor (ADR 0010, R-10.12), which sends them out to the Collector on the telemetry network; the Collector is not on the admin network (ADR 0029, R-29.1) |
+**The Collector sends metrics to one metric store, viewed in Grafana.** Chassis ADR 0015 chose VictoriaMetrics as the store. This record does not change that.
 
 ## Consequences
 
 - **Positive:**
-  - Every service is measured the same way from its first deploy.
-  - The platform's own failure points are visible, not only request counts.
+  - Every service is measured the same way from its first deploy, with no code in the service.
+  - The platform's own failure points, the outbox, parked work and stale read models, are visible, not only request counts.
+  - Targets start from what the platform actually does, not from a guess.
 - **Negative:**
-  - The telemetry stores are among the heaviest containers on the host (`evidence/capacity-spike/results.md`).
+  - Two more containers, the store and Grafana, on a host that already carries a lot.
   - Metric names become a contract once dashboards and alerts exist.
-  - A rule file that is true is not an alert that reaches a person. See the open question.
-- **Implementation note.** Request metrics come from the OpenTelemetry instrumentation the chassis registers. `fastify-metrics` is not used: it would be a second metrics path with different names. `@fastify/under-pressure` supplies event-loop delay.
+  - **Nothing here sends an alert to a person.** Chassis ADR 0015 leaves the alerting path undecided, and so does this record.
+- **Against the chassis records:** no deviation in the design. Three metrics change because of later decisions in this folder:
 
-### Fitness functions
+| Chassis ADR 0015 says | Now |
+|---|---|
+| Relay lag, and the age of the relay's fence | The relay is gone (ADR 0010). Replaced by **Debezium connector lag** and **replication slot size**. The slot size needs an alert from the first day, because a stopped connector fills the disk |
+| Nothing on broker consumers | **Kafka consumer lag** per consumer group (ADR 0007) |
+| Targets "in the platform chart", evaluated by the store | Rule files in the repository; there is no chart on Docker Compose (ADR 0003) |
 
-| ID | Checks | How and where | On failure |
-|---|---|---|---|
-| FF-18.1 | R-18.1: after the smoke test, the metric store holds every metric in the table for the service, leaving out those of a mechanism it does not declare | Conformance test, per service | Block |
-| FF-18.2 | R-18.3, R-18.4, R-18.5: the rule files parse, every first-day alert condition in R-18.4 is present, and every metric they use has a named source | `promtool check rules` plus a script, on every pull request | Block |
-| FF-18.3 | S-14: with a connector stopped and writes continuing, with a slot lost and the supervisor stopped, and with a connector running but delivering nothing, an alert condition becomes true within 5 minutes | Nightly test on the walking skeleton | Block the release |
-| FF-18.4 | R-18.2: no metric has a label named like an id or a tenant | Script over the metric names exported in the smoke test | Warn |
+### Fastify
 
-### Open questions
+- **Request metrics need no plugin of their own.** They come from the OpenTelemetry instrumentation the chassis already registers, including `@fastify/otel` (ADR 0016).
+- **`fastify-metrics` is not needed.** It is a community plugin that exposes Prometheus metrics directly from a Fastify server. Using it would create a second metrics path beside OpenTelemetry, with different names.
+- **`@fastify/under-pressure` is already in the chassis** (chassis ADR 0016). It measures event-loop delay and refuses requests when the process is overloaded. The event-loop metric above comes from it.
 
-- **How an alert reaches a person.** Until this is decided, S-14 is met only as far as "the condition is true and visible in Grafana".
-- Which component reads the host's cgroup files for container memory. No receiver that ships with the Collector does it without the Docker socket. Until one is chosen, the host's one-minute report (R-18.5) carries container memory too.
-- Which metric store: the chassis record proposes VictoriaMetrics; Prometheus is the more familiar single container. Either satisfies R-18.3.
-- Which stores hold logs and traces (ADR 0016).
-- Which dashboards exist from the start.
+### A simpler store, not taken
+
+Prometheus is the industry default for metrics, accepts OpenTelemetry's format directly, and is one container. The chassis record chose VictoriaMetrics for using less memory. Either works with everything above, because the rule format is the same. For a personal project Prometheus is the more familiar choice; it is noted here in case you want to switch when chassis ADR 0015 is reworked.
+
+### Still open
+
+- **How an alert reaches a person.**
+- **Dashboards:** which ones exist from the start.
 
 ### Revisit when
 

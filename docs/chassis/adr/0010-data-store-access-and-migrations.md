@@ -1,5 +1,12 @@
 # ADR 0010 · Data store, isolation, access and migrations
 
+> **Superseded by** master ADRs 0003, 0004 and 0010, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** CloudNativePG for databases, roles, pooling and backups, and the Kubernetes wording.
+> - **Replaced by:** master ADR 0003 and master ADR 0004: a Postgres 18 container, a database per service, with init scripts. Master ADR 0010 (Debezium): logical replication on, and a replication role per database.
+> - **Still stands:** `pg`, Kysely, SQL migrations with node-pg-migrate linted by squawk, and the isolation model. Ruling R-1: the `chassis` prefix. Ruling R-3: chassis tables are global and have no RLS.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2, 1.3 (R-1, R-3), 4.3 and 4.4. Where this record and the checkpoint differ, the checkpoint wins.
+
 ## Status
 
 - **Status:** Proposed, 18 Nov 2026. Accepted in drafting on 17 Nov 2026, then reopened on 18 Nov, when Harry ruled that the whole chassis design is work in progress and nothing stands yet.

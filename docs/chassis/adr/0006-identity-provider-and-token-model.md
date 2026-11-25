@@ -1,5 +1,12 @@
 # ADR 0006 · Identity provider and token model
 
+> **Superseded by** master ADRs 0006, 0012 and 0014, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** Envoy Gateway as the edge, and the Kubernetes wording.
+> - **Replaced by:** master ADR 0006 (Kong as the gateway), master ADR 0012 (`edge-auth` validates tokens at the gateway) and master ADR 0014 (Keycloak). Ruling R-0: Kong 3.9.x open source, DB-less, calls `edge-auth` from `pre-function` and `post-function` Lua.
+> - **Still stands:** the split between the gateway and `edge-auth`, the token model in 6.2 (I-1 to I-7), and stripping untrusted headers at the edge. I-1's `public: true` is suspended until a master record allows it. Ruling R-15: the Keycloak user id is the permanent person id.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2, 1.3 (R-0, R-15) and 4.6. Where this record and the checkpoint differ, the checkpoint wins.
+
 ## Status
 
 - **Status:** Proposed, 18 Nov 2026. Accepted in drafting on 17 Nov 2026, then reopened on 18 Nov, when Harry ruled that the whole chassis design is work in progress and nothing stands yet.

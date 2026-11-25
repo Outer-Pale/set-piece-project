@@ -1,5 +1,12 @@
 # ADR 0016 · Resilience and health
 
+> **Superseded by** master ADRs 0003, 0010, 0020 and 0028, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** liveness, readiness and start-up probes; releasing a relay lease on drain; and the circuit breaker off by default in 16.4.
+> - **Replaced by:** master ADR 0003 and master ADR 0028: a Compose health check on `/readyz`, and draining on SIGTERM. Master ADR 0010: there is no relay. Master ADR 0020: the breaker is on by default for every target. Ruling R-6: what `/readyz` fails on. Ruling R-7: request timeout 15 s (18 s at most), drain 20 s, grace period 30 s.
+> - **Still stands:** timeouts, the deadline, a 504 on an exhausted budget, two retries with a budget, and the bulkhead.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2, 1.3 (R-6, R-7) and 4.7. Where this record and the checkpoint differ, the checkpoint wins.
+
 ## Status
 
 - **Status:** Proposed, 18 Nov 2026. Accepted in drafting on 17 Nov 2026, then reopened on 18 Nov, when Harry ruled that the whole chassis design is work in progress and nothing stands yet.

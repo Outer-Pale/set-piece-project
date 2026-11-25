@@ -1,5 +1,12 @@
 # ADR 0012 · Outbox, inbox and the event envelope
 
+> **Superseded by** master ADRs 0007 and 0010, in part. Recorded 25 Nov 2026, in E01 build step 0.
+>
+> - **No longer stands:** 12.3, the polling relay, with its Kubernetes Lease, its fence and its pruning rule; and the NATS transport.
+> - **Replaced by:** master ADR 0010: Debezium's outbox router reads the outbox and publishes to Kafka (master ADR 0007).
+> - **Still stands:** 12.2 and 12.4: the outbox, inbox and parking tables, and the envelope. The outbox table is reshaped in section 4.2. Ruling R-14: `authid` = `sub`; `authclaims` holds `client_id`, or `via` through a service hop.
+> - **Read with:** the E01 design checkpoint, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md`, sections 1.2, 1.3 (R-1, R-14) and 4.2. Where this record and the checkpoint differ, the checkpoint wins.
+
 ## Status
 
 - **Status:** Proposed, 18 Nov 2026. Accepted in drafting on 17 Nov 2026, then reopened on 18 Nov, when Harry ruled that the whole chassis design is work in progress and nothing stands yet.

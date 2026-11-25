@@ -1,4 +1,0 @@
-{
-  "connector.class": "io.debezium.connector.postgresql.PostgresConnector",
-  "database.password": 12345
-}
