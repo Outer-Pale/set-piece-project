@@ -21,7 +21,7 @@ Finish by posting the morning digest in this thread.
 
 | Code | Name | Steps | Blocked by | Gate | Runs here |
 |---|---|---|---|---|---|
-| E03 | Prove the host | 1 | G0: step 0 checks pass (`adr-check`, 14 "Superseded by" blocks) | **G1** (go or no-go) | needs the target host with Docker (see the dry run) |
+| E03 | Prove the host | 1 | G0: step 0 checks pass (`adr-check`, 14 "Superseded by" blocks) | **G1** (go or no-go) | the target host, `harry-msi-server` |
 | E04 | Chassis packages and the first service | 2, 3, 4 | E03 (G1 go) | none | needs Docker and GitHub Packages |
 | E05 | Sign-in through the edge | 5 | E04 | **G2** | needs Docker |
 | E06 | Data and tenancy | 6 | E04 | none | needs Docker |
@@ -37,6 +37,6 @@ Take the Linear project URL from each epic's `epics/<CODE>-…/index.md`.
 
 1. Create the Claude project for the epic, with `Outer-Pale/set-piece-project` as its repository.
 2. Paste the instructions file into its project instructions.
-3. Pick its environment. Every epic from E03 on needs a Docker daemon, which the built-in cloud environment doesn't have (checked 25 Nov 2026).
+3. Pick its environment. Every epic from E03 on needs a Docker daemon, which the built-in cloud environment doesn't have (checked 25 Nov 2026). The target host is **`harry-msi-server`** (Harry, 25 Nov 2026): a connected device whose stacks folder is `/opt/stacks`, with its own cloud environment (`env_01Jt9795hLG1MeS7dmKJPHq7`). Commands that need Docker run there.
 4. Create a nightly scheduled task with the prompt above. Start it at about 23:30 Europe/London.
 5. Only one epic's task runs at a time. The chain is strictly ordered, so enable the next epic's task when the current one parks "ready to close" and you've closed it.
