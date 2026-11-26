@@ -30,6 +30,8 @@ Every spec requirement appears once, with B-5 split by product. Each issue's "Ne
 
 **Static checks in CI from issue 1.** Issue 1's CI already runs the greps for digests (K-6d), `cap_drop` (K-6c), `restart` (A-7), health checks (A-8) and no secret in `environment:` (B-6) over `compose.base.yaml` and the overlay, so no later issue can merge a violation. Issue 10 adds the same checks against the running stack.
 
+**Linear issues (P-OUT-15):** 1 = OUT-142, 2 = OUT-146, 3 = OUT-148, 4 = OUT-149, 5 = OUT-150, 6 = OUT-151, 7 = OUT-152, 8 = OUT-153, 9 = OUT-154, 10 = OUT-155, 11 = OUT-157.
+
 ## Issue detail
 
 ### 1 · Bootstrap `setpiece`: secrets, `scripts/up`, CI, stand-in overlay
