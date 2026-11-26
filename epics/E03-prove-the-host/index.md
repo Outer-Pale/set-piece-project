@@ -12,6 +12,7 @@ Linear: https://linear.app/outer-pale/project/e03-prove-the-host-1a099a261987
 
 ## Issues
 
+- OUT-151: Keycloak and the hand-written realm (K-4)
 - OUT-142: Bootstrap setpiece: secrets, scripts/up and CI
 ## Artifacts
 
