@@ -2,8 +2,8 @@
 
 - **Epic:** E06 · Data and tenancy. Linear: https://linear.app/outer-pale/project/e06-data-and-tenancy-e65cb5cff244
 - **Build step:** 6, `epics/E01-design-the-service-chassis/notes/design-checkpoint.md` §6 (called "the checkpoint" below).
-- **Blocked by:** E04 (steps 2 to 4), per the kickoff table, and in substance E05 (step 5) too: CP-1, CP-2, PG-6, PG-7 extend step 5's generator, and K6-1 needs step 5's platform on Compose (§6 "No step needs a later one"). Neither is met on 25 Nov 2026. Harry ruled that this spec may be written and reviewed ahead of it (run log decision D-001).
-- **Status:** revision 2, after review rounds 1 and 2 (`reviews/spec-r1.md`, `reviews/spec-r2.md`).
+- **Blocked by:** E04 (steps 2 to 4), per the kickoff table, and in substance E05 (step 5) too: CP-1, CP-2, PG-6, PG-7 extend step 5's generator, and K6-1 needs step 5's platform on Compose (§6 "No step needs a later one"). Neither is met on 25 Nov 2026. Harry ruled that this spec may be written and reviewed ahead of it (D-001, quoted below).
+- **Status:** revision 3, after review rounds 1 to 3 (`reviews/spec-r1.md` to `spec-r3.md`), passed in round 4 (`reviews/spec-r4.md`, minors applied). Harry's rulings, quoted from the run's decision log: D-001 (25 Nov 23:52) "use the deeper skills work thoughout to start the spec review and implementation work"; D-005 (26 Nov 00:07) "dont ask me keep going", applied as the `idempotent: 'none'` exemption in ID-8.
 
 ## How this spec was built (deeper framing)
 
@@ -36,14 +36,14 @@ Each requirement names its source and the test that proves it. "Postgres" means 
 ### A · Database access (`chassis-db`)
 
 **DB-1 · `db.tx` is the only way to query, and it sets the tenant for one transaction.**
-Given a `ctx` whose tenant is T, when a handler calls `db.tx(ctx, fn)`, then the transaction runs `set_config('chassis.tenant_id', T, true)` before `fn`, sets `statement_timeout` from the request's remaining deadline, commits, and gives `fn` the Kysely transaction; and a later transaction on the same pooled connection sees no tenant.
+Given a `ctx` whose tenant is T, when a handler calls `db.tx(ctx, fn)`, then the transaction runs `set_config('chassis.tenant_id', T, true)` before `fn`, sets `statement_timeout` from the request's remaining deadline, commits, and gives `fn` the Kysely transaction; and a later transaction on the same pooled connection sees no tenant (`current_setting('chassis.tenant_id', true)` returns `''` or null). A policy query outside `db.tx` errors (fresh connection) or matches no rows (reused connection, setting `''`), and never leaks, which DB-2 and DB-3 make unreachable from service code.
 Source: C0010 10.7 (still stands, per its "Superseded by" block); C0007 "Database enforcement"; R-1 (`chassis.tenant_id`).
-Test: `chassis-db` integration test `db-tx.test.ts`: tenant set inside, empty in the next transaction on the same connection; `statement_timeout` equals the remaining budget.
+Test: `chassis-db` integration test `db-tx.test.ts`: tenant set inside, `''` or null in the next transaction on the same connection (read with `current_setting(…, true)`); `statement_timeout` equals the remaining budget.
 
 **DB-2 · `db.tx` refuses a context with no tenant.**
-Given a `ctx` with no tenant, when `db.tx` is called, then it throws before taking a connection.
+Given a `ctx` with no tenant or an empty-string tenant, when `db.tx` is called, then it throws before taking a connection.
 Source: M0021 "Three later rulings": "The tenant is never optional".
-Test: unit test in `db-tx.test.ts`.
+Test: unit test in `db-tx.test.ts`, one case each for missing and `''`.
 
 **DB-3 · No other path to the database.**
 When code outside `@outer-pale/chassis-db` uses `new Pool`, imports `pg`, or calls `sql.raw`, then lint fails.
@@ -53,7 +53,7 @@ Test: `chassis-eslint-config` fixture test, one failing fixture per pattern.
 **DB-4 · Pool settings, and no pooler.**
 Given a service config, when the pool starts, then it sets a connect timeout, `idle_in_transaction_session_timeout`, `application_name = <svc>` and a configured maximum; there is no PgBouncer.
 Source: C0010 10.7 "Pool defaults"; checkpoint §4.3 "No pooler" (a recorded deviation from M0004's consequences).
-The pool maximums of every service, plus the base products' connections, add up to less than `max_connections`, and the generator fails otherwise.
+The pool maximums of every service, plus the base products' connections, add up to less than `max_connections`, and the generator fails otherwise (a design choice of this spec, mirroring §4.3's rule for the slot settings).
 Source (sum): checkpoint §4.3 "No pooler" ("The pool maximums add up to less than `max_connections`").
 Test: `pool.test.ts` reads `pg_stat_activity.application_name` and the session settings; a generator unit test with pool sizes over the limit fails; a CI check over `docker compose config` finds no pooler image (PgBouncer, pgcat, Odyssey).
 
@@ -119,7 +119,7 @@ Test: `migrate.test.ts` with three fixture sets: ahead (exit 0, nothing changed)
 
 **MG-4 · Migration file rules.**
 Given a migration in `migrations/`, then it is a numbered `.sql` file, immutable once released and additive-only within an API major (CI compares released files against git); it runs in its own transaction with `lock_timeout = '5s'` and a `statement_timeout`; a file marked `-- chassis:no-transaction` runs alone, outside a transaction, so `create index concurrently` works; squawk lints every migration in CI with `require-concurrent-index-creation`, `require-timeout-settings`, `constraint-missing-not-valid` and `adding-not-nullable-field` on.
-Source: C0010 10.6 D-1, D-2, D-4, D-5 (still stands: "SQL migrations with node-pg-migrate linted by squawk"); R-1 for the `chassis` marker prefix.
+Source: C0010 10.6 D-1, D-2, D-5 (still stands: "SQL migrations with node-pg-migrate linted by squawk"); R-1 for the `chassis` marker prefix.
 Test: `migrate.test.ts` runs a no-transaction fixture with `create index concurrently`, and reads `current_setting('lock_timeout')` and `statement_timeout` from inside a fixture migration; the template's CI runs squawk, and failing fixtures prove squawk, the changed-released-file gate and the non-additive gate each fail.
 
 **MG-5 · Readiness fails when either track is behind.**
@@ -224,9 +224,9 @@ Source: checkpoint §4.5 "The handler builds its response inside the `db.tx` cal
 Test: `idempotency.test.ts` or `db-tx.test.ts`.
 
 **ID-8 · Every create or change route accepts a key.**
-When a POST, PUT, PATCH or DELETE route is registered without `idempotent: 'required'` or `'optional'`, then registration fails at start-up.
+When a POST, PUT, PATCH or DELETE route is registered without `idempotent: 'required'`, `'optional'` or `'none'`, then registration fails at start-up. `'none'` is accepted only on a `none-internal` route (which exists only in `edge-auth`, §4.6) or in the `permissions` service, and refused everywhere else. This narrows M0023 "Safe retries" for these two cases, by owner ruling D-005; the `permissions` ground follows §4.5b as proposed for OUT-5, backed by S2. Its grounds: `edge-auth` is stateless and its `POST /v1/authorize` and `POST /v1/service-tokens` store nothing (§6 step 5, §4.6); `permissions`' own routes do not use chassis idempotency because its version rule makes a repeat harmless (§4.5b; S2).
 Source: M0023 "Safe retries" ("Every request that creates or changes something"), which is wider than C0009 9.3 R-1's "POST or PATCH" and wins over it; C0023 A-4 ("A delete is a change").
-Test: `chassis-http` fixture test with one case per method; a check in `conformance()`.
+Test: `chassis-http` fixture test: one case per method without a declaration (refused); `'none'` on a `none-internal` route (accepted), on a `permissions` route (accepted) and on an ordinary route (refused); a check in `conformance()`.
 
 ### G · Template v3, `sample` and Compose
 
@@ -246,11 +246,11 @@ Source: checkpoint §4.17 P-4 (settle in step 6); §4.6 "Reloading configuration
 Test: CI check over `docker compose config`; a test that `docker compose -f compose.base.yaml config` without the variables exits non-zero.
 
 **K6-1 · K-6 repeated from a real migrate container.**
-Given the platform up on Compose, when a probe runs inside a real `<svc>-migrate` container's network namespace (`docker run --rm --network container:<id>` or `scripts/compose run`), then it cannot open a TCP connection to Kafka Connect on port 8083, by name or by IP.
+Given the platform up on Compose, when a probe runs from a real `<svc>-migrate` container started with `scripts/compose run`, then it cannot open a TCP connection to Kafka Connect on port 8083, by name or by IP.
 Source: §6 step 6 "Done when"; §6 step 1 K-6 ("repeated in step 6 with a real migrate container"); §4.12 Connect "sits on `data` only".
 Test: `scripts/k6-check`, run on `harry-msi-server` after `scripts/up` (needs Docker, OQ-6). For each service it runs, once with the host `connect` and once with Connect's IP on `data` (read by `docker inspect`):
-`scripts/compose run --rm --no-deps --entrypoint node <svc>-migrate -e "const s=require('node:net').connect({host:process.argv[1],port:8083,timeout:3000});s.on('connect',()=>process.exit(1));s.on('timeout',()=>process.exit(0));s.on('error',()=>process.exit(0))" <host>`
-Pass: every run exits 0 (no connection). Any exit 1 fails the check. Positive control in the same run: the same probe against `postgres` port 5432 must connect (inverted exit codes); if it does not, the check fails, because the probe proved nothing. The image is distroless, so the probe uses `node`, not a shell.
+`scripts/compose run --rm --no-deps --entrypoint <node> <svc>-migrate -e "const s=require('node:net').connect({host:process.argv[1],port:8083,timeout:3000});s.on('connect',()=>process.exit(1));s.on('timeout',()=>process.exit(0));s.on('error',()=>process.exit(0))" <host>`
+Pass: every run exits 0 (no connection). Any exit 1 fails the check. Positive control in the same run: the same probe against `postgres` port 5432 must connect (inverted exit codes); if it does not, the check fails, because the probe proved nothing. The image is distroless, so the probe has no shell: `<node>` is the node binary path that `k6-check` reads from the image with `docker inspect --format '{{json .Config.Entrypoint}}'` (step 2's base image).
 
 ## Out of this step (named so they stay out)
 
@@ -264,6 +264,8 @@ Pass: every run exits 0 (no connection). Any exit 1 fails the check. Positive co
 | `pg-init` base (Keycloak, OpenFGA, `monitor`) and `pg/hba.d/.gitkeep` | Step 1 | §6 step 1; §4.3 (R11-R M7) |
 | Rollback proof (deploy N−1 after a migration) | Step 9 | §4.3; §6 step 9 |
 | C0010 Barman Cloud restore check | Superseded | C0010 "Superseded by" block |
+| C0010 D-4, expand then contract | Step 9 (rollback test) | §4.3 "The migrate container tolerates a database that is ahead"; §6 step 9 |
+| A note on M0004 that the skeleton has no pooler | At close (§4.3 and §4.16 already record it) | §4.3 "No pooler" |
 | M0021 "Work across tenants runs once per tenant through a chassis helper" | After the skeleton, with jobs and S3 | §6 "After the skeleton" item 1; `checkpoint-scenarios.md` S3 |
 
 ## Traceability matrix
@@ -307,5 +309,5 @@ No row is unmapped. R-6 is listed because §4.3, §4.7 and §6 step 3 apply its 
 - **OQ-3 · A-5's "written reason".** C0023 A-5 allows a second aggregate per transaction "only with a written reason". The sources don't say how: an option on `trx.change` (proposed: `{ reason: string }`), a code comment checked by lint, or a review rule.
 - OQ-4 was answered by the sources in review round 1 and is now PG-7.
 - **OQ-5 · Client-side SCRAM.** P-15 needs a client-computed verifier. psql has `\password`, which is interactive; the sources don't name the tool. It can't be computed in the generator, because `pg/init.sql` is committed and diffed in CI, secrets are never built in CI (R-5), and each verifier has a random salt. `pg-init-services` runs `postgres:18`, which has no Node. Proposed: `scripts/secrets-init` writes a `<role>.scram` verifier file beside each password file on the host, and `pg-init-services` reads only the verifier.
-- **OQ-6 · Where the build and the K-6 check run.** E06 "needs Docker"; this cloud environment has none (run log D-002). Testcontainers tests and K6-1 run on `harry-msi-server` or in GitHub Actions. Which one for local runs?
+- **OQ-6 · Where the build and the K-6 check run.** E06 "needs Docker"; this cloud environment has none (run log D-002: `docker info` finds no `/var/run/docker.sock`). Testcontainers tests and K6-1 run on `harry-msi-server` or in GitHub Actions. Which one for local runs?
 - **OQ-7 · The exit command.** §6 gives a list, not a command. Proposed: `pnpm --filter sample test:conformance` in Setpiece CI for the database checks, plus `scripts/k6-check` on Compose, with both outputs saved to `exit-evidence.md`.
