@@ -1,0 +1,31 @@
+{
+  "epic": "E03",
+  "issue": "OUT-151",
+  "desc": "Keycloak and the hand-written realm (K-4)",
+  "touched": [
+    "OUT-149",
+    "OUT-151"
+  ],
+  "noEpic": false,
+  "outOfScope": false,
+  "asked": false,
+  "events": [
+    {
+      "name": "epic-chosen",
+      "at": "2026-11-26T07:43:16.753Z",
+      "epic": "E03"
+    },
+    {
+      "name": "linear-guard-unverified",
+      "at": "2026-11-26T07:50:34.663Z",
+      "server": "Linear",
+      "tool": "save_comment"
+    },
+    {
+      "name": "linear-guard-unverified",
+      "at": "2026-11-26T07:50:34.714Z",
+      "server": "Linear",
+      "tool": "save_issue"
+    }
+  ]
+}
