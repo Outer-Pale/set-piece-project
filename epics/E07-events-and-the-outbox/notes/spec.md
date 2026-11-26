@@ -1,6 +1,6 @@
 # E07 · Events and the outbox · Spec
 
-Build step 7 of the walking skeleton. Written 25–26 Nov 2026 in the E07 nightly run, ahead of E06 at Harry's request (decision log D-001, kept in the project's run files and copied into this folder at close). Revised after review round 1 (`reviews/spec-r1.md`). Nothing here changes a record.
+Build step 7 of the walking skeleton. Written 25–26 Nov 2026 in the E07 nightly run, ahead of E06 at Harry's request (decision log D-001, kept in the project's run files and copied into this folder at close). Revised after review rounds 1 and 2 (`reviews/spec-r1.md`, `reviews/spec-r2.md`). Nothing here changes a record.
 
 Sources, by authority (`docs/process/overnight-project-instructions.md`, "Sources"):
 
@@ -19,7 +19,7 @@ A chassis service writes a change and its event, command or audit record in one 
 
 "On Compose" means on the target host, from a clean checkout, with `scripts/up` (CP §6, preamble).
 
-Where each clause is proven. "Chain" means the platform chain test on Compose; every clause except the CI one has a chain test, so the whole criterion runs on Compose.
+Where each clause is proven. "Chain" means the platform chain test on Compose. Clauses 8 and 15 are about CI and the generator, so they run in CI; every other clause has a chain test on Compose.
 
 | # | Clause | Requirement | Proven in |
 |---|---|---|---|
@@ -37,7 +37,7 @@ Where each clause is proven. "Chain" means the platform chain test on Compose; e
 | 12 | an outbox row naming another service's topic is dropped by the connector filter | E7-G-3 | Chain |
 | 13 | a forged record is dropped by the sender check, which logs its stable event code | E7-C-6 | Chain |
 | 14 | the slot recovery runbook works | E7-R-2 | Chain, with the test-only override outside `scripts/up` |
-| 15 | the generator writes the `cmd` alternative only when a service declares targets | E7-G-2 | Generator test in CI |
+| 15 | the generator writes the `cmd` alternative only when a service declares targets | E7-G-2 | CI (generator test) |
 
 ### Scope (CP §6, step 7, "What")
 
@@ -58,7 +58,7 @@ Where each clause is proven. "Chain" means the platform chain test on Compose; e
 |---|---|---|---|
 | DEP-1 | `chassis-db`: `db.tx`, `trx.change`, the `chassis_migrations` track, roles `<db>_owner`, `_app`, `_cdc` | E06, step 6 | CP §3.3, §4.3, §4.14 "Who ships the chassis tables' DDL" |
 | DEP-2 | `chassis-core`, `chassis-http`, `chassis-testing`, templates v1 to v3, `sample` | E04 (steps 3, 4), E06 (step 6) | CP §6 steps 3, 4, 6 |
-| DEP-3 | `compose.base.yaml` with Postgres (`wal_level=logical`), Kafka, Connect, `kafka-init`; `scripts/up`, `scripts/secrets-init`; K-3 proven by hand; **K-5**: `@platformatic/kafka` on Node 26 reads headers as a read-only principal, which cannot produce | E03, step 1 | CP §6 step 1; §4.3; §4.10 |
+| DEP-3 | `compose.base.yaml` with Postgres (`wal_level=logical`), Kafka, Connect (worker with `connector.client.config.override.policy=None`), `kafka-init` with the full base ACL set from CP §4.10 (`connect` on its internal topics and group, `connect-producer` write on `ev.`, `audit.` and `cmd.` only); `scripts/up`, `scripts/secrets-init`; K-3 proven by hand; **K-5**: `@platformatic/kafka` on Node 26 reads headers as a read-only principal, which cannot produce | E03, step 1 | CP §6 step 1; §4.3; §4.10 |
 | DEP-4 | The generator (`pnpm platform:generate`) for `compose.services.yaml` and `platform/services.txt` | E05, step 5 | CP §6 step 5; §4.10 |
 | DEP-5 | The code repositories `Outer-Pale/chassis` and `Outer-Pale/setpiece`, with CI | E04, step 2 | CP §6 step 2; `README.md` |
 
@@ -96,12 +96,16 @@ Given `sample` declares only its `sample.example.*` types, when service code wri
 Test: unit `undeclared-type-refused-at-write`; on Compose, the chain test calls a test-only `sample` path that writes an undeclared type and asserts the request fails and the outbox is unchanged.
 
 **E7-W-7 · The payload is checked against its schema before commit.** Source: M0025 "An event is checked against its schema before the change commits"; C0012 O-2.
-Given an invalid payload, the transaction fails and nothing is written.
-Test: unit `invalid-payload-fails-change`.
+Given an invalid payload, the transaction fails and nothing is written. A command is validated against the **receiver's** schema, from the receiving service's contract package (CP §4.14 "Who owns which schema"); in step 7 that is the command-subscriber fixture's package (E7-C-6).
+Test: integration `invalid-payload-fails-change` against real Postgres (event and command cases); unit tests are extras.
 
 **E7-W-8 · Envelope attributes come from context, never the caller.** Source: M0025 "A service sets none of these"; C0012 O-4; CP §4.14 "Actor".
 `ce_tenantid`, `ce_authtype`, `ce_authid`, `ce_authclaims`, `ce_correlationid`, `ce_causationid` and `ce_traceparent` come from the request or message context. A person is `authtype=app_user`, `authid=<sub>`; a service is `authtype=service_account`, `authid=svc:<name>`.
-Test: unit `envelope-from-context`, for a request context and a message context.
+Test: integration `envelope-from-context` against real Postgres, reading the written outbox row, for a request context and a message context (a handler that publishes); the chain test E7-W-2 re-checks the headers.
+
+**E7-W-14 · The envelope schema.** Source: C0012 12.1 "Decided: the TypeBox envelope" (12.1 stands under C0012's block, "and the envelope"); CP §4.11 ("headers built by the same envelope code").
+`chassis-events` holds a TypeBox schema of the envelope, with the attributes above, and the same code builds headers for consumer tests.
+Test: unit `envelope-matches-cloudevents-schema`, validating built envelopes against the official CloudEvents JSON Schema.
 
 **E7-W-9 · Two outbox writers at one version: one is refused.** Source: CP §6 (11); CP §4.2 `chassis_outbox_version`; M0025 "The database refuses two writers at the same number".
 Given two transactions inserting `kind='event'` rows with the same tenant, aggregate type, aggregate id and version, when both commit, then exactly one commits and the other fails on `chassis_outbox_version`.
@@ -120,7 +124,7 @@ Test: unit `dataschema-names-revision`.
 Test: unit `publish-requires-change-result`; integration `change-without-event-fails-commit` and `several-events-take-consecutive-versions`.
 
 **E7-W-13 · One outbox carries three kinds.** Source: C0012 O-5; CP §4.2 table (`kind in ('event','command','audit')`).
-Events, commands and audit records share one `chassis_outbox`, the same connector, and the same retry, park and redrive behaviour on the consumer side. A command and an audit record have no `aggregatetype` or `ce_aggregateversion` (M0025 "A command and an audit record … carry no aggregate version").
+Events, commands and audit records share one `chassis_outbox` and one connector, and each kind goes to its own topic (`ev.`, `cmd.`, `audit.`). Parking differs by kind only where CP §4.2 step 1b says so (E7-C-2, C-7). A command and an audit record have no `aggregatetype` or `ce_aggregateversion` (M0025 "A command and an audit record … carry no aggregate version").
 Test: chain test `three-kinds-delivered`: `sample` writes one event, one `trx.audit` record and one `trx.command` to a fixture target; each arrives on its topic with the right headers.
 
 ### 3.2 Schemas and revisions
@@ -160,10 +164,9 @@ Test: generator test `cmd-alternative-only-with-targets`.
 Given a row in `sample`'s outbox with `topic=ev.other.thing`, and one with `topic=connect-configs`, inserted directly as the owner, when the connector runs, then nothing appears on either topic and the next valid row still arrives.
 Test: chain test `foreign-topic-row-dropped-by-filter`.
 
-**E7-G-4 · Only Connect produces, and only on `ev.`, `audit.` and `cmd.`.** Source: CP §4.2 "Only Kafka Connect can produce"; CP §4.10 Kafka and Kafka Connect; M0007 Context ("stop one service publishing under another's name").
-`kafka/init.sh` grants `connect-producer` write on those prefixes only, and each `svc-<name>` read on its declared topics and its own group prefix, with no write. The worker sets `connector.client.config.override.policy=None`.
-`kafka-init` also creates the `svc-*` users (CP §4.10 Kafka, "Users: `svc-*`"). `compose.services.yaml` extends `connect` and `kafka-init` with each service's secrets (`<db>_cdc`, the `svc-<name>` SCRAM password), which only the generator knows (CP §4.10 `scripts/up` step 3).
-Test: chain test `service-principal-cannot-produce` (as `svc-sample`); generator snapshots of `kafka/init.sh` and of the `connect` and `kafka-init` extensions.
+**E7-G-4 · Service principals read only; only Connect produces.** Source: CP §4.10 generator table (`kafka/init.sh`: "Topics, partitions and retention; `svc-<name>` users; read ACLs"); CP §4.10 Kafka ("Each `svc-*` gets read on its declared topics and its own group prefix"); CP §4.2 "Only Kafka Connect can produce"; M0007 Context ("stop one service publishing under another's name").
+The generated `kafka/init.sh` creates the `svc-<name>` users and grants each read on its declared topics and its own group prefix, with no write. The `connect` and `connect-producer` ACLs and the worker's override policy are step 1's base set (DEP-3), re-checked here. `compose.services.yaml` extends `connect` and `kafka-init` with each service's secrets (`<db>_cdc`, the `svc-<name>` SCRAM password), which only the generator knows (CP §4.10 `scripts/up` step 3).
+Test: chain tests `service-principal-cannot-produce` (as `svc-sample`) and `connect-producer-only-on-three-prefixes`; generator snapshots of `kafka/init.sh` and of the `connect` and `kafka-init` extensions.
 
 **E7-G-5 · Topics and retention.** Source: CP §4.10 Kafka (`kafka-init` creates topics); R-10.
 `kafka-init` creates `ev.<svc>.<aggregate>` with 3 partitions, `cmd.<svc>` and `audit.<svc>`. `ev.*` and `audit.*` have no time limit. `cmd.*` retention is OQ-2. A second run changes nothing (CP §4.10: `scripts/up` "is safe to run any number of times").
@@ -180,7 +183,7 @@ Test: chain tests `connector-container-ready` and `failed-task-restarted-by-up` 
 
 **E7-G-8 · The platform init image.** Source: CP §6 step 7 "What"; CP §4.10 ("Step 7 builds, pushes and pins it with curl, jq and the connector scripts"); P-2, which governs over §4.10's earlier "signed the same way as service images" because the §4.17 punch list is "settled, and checked, in the step named" (CP §4.17 preamble; HANDOFF "Next steps" 3).
 `platform/images/init/` builds an image with curl, jq and the connector scripts. It is pushed to GHCR, pinned by digest and named everywhere as `${IMAGE_INIT:?}`. `scripts/build-local` pulls the pinned digest into `.env.dev`. It is signed keyless by Setpiece's own workflow, with its own **exact** identity pin: issuer `https://token.actions.githubusercontent.com`, repository `Outer-Pale/setpiece` (capitalised, HANDOFF "Open fault" 1), the signing workflow's path and the ref it runs on (`refs/heads/main`, as for service images in CP §4.10). Only wiring that pin into `scripts/deploy` and `release.json` (`IMAGE_INIT`) is step 9.
-Test: `docker compose config` fails with `IMAGE_INIT` unset; a CI job pushes it and records the digest; `cosign verify --certificate-identity <exact URL> --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-github-workflow-repository Outer-Pale/setpiece` passes, and the same command with a different workflow path fails.
+Test: `docker compose config` fails with `IMAGE_INIT` unset; `scripts/build-local` writes an `IMAGE_INIT=…@sha256:<pinned digest>` line to `.env.dev`; a CI job pushes it and records the digest; `cosign verify --certificate-identity <exact URL> --certificate-oidc-issuer https://token.actions.githubusercontent.com --certificate-github-workflow-repository Outer-Pale/setpiece` passes, and the same command with a different workflow path fails.
 
 **E7-G-9 · `platform/index.json`.** Source: CP §4.10 "Every service's platform context"; P-13.
 The generator writes the senders each service accepts commands from and the tenant list. The owned-types field exists but is empty until step 8, because type ownership comes from the model module named in `declarations.json` (P-9, step 8). It is mounted read-only into each service. After step 7, a service that subscribes to commands or owns types refuses to start without it.
@@ -196,7 +199,7 @@ Given a record already handled, when it is delivered again with the same `source
 Test: chain test `duplicate-no-second-effect` (replay the record, and kill the consumer after the database commit and before the offset commit).
 
 **E7-C-2 · A poison key parks alone and redrives in order, with no message lost to the inbox.** Source: CP §6 (4); C0011 per-key parking (still stands); CP §4.2 "Retrying and redrive" (R6-R2) and "Inbox and parking" (R2-D8).
-Given keys A and B on one partition and `sample`'s test-only handler set to fail for A, when A1, B1, A2, B2, A3 are delivered, then A1 is parked and reported once (one exception report, C0024 R-1), A2 and A3 are appended behind it with no inbox row, and B1 and B2 are handled. Retries run after 1 s, 5 s, 30 s and 2 min with jitter, five attempts in all, counted and not reported; then A stays parked, is reported a second time, and counts in the parked metric (S5 "A message keeps failing"; C0024 R-1). When the failure is switched off and redrive runs for `sample` and A, then A1, A2, A3 are handled in that order, each gets an inbox row, and none is skipped as a duplicate.
+Given keys A and B on one partition and `sample`'s test-only handler set to fail for A, when A1, B1, A2, B2, A3 are delivered, then A1 is parked and reported once (one exception report, C0024 R-1), A2 and A3 are appended behind it with no inbox row, and B1 and B2 are handled. Retries run after 1 s, 5 s, 30 s and 2 min with jitter, five attempts in all, counted and not reported; then A stays parked, is reported a second time, and counts in the parked metric (reports: S5 "A message keeps failing", C0024 R-1; metric: CP §4.2 "Retrying and redrive"). When the failure is switched off and redrive runs for `sample` and A, then A1, A2, A3 are handled in that order, each gets an inbox row, and none is skipped as a duplicate.
 Test: chain test `poison-key-parks-alone-and-redrives-in-order`.
 
 **E7-C-3 · Redrive is a CLI only, under the per-key lock.** Source: CP §4.2 "Redrive is a CLI only" and "Redrive and the consumer's parked-key check both take the per-key lock".
@@ -204,8 +207,8 @@ There is no HTTP route for redrive; it is `node /app/node_modules/@outer-pale/ch
 Test: unit `no-redrive-route`; integration `redrive-and-consumer-serialise` (a concurrent redrive and a new record for the same key strand no row).
 
 **E7-C-4 · An event missing a required field is parked on receipt.** Source: CP §6 (5); M0025 "sets aside an event with a missing or wrongly typed required field"; CP §4.2 step 1c.
-A subscribed record with a required field missing or mistyped is parked. One with extra unknown fields is handled. Validation uses the highest revision of that major installed in the consumer.
-Test: chain test `missing-field-parked-on-receipt`; unit `unknown-field-ignored`.
+A subscribed record with a required field missing or mistyped is parked. One with extra unknown fields is handled. An event is validated against the highest revision of that major installed in the consumer; a command against the receiver's own schema (CP §4.2 step 1c).
+Test: chain tests `missing-field-parked-on-receipt` (an event, and a command to the fixture); integration `unknown-field-ignored`.
 
 **E7-C-5 · The sender check drops a record carrying another service's type on its own topic.** Source: CP §6 (7); CP §4.2 step 1a (R14-1).
 A record on `ev.sample.example` with `ce_source=sample` and a `ce_type` starting `permissions.` is dropped: its delivery row is deleted, nothing is parked, and a stable event code is logged. Handlers are chosen by (topic, type).
@@ -218,7 +221,7 @@ Test: chain test `forged-record-dropped-with-event-code`; chain tests `undeclare
 
 **E7-C-7 · Unknown types.** Source: CP §4.2 step 1b (C0012 N-7; R13 design M-2; R14 design M-2); P-11.
 An event or audit type or major the consumer does not subscribe to is skipped: delivery row deleted, no inbox row, nothing parked. An unknown command type or major on `cmd.<me>` is parked, logs its stable event code and makes one exception report (C0024 R-1); the alert rule that reads it is step 9. Parked keys that failed as an unknown type are retried automatically at start-up.
-Test: unit `unknown-event-skipped` and `unknown-command-parked`; integration `unknown-type-retried-at-startup`.
+Test: integration tests on real Kafka and Postgres `unknown-event-skipped` (asserts the delivery row is deleted and no inbox or parked row exists) and `unknown-command-parked`; integration `unknown-type-retried-at-startup`.
 
 **E7-C-8 · A record that kills the process is parked at the third delivery.** Source: CP §6 (10); CP §4.2 step 1 (R8-1); P-8.
 Given a handler that exits the process, at the record's third delivery it is parked without running the handler. The count lives in `chassis_delivery`, committed in its own transaction before the handler starts. At the third delivery the inbox is checked first, so an already handled record is skipped, not parked.
@@ -226,13 +229,13 @@ Test: chain test `process-killer-parked-at-third-delivery`.
 
 **E7-C-9 · `outsideTransaction` mode commits the inbox row in its own transaction.** Source: CP §6 (9); CP §4.2 "`outsideTransaction` mode" and "Redrive and the consumer's parked-key check" (session lock).
 The chassis runs the delivery-count, sender, schema, parked-key and inbox-read checks first. `commit(connection?)` runs one transaction that writes only the inbox row and deletes the delivery row. A handler that returns without calling `commit` is a failure. `commit(conn, { audit })` writes the audit outbox row in that same transaction. The per-key lock is a session lock on a dedicated connection.
-Test: integration `outside-transaction-commit`, with a fixture subscriber (`permissions` itself is step 8).
+Test: integration `outside-transaction-commit`, with a fixture subscriber (`permissions` itself is step 8); and chain test `outside-transaction-on-compose`, with the command-subscriber fixture (E7-C-6) subscribing in `outsideTransaction` mode.
 
 **E7-C-10 · The order of work per record, and the offset after commit.** Source: CP §4.2 "The consumer runs each record in `db.tx` with a `message` context, in this order" and the paragraphs after it.
 Steps 1, 1a, 1b, 1c, 2, 3, 4 run in that order, in `db.tx` with a `message` context (tenant from `ce_tenantid`, actor from `ce_auth*`). Parked rows use `on conflict do nothing`. A retried or redriven parked record is checked against the inbox first. If parking fails, the partition pauses and seeks back. The Kafka offset is committed after the database commit.
 Test: integration `consumer-step-order` on real Kafka with headers built by the envelope code (CP §4.11; M0026 forbids fakes for what the chassis guarantees), one case per step; integration `parking-failure-pauses-partition`. Unit tests with a fake transport are extras only.
 
-**E7-C-13 · Inbox rows are kept.** Source: C0012 N-2; CP §4.2 ("Rows are kept"; pruning after the skeleton).
+**E7-C-13 · Inbox rows are kept.** Source: C0012 N-2; CP §4.16 ("jobs and pruning" are left out of the first build).
 Step 7 deletes no inbox row. N-2's retention-plus-30-days rule is for the prune job, which comes after the skeleton.
 Test: integration `inbox-rows-not-deleted` (no code path in `chassis-events` deletes from `chassis_inbox`).
 
@@ -316,7 +319,11 @@ Every item that CP §5 and §6 give step 7.
 | C0012 N-5 | Handler publishes in the inbox transaction | E7-C-14 |
 | C0012 N-6 | Redrive. Its "admin endpoint" is replaced by CP §4.2 (CLI only, R6 design M-11) | E7-C-3 |
 | C0012 N-7 | Unknown fields and types ignored; missing field parked | E7-C-4, C-7 |
+| C0012 12.1 | The TypeBox envelope | E7-W-14 |
+| C0012 S-1 | Schemas in the producer's contract package, published at `dataschema` | E7-S-1, S-4, W-11 |
 | C0012 S-2 | AsyncAPI document | E7-S-5 |
+| C0012 S-3 | Every new schema checked against every prior one of its version | E7-S-3. Its named tools (`@asyncapi/diff`, `json-schema-diff`) are "to be confirmed", so the build picks the checker and logs it |
+| C0012 S-4 | No runtime registry | Holds by construction (nothing in step 7 adds one) |
 | C0023 A-3, A-6 | `trx.publish` takes `trx.change`'s value; a change with no event fails the commit | E7-W-12 |
 | R-1 | `chassis` prefix; event identities; schema URL with one immutable file per revision; the Pages job | E7-W-3, W-10, W-11, S-1, S-2, S-4 |
 | R-10 | `ev.*` and `audit.*` kept without limit | E7-G-5 |
