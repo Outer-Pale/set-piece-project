@@ -51,7 +51,8 @@ C1? ─ C2 ─ C3 ─ C3b ─ C4 ─ C5 ─ C6 ─ C7 ─ C8 ─ C9 ─ C10 ─ 
 ### C5 · chassis-events: `trx.publish`
 - Needs: C1 (or E06), C2, C3, C3b.
 - The chassis sets the topic; the write-time type check; the schema check before commit; the version from `trx.change`, consecutive versions for several events, and a commit with a change and no event fails.
-- Meets: E7-W-5 (events), W-6, W-7 (events), W-8 (integration), W-12; W-3 if C1 was skipped.
+- Meets: E7-W-5 (events), W-6, W-7 (events), W-8 (integration), W-12; W-3 and W-4 if C1 was skipped.
+- Size watch: if it grows past the limit, move `change-without-event-fails-commit` and consecutive versions into a C5b before C6.
 - Test: integration `invalid-payload-fails-change` (event case), `envelope-from-context`, `change-without-event-fails-commit`, `several-events-take-consecutive-versions`; unit `undeclared-type-refused-at-write`, `topic-is-set-by-chassis`, `publish-requires-change-result`; type test that `trx.publish` has no topic parameter.
 
 ### C6 · chassis-events: `trx.command` and `trx.audit`
@@ -142,7 +143,7 @@ C1? ─ C2 ─ C3 ─ C3b ─ C4 ─ C5 ─ C6 ─ C7 ─ C8 ─ C9 ─ C10 ─ 
 - Meets: E7-T-1 (template part).
 - Test: the template renders, and its generated service's CI passes.
 
-**Chassis release.** A minor version with `chassis-events`, the testing helper, the workflow (C20a) and template v4 (C20b). Setpiece takes it through Renovate.
+**Chassis release.** A minor version of every package C1 to C20b changed: `chassis-core` (C3's declarations export, C3b, C4), `chassis-db` (if C1 ran), `chassis-events`, `chassis-testing`, the reusable workflow (C20a) and template v4 (C20b). Setpiece takes it through Renovate.
 
 ## Setpiece issues (`Outer-Pale/setpiece`)
 
@@ -178,12 +179,12 @@ C1? ─ C2 ─ C3 ─ C3b ─ C4 ─ C5 ─ C6 ─ C7 ─ C8 ─ C9 ─ C10 ─ 
 ### S6a · `sample` on template v4
 - Needs: the chassis release, S4, S5.
 - `copier update` to v4; `sample` publishes its event, subscribes to `ev.sample.example` with a test-only handler that fails on request, declares the subscription, and has test-only paths that write an undeclared type and that exit the process in a handler. `sample`'s own tests use the outbox helper for E7-W-1 and E7-W-12. Generated files are regenerated and committed.
-- Meets: E7-T-1, C-16 (use), fixtures for W-6, C-2, C-8.
+- Meets: E7-T-1, C-16 (use), W-1 and W-12 (`sample`'s helper tests), fixtures for W-6, C-2, C-8.
 - Test: CI green after `copier update`; `sample`'s outbox-helper tests; generated-file diff clean.
 
 ### S6b · The command-subscriber fixture service
 - Needs: S6a.
-- A test-only service that accepts `sample`'s fixture command, has `sample` as its declared sender, and has an `outsideTransaction` subscriber; its generated files committed.
+- A test-only service that accepts `sample`'s fixture command, has `sample` as its declared sender, and has an `outsideTransaction` subscriber. On `sample`'s side: it declares the fixture as a command target, adds a test-only path that calls `trx.command`, and takes the fixture's contract package. Both services' generated files (including `sample`'s connector, now with the `cmd` alternative) are regenerated and committed.
 - Meets: fixtures for W-13, C-6, C-9; E7-G-9 (the real fixture refuses to start without `platform/index.json`).
 - Test: CI green; generated-file diff clean; start-up test `fixture-refuses-start-without-index`.
 
