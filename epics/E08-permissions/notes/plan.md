@@ -7,7 +7,7 @@ Status: r2 passed plan review (reviews/plan-r2.md), with its four minor findings
 Repos: **chassis** = `Outer-Pale/chassis` (packages); **setpiece** = `Outer-Pale/setpiece` (platform services, generator, Compose).
 
 | # | Linear | Issue | Repo | Requirements | Named test(s) | Needs |
-|---||---|---|---|---|---|---|
+|---|---|---|---|---|---|---|
 | 1 | [OUT-93](https://linear.app/outer-pale/issue/OUT-93) | Outbound client: undici and cockatiel with retries, retry budget, bulkhead and breaker | chassis (`chassis-core`) | R7a | E08-7a | — |
 | 2 | [OUT-94](https://linear.app/outer-pale/issue/OUT-94) | Outbound client: deadline and timeouts; breaker settings for OpenFGA and `permissions` stated in config, with documented provisional values for Harry to confirm (Q-3, D-005) | chassis (`chassis-core`) | R7b, R7d | E08-7b, E08-7d | 1 |
 | 3 | [OUT-95](https://linear.app/outer-pale/issue/OUT-95) | Service-context token source, with 60 s cache per target and tenant | chassis (`chassis-core`) | R22 (client half) | E08-22 (cache and `sub = svc:<name>` cases, against a fake `edge-auth`) | 1 |
