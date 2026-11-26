@@ -269,7 +269,8 @@ create table chassis_outbox (                -- chassis:global
   ce_traceparent text,
   ce_authtype    text   not null,
   ce_authid      text   not null,            -- sub (R-14)
-  ce_authclaims  text                         -- {"client_id": ...} (R-14)
+  ce_authclaims  text,                        -- {"client_id": ...} (R-14)
+  ce_specversion text   not null default '1.0' -- constant; a column only because InsertHeader can't stamp it (erratum E-2026-11-26)
 );
 create unique index chassis_outbox_version on chassis_outbox
   (ce_tenantid, aggregatetype, aggregateid, ce_aggregateversion) where kind = 'event';
@@ -281,7 +282,7 @@ do $$ begin
 end $$;
 ```
 
-- Constant attributes are not columns. These are `ce_specversion` (`1.0`), `content-type` (`application/json`, which is how the Kafka binding carries `datacontenttype`) and `ce_source`. `ce_scope` is reserved by M0025 and added by a chassis migration when the layer above needs it.
+- Constant attributes are not columns, with one exception. These are `ce_specversion` (`1.0`), `content-type` (`application/json`, which is how the Kafka binding carries `datacontenttype`) and `ce_source`. `ce_scope` is reserved by M0025 and added by a chassis migration when the layer above needs it. **Erratum (26 Nov 2026, E03 D-014):** `ce_specversion` is now a column with default `'1.0'`, which service code never sets. Connect's `InsertHeader` parses its literal with `Values`, which turns `1.0` into the integer 1, and a quoted literal keeps its quotes. The E03 host run showed both.
 - Rows are **kept**. Debezium ignores deletes. The prune job, which comes after the skeleton, removes rows older than 7 days.
 
 **The generated connector**, `connect/<svc>.json`, with the important keys:
@@ -309,8 +310,8 @@ end $$;
   "predicates.isOutbox.type": "org.apache.kafka.connect.transforms.predicates.TopicNameMatches",
   "predicates.isOutbox.pattern": "cdc\\.<svc>\\.public\\.chassis_outbox",
   "predicates.isMine.type": "org.apache.kafka.connect.transforms.predicates.TopicNameMatches",
-  "predicates.isMine.pattern": "^(ev\\.<svc>\\..+|audit\\.<svc>|cmd\\.(<declared-targets>))$",
-  "transforms": "outbox,allow,dropSource,source,spec,ctype",
+  "predicates.isMine.pattern": "^(ev\\.<svc>\\..+|audit\\.<svc>|cmd\\.(<declared-targets>)|__debezium-heartbeat\\.cdc\\.<svc>)$",
+  "transforms": "outbox,allow,dropSource,source,ctype",
   "transforms.outbox.predicate": "isOutbox",
   "transforms.allow.type": "org.apache.kafka.connect.transforms.Filter",
   "transforms.allow.predicate": "isMine",
@@ -320,18 +321,17 @@ end $$;
   "transforms.outbox.route.topic.replacement": "${routedByValue}",
   "transforms.outbox.table.field.event.key": "aggregateid",
   "transforms.outbox.table.expand.json.payload": "true",
-  "transforms.outbox.table.fields.additional.placement": "id:header:ce_id,type:header:ce_type,ce_subject:header,ce_time:header,ce_dataschema:header,ce_tenantid:header,ce_aggregateversion:header,ce_correlationid:header,ce_causationid:header,ce_traceparent:header,ce_authtype:header,ce_authid:header,ce_authclaims:header",
+  "transforms.outbox.table.fields.additional.placement": "id:header:ce_id,type:header:ce_type,ce_subject:header,ce_time:header,ce_dataschema:header,ce_tenantid:header,ce_aggregateversion:header,ce_correlationid:header,ce_causationid:header,ce_traceparent:header,ce_authtype:header,ce_authid:header,ce_authclaims:header,ce_specversion:header",
   "transforms.dropSource.type": "org.apache.kafka.connect.transforms.DropHeaders", "transforms.dropSource.headers": "ce_source",
   "transforms.source.type": "org.apache.kafka.connect.transforms.InsertHeader", "transforms.source.header": "ce_source", "transforms.source.value.literal": "<svc>",
-  "transforms.spec.type": "org.apache.kafka.connect.transforms.InsertHeader", "transforms.spec.header": "ce_specversion", "transforms.spec.value.literal": "1.0",
   "transforms.ctype.type": "org.apache.kafka.connect.transforms.InsertHeader", "transforms.ctype.header": "content-type", "transforms.ctype.value.literal": "application/json"
 }
 ```
 
 Notes on the connector:
 
-- **Heartbeat (R2-D6).** Without it, a quiet service database holds WAL that the busy databases on the same server write, until it hits the slot cap and the slot is invalidated. The chassis migration creates `chassis_heartbeat (id int primary key, at timestamptz)`, adds it to the publication and grants it to `<db>_cdc`.
-- **Only outbox records are routed.** The `isOutbox` predicate applies the router to outbox records alone. The `allow` filter then drops **every record whose topic is not this service's own namespace**. That includes heartbeat changes, and any outbox row that names another service's topic or one of Connect's own topics (R2-D3, critical).
+- **Heartbeat (R2-D6).** Without it, a quiet service database holds WAL that the busy databases on the same server write, until it hits the slot cap and the slot is invalidated. The chassis migration creates `chassis_heartbeat (id int primary key, at timestamptz)`, adds it to the publication and grants it to `<db>_cdc`. **Erratum (26 Nov 2026, E03 D-014):** Debezium's own heartbeat record must reach Kafka. Connect commits a source offset only for a record it produces, so when the `allow` filter dropped the heartbeat record the slot stayed on the last outbox row while the heartbeat query ran (E03 host run, 180 s, three offset flushes). `isMine` therefore also matches `__debezium-heartbeat.cdc.<svc>`. The generator declares that topic (1 partition, short retention) and gives `connect-producer` `WRITE` and `DESCRIBE` on it. Nobody reads it. With this change the slot moved within 25 s on a quiet database.
+- **Only outbox records are routed.** The `isOutbox` predicate applies the router to outbox records alone. The `allow` filter then drops **every record whose topic is not this service's own namespace**. That includes changes to `chassis_heartbeat` (Debezium's own heartbeat record is the one exception, see the erratum above), and any outbox row that names another service's topic or one of Connect's own topics (R2-D3, critical).
 - `Filter` drops records silently. The places that report a bad row are the chassis's write-time topic rule and the consumer's sender check, which logs a stable event code.
 - **Names in the connector.** `<db>` (underscores) is used for the database, the user and the slot. `<svc>` is used only in topic names and in `ce_source`.
 - **Converters (R2-R4):** the key is a plain string, and the body is plain JSON with no schema envelope.
