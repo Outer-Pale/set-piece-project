@@ -1,6 +1,6 @@
 # E07 · Events and the outbox · Plan
 
-Issues for build step 7, in dependency order, from `spec.md` (merged in #12). Each issue is one PR of about 400 changed lines or fewer in one repository, names the requirements it meets and the test that proves it, and fits INVEST. Requirement ids are the spec's. Revised after plan review round 1 (`reviews/plan-r1.md`).
+Issues for build step 7, in dependency order, from `spec.md` (merged in #12). Each issue is one PR of about 400 changed lines or fewer in one repository, names the requirements it meets and the test that proves it, and fits INVEST. Requirement ids are the spec's. Revised after plan review rounds 1 and 2 (`reviews/plan-r1.md`, `reviews/plan-r2.md`). Issue labels like C3b or S6a keep later numbers stable.
 
 **Repositories** (README; CP §3.3): `chassis` is `Outer-Pale/chassis` (the `@outer-pale/chassis-*` packages, the template and the reusable workflow); `setpiece` is `Outer-Pale/setpiece` (the generator, the platform init image, `sample`, the fixture service and the chain test).
 
@@ -8,12 +8,12 @@ Issues for build step 7, in dependency order, from `spec.md` (merged in #12). Ea
 
 ## Order
 
-Chassis issues C1 to C20 come first, in order, then one chassis release. Setpiece issues S1 to S5 need only C3 and C4 (the declarations and `platform/index.json` formats), so they can run beside C5 to C20. S6 onward needs the release.
+Chassis issues C1 to C20b come first, in the order listed, then one chassis release. Setpiece issues S1 to S5 need only C3 and C4 (the declarations and `platform/index.json` formats), so they can run beside C5 to C20b. S6a onward needs the release.
 
 ```
-C1? ─ C2 ─ C3 ─ C4 ─ C5 ─ C6 ─ C7 ─ C8 ─ C9 ─ C10 ─ C11 ─ C12 ─ C13 ─ C14 ─ C15 ─ C16 ─ C17 ─ C18 ─ C19 ─ C20 ─ release
-                └─ S1 ─ S2 ─ S3 ─ S4 ─ S5 ────────────────────────────────────────────────────────────┐
-                                                                                         release ─ S6 ─ S7 ─ S8 ─ S9 ─ S10 ─ S11 ─ S12 ─ S13
+C1? ─ C2 ─ C3 ─ C3b ─ C4 ─ C5 ─ C6 ─ C7 ─ C8 ─ C9 ─ C10 ─ C11 ─ C12 ─ C13 ─ C14 ─ C15 ─ C16 ─ C17 ─ C18 ─ C20a ─ C20b ─ release
+                └─ S1 ─ S2 ─ S3 ─ S4 ─ S5 ───────────────────────────────────────────────────────────────────┐
+                                                      release ─ S6a ─ S6b ─ S7a ─ S7b, S8, S9, S12 ; S9 ─ S10 ─ S11 ; S6a ─ S13
 ```
 
 ## Chassis issues (`Outer-Pale/chassis`)
@@ -36,6 +36,12 @@ C1? ─ C2 ─ C3 ─ C4 ─ C5 ─ C6 ─ C7 ─ C8 ─ C9 ─ C10 ─ C11 ─ 
 - Meets: E7-T-2, and the input for E7-G-1, G-2, G-4, G-6, G-9.
 - Test: snapshot of the exported `declarations.json` for a fixture service; type test that a declaration without `kind` fails.
 
+### C3b · Schema revisions and AsyncAPI export
+- Needs: C3. Fixes the contract-package layout `schemas/<ce_type>/<rev>.json` that C6 and C12 read.
+- Export `contracts/<svc>/schemas/<ce_type>/<rev>.json` (JSON Schema 2020-12, open content model; including chassis audit schemas) and `asyncapi.yaml`.
+- Meets: E7-S-1 (export), S-5.
+- Test: export fixture; `$schema` and open-model checks; AsyncAPI 3.1 validation.
+
 ### C4 · chassis-core: `platform/index.json` and the refusal to start without it
 - Needs: C3.
 - The file's schema (senders per service, tenant list, an owned-types field left empty until step 8), the start-up reader, and the refusal when a service that subscribes to commands has no file (P-13).
@@ -43,10 +49,10 @@ C1? ─ C2 ─ C3 ─ C4 ─ C5 ─ C6 ─ C7 ─ C8 ─ C9 ─ C10 ─ C11 ─ 
 - Test: unit `refuses-start-without-index`, on a command-subscriber fixture inside the chassis repo; schema test of a sample file.
 
 ### C5 · chassis-events: `trx.publish`
-- Needs: C1 (or E06), C2, C3.
+- Needs: C1 (or E06), C2, C3, C3b.
 - The chassis sets the topic; the write-time type check; the schema check before commit; the version from `trx.change`, consecutive versions for several events, and a commit with a change and no event fails.
 - Meets: E7-W-5 (events), W-6, W-7 (events), W-8 (integration), W-12; W-3 if C1 was skipped.
-- Test: integration `invalid-payload-fails-change` (event case), `envelope-from-context`, `change-without-event-fails-commit`, `several-events-take-consecutive-versions`; unit `undeclared-type-refused-at-write`, `topic-is-set-by-chassis`, `publish-requires-change-result`.
+- Test: integration `invalid-payload-fails-change` (event case), `envelope-from-context`, `change-without-event-fails-commit`, `several-events-take-consecutive-versions`; unit `undeclared-type-refused-at-write`, `topic-is-set-by-chassis`, `publish-requires-change-result`; type test that `trx.publish` has no topic parameter.
 
 ### C6 · chassis-events: `trx.command` and `trx.audit`
 - Needs: C5.
@@ -113,8 +119,8 @@ C1? ─ C2 ─ C3 ─ C4 ─ C5 ─ C6 ─ C7 ─ C8 ─ C9 ─ C10 ─ C11 ─ 
 - Test: integration `parking-failure-pauses-partition`, `unknown-type-retried-at-startup`, `consumer-step-order` (one case per step, real Kafka).
 
 ### C17 · Discard
-- Needs: C15.
-- `chassis events discard <subscriber> <key>`, writing an audit record; the discard audit schema committed through the export (C3's audit-schema path).
+- Needs: C15, C3b.
+- `chassis events discard <subscriber> <key>`, writing an audit record; the discard audit schema committed through C3b's export (chassis audit schemas).
 - Meets: E7-C-11.
 - Test: integration `discard-is-audited`; export diff shows the audit schema.
 
@@ -124,20 +130,19 @@ C1? ─ C2 ─ C3 ─ C4 ─ C5 ─ C6 ─ C7 ─ C8 ─ C9 ─ C10 ─ C11 ─ 
 - Meets: E7-C-9 (chassis part).
 - Test: integration `outside-transaction-commit` with a fixture subscriber.
 
-### C19 · Schema revisions and AsyncAPI export
-- Needs: C3.
-- Export `contracts/<svc>/schemas/<ce_type>/<rev>.json` (JSON Schema 2020-12, open content model; including chassis audit schemas) and `asyncapi.yaml`.
-- Meets: E7-S-1 (export), S-5.
-- Test: export fixture; `$schema` and open-model checks; AsyncAPI 3.1 validation.
+### C20a · Reusable workflow: export diff, revision checks, the Pages job
+- Needs: C3b.
+- Export-and-diff of `contracts/`; refuse an edited committed revision (merge-base tree); check each new revision against every earlier one of its major; the Pages full-site rebuild in one `concurrency` group.
+- Meets: E7-S-1 (CI), S-2, S-3, S-4 (workflow).
+- Test: CI fixtures `edited-revision-fails`, `breaking-rev-fails`, `additive-rev-passes`; workflow check of the `concurrency` group.
 
-### C20 · Reusable workflow: export diff, revision checks, the Pages job; template v4
-- Needs: C19. (Two PRs if the template change exceeds the size: C20a workflow, C20b template.)
-- C20a: export-and-diff of `contracts/`; refuse an edited committed revision (merge-base tree); check each new revision against every earlier one of its major; the Pages full-site rebuild in one `concurrency` group.
-- C20b: template v4 adds `src/events/example.ts` (one state event).
-- Meets: E7-S-1 (CI), S-2, S-3, S-4 (workflow), T-1 (template).
-- Test: CI fixtures `edited-revision-fails`, `breaking-rev-fails`, `additive-rev-passes`; workflow check of the `concurrency` group; template renders and its generated service's CI passes.
+### C20b · Template v4
+- Needs: C20a, C3.
+- Template v4 adds `src/events/example.ts` (one state event).
+- Meets: E7-T-1 (template part).
+- Test: the template renders, and its generated service's CI passes.
 
-**Chassis release.** A minor version with `chassis-events`, the testing helper, the workflow and template v4. Setpiece takes it through Renovate.
+**Chassis release.** A minor version with `chassis-events`, the testing helper, the workflow (C20a) and template v4 (C20b). Setpiece takes it through Renovate.
 
 ## Setpiece issues (`Outer-Pale/setpiece`)
 
@@ -167,28 +172,39 @@ C1? ─ C2 ─ C3 ─ C4 ─ C5 ─ C6 ─ C7 ─ C8 ─ C9 ─ C10 ─ C11 ─ 
 ### S5 · The platform init image
 - Needs: S3.
 - `platform/images/init/` with curl, jq and the connector scripts; build, push, sign keyless from Setpiece's workflow, pin by digest; `${IMAGE_INIT:?}`; `build-local` writes the pinned line to `.env.dev`.
-- Meets: E7-G-8.
-- Test: `docker compose config` fails without `IMAGE_INIT`; `build-local` writes the line; exact-identity `cosign verify` passes and a wrong path fails.
+- Meets: E7-G-8; E7-G-7 (the connector scripts' behaviour: put the config, wait for `RUNNING`, restart a failed task, give up after 120 s).
+- Test: `docker compose config` fails without `IMAGE_INIT`; `build-local` writes the line; exact-identity `cosign verify` passes and a wrong path fails; script tests against a stub Connect REST API for each outcome.
 
-### S6 · `sample` on template v4, and the command-subscriber fixture
+### S6a · `sample` on template v4
 - Needs: the chassis release, S4, S5.
-- `copier update` to v4; `sample` publishes its event, subscribes to `ev.sample.example` with a test-only handler that fails on request, declares the subscription, and has test-only paths that write an undeclared type and that exit the process in a handler. The fixture service accepts `sample`'s fixture command, has `sample` as its declared sender, and has an `outsideTransaction` subscriber. `sample`'s own tests use the outbox helper for E7-W-1 and E7-W-12. Generated files are regenerated and committed.
-- Meets: E7-T-1, C-16 (use), fixtures for W-6, W-13, C-6, C-8, C-9.
-- Test: CI green after `copier update`; `sample`'s outbox-helper tests; generated-file diff clean. *(If over the size, split the fixture service into S6b.)*
+- `copier update` to v4; `sample` publishes its event, subscribes to `ev.sample.example` with a test-only handler that fails on request, declares the subscription, and has test-only paths that write an undeclared type and that exit the process in a handler. `sample`'s own tests use the outbox helper for E7-W-1 and E7-W-12. Generated files are regenerated and committed.
+- Meets: E7-T-1, C-16 (use), fixtures for W-6, C-2, C-8.
+- Test: CI green after `copier update`; `sample`'s outbox-helper tests; generated-file diff clean.
 
-### S7 · Chain test: harness and the write side
-- Needs: S6. Runs on Compose on `harry-msi-server`.
-- The chain harness (bring-up with `scripts/up`, an admin producer, direct owner inserts, a consumer probe).
-- Meets: E7-W-1, W-2, W-6, W-9, W-13 (clauses 1, 2, 6, 11).
-- Test: `rollback-publishes-nothing`, `commit-arrives-with-every-header`, `commit-survives-connector-restart`, `three-kinds-delivered`, `undeclared-type-on-compose`, `second-writer-on-compose`.
+### S6b · The command-subscriber fixture service
+- Needs: S6a.
+- A test-only service that accepts `sample`'s fixture command, has `sample` as its declared sender, and has an `outsideTransaction` subscriber; its generated files committed.
+- Meets: fixtures for W-13, C-6, C-9; E7-G-9 (the real fixture refuses to start without `platform/index.json`).
+- Test: CI green; generated-file diff clean; start-up test `fixture-refuses-start-without-index`.
+
+### S7a · Chain test: the harness and the first delivery tests
+- Needs: S6a. Runs on Compose on `harry-msi-server`.
+- The chain harness: bring-up with `scripts/up`, an admin producer, direct owner inserts, a consumer probe.
+- Meets: E7-W-1, W-2 (clauses 1, 2).
+- Test: `rollback-publishes-nothing`, `commit-arrives-with-every-header`, `commit-survives-connector-restart`.
+
+### S7b · Chain test: three kinds, undeclared types, a second writer
+- Needs: S7a, S6b.
+- Meets: E7-W-6, W-9, W-13 (clauses 6, 11).
+- Test: `three-kinds-delivered`, `undeclared-type-on-compose`, `second-writer-on-compose`.
 
 ### S8 · Chain test: the connector filter and access rules
-- Needs: S7.
+- Needs: S7a.
 - Meets: E7-G-3, G-4 (re-checks), G-5, G-7 (ready) (clause 12).
 - Test: `foreign-topic-row-dropped-by-filter`, `service-principal-cannot-produce`, `connect-producer-only-on-three-prefixes`, `kafka-init-idempotent`, `connector-container-ready`.
 
 ### S9 · Chain test: the consumer's sender checks and the trace
-- Needs: S7.
+- Needs: S7a, S6b.
 - Meets: E7-C-1, C-5, C-6, C-15 (clauses 3, 7, 13).
 - Test: `duplicate-no-second-effect`, `foreign-type-dropped-on-compose`, `forged-record-dropped-with-event-code`, `undeclared-command-sender-dropped`, `command-target-mismatch-dropped`, `trace-continues-across-kafka`.
 
@@ -203,37 +219,37 @@ C1? ─ C2 ─ C3 ─ C4 ─ C5 ─ C6 ─ C7 ─ C8 ─ C9 ─ C10 ─ C11 ─ 
 - Test: `process-killer-parked-at-third-delivery`, `outside-transaction-on-compose`, `failed-task-restarted-by-up`.
 
 ### S12 · Slot heartbeat and the recovery runbook
-- Needs: S7.
+- Needs: S7a.
 - The runbook script and its doc; the test-only Compose override with a small `max_slot_wal_keep_size`, applied outside `scripts/up`.
 - Meets: E7-R-1, R-2, R-3 (clause 14).
 - Test: `heartbeat-moves-quiet-slot`, `slot-recovery-runbook`.
 
 ### S13 · The first real schema publish
-- Needs: S6 (committed revisions using the released workflow), OQ-1 (the domain).
+- Needs: S6a (committed revisions using the released workflow), OQ-1 (the domain).
 - Meets: E7-S-4 (real publish).
 - Test: the Pages URL for `sample`'s first revision returns the committed file byte for byte.
 
-**Stage 6** then runs the exit criterion as one command (the chain suite S7 to S12, plus the CI clauses 8 and 15) and saves its raw output to `exit-evidence.md`. G3 is the gate at the end: park for Harry.
+**Stage 6** then runs the exit criterion as one command (the chain suite S7a to S12, plus the CI clauses 8 and 15) and saves its raw output to `exit-evidence.md`. G3 is the gate at the end: park for Harry.
 
 ## Coverage (every requirement has an issue)
 
 | Req | Issues | | Req | Issues | | Req | Issues |
 |---|---|---|---|---|---|---|---|
-| W-1 | S6, S7 | | G-1 | S1 | | C-1 | C9, S9 |
-| W-2 | S7 | | G-2 | S1 | | C-2 | C10, C14, C15, S10 |
+| W-1 | S6a, S7a | | G-1 | S1 | | C-1 | C9, S9 |
+| W-2 | S7a | | G-2 | S1 | | C-2 | C10, C14, C15, S10 |
 | W-3 | C1 (or C5) | | G-3 | S8 | | C-3 | C15 |
 | W-4 | C1 (or C5) | | G-4 | S2, S3, S8 | | C-4 | C12, S10 |
 | W-5 | C5, C6 | | G-5 | S2, S8 | | C-5 | C11, S9 |
-| W-6 | C5, S7 | | G-6 | S2 | | C-6 | C11, S9 |
-| W-7 | C5, C6 | | G-7 | S3, S8, S11 | | C-7 | C11, C16 |
+| W-6 | C5, S7b | | G-6 | S2 | | C-6 | C11, S9 |
+| W-7 | C5, C6 | | G-7 | S3, S5, S8, S11 | | C-7 | C11, C16 |
 | W-8 | C2, C5 | | G-8 | S5 | | C-8 | C8, C10, S11 |
-| W-9 | C7, S7 | | G-9 | C4, S4 | | C-9 | C18, S11 |
+| W-9 | C7, S7b | | G-9 | C4, S4, S6b | | C-9 | C18, S11 |
 | W-10 | C2, S1 | | G-10 | S4 | | C-10 | C8, C10, C16 |
-| W-11 | C2 | | S-1 | C19, C20 | | C-11 | C17 |
-| W-12 | C5, S6 | | S-2 | C20 | | C-12 | C8, C13 |
-| W-13 | C6, S7 | | S-3 | C20 | | C-13 | C9 |
-| W-14 | C2 | | S-4 | C20, S13 | | C-14 | C9 |
-| T-1 | C20, S6 | | S-5 | C19 | | C-15 | C13, S9 |
-| T-2 | C3 | | R-1 | S12 | | C-16 | C7, S6 |
+| W-11 | C2 | | S-1 | C3b, C20a | | C-11 | C17 |
+| W-12 | C5, S6a | | S-2 | C20a | | C-12 | C8, C13 |
+| W-13 | C6, S6b, S7b | | S-3 | C20a | | C-13 | C9 |
+| W-14 | C2 | | S-4 | C20a, S13 | | C-14 | C9 |
+| T-1 | C20b, S6a | | S-5 | C3b | | C-15 | C13, S9 |
+| T-2 | C3 | | R-1 | S12 | | C-16 | C7, S6a |
 | | | | R-2 | S12 | | | |
 | | | | R-3 | S12 | | | |
