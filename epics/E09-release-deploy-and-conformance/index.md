@@ -13,3 +13,8 @@ Linear: https://linear.app/outer-pale/project/e09-release-deploy-and-conformance
 ## Issues
 
 ## Artifacts
+
+## Notes
+- [spec.md](notes/spec.md)
+- [reviews/spec-r1.md](notes/reviews/spec-r1.md)
+- [reviews/spec-r2.md](notes/reviews/spec-r2.md)
