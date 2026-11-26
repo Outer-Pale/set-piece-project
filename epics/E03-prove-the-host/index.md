@@ -13,3 +13,6 @@ Linear: https://linear.app/outer-pale/project/e03-prove-the-host-1a099a261987
 ## Issues
 
 ## Artifacts
+
+## Notes
+- [spec.md](notes/spec.md)
