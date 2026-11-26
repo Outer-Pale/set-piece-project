@@ -49,4 +49,8 @@ Every spec requirement has an issue: DB-1 to DB-5 (1, 2, 5, 11a, 13), PG-1 to PG
 
 ## Linear
 
-One issue per row in team OUT, project "E06 · Data and tenancy", with the requirements, named test and "Needs" in its Agent notes section. Created after the plan review passes.
+One issue per row in team OUT, project "E06 · Data and tenancy", with the requirements, named test and "Needs" in its Agent notes section, and "blocked by" relations for the in-epic Needs. Created 26 Nov 2026 after the plan review passed:
+
+| Plan # | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11a | 11b | 12a | 12b | 13 | 14 | 15 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Linear | OUT-111 | OUT-112 | OUT-113 | OUT-115 | OUT-114 | OUT-116 | OUT-117 | OUT-119 | OUT-120 | OUT-122 | OUT-124 | OUT-126 | OUT-118 | OUT-121 | OUT-123 | OUT-125 | OUT-127 |
