@@ -108,7 +108,7 @@ Test: integration `envelope-from-context` against real Postgres, reading the wri
 Test: unit `envelope-matches-cloudevents-schema`, validating built envelopes against the official CloudEvents JSON Schema.
 
 **E7-W-9 · Two outbox writers at one version: one is refused.** Source: CP §6 (11); CP §4.2 `chassis_outbox_version`; M0025 "The database refuses two writers at the same number".
-Given two transactions inserting `kind='event'` rows with the same tenant, aggregate type, aggregate id and version, when both commit, then exactly one commits and the other fails on `chassis_outbox_version`.
+Given two transactions inserting `kind='event'` rows with the same tenant, aggregate type, aggregate id and version, when both try to commit, then exactly one commits and the other fails on `chassis_outbox_version`.
 Test: integration `second-writer-refused-by-unique-index`, inserting directly so that `trx.change`'s own 412 (step 6) is not what refuses it; repeated in the chain test against `sample`'s database on Compose.
 
 **E7-W-10 · Event identities.** Source: CP §4.14 (part of R-1); CP §4.2 "Service names".
@@ -130,8 +130,8 @@ Test: chain test `three-kinds-delivered`: `sample` writes one event, one `trx.au
 ### 3.2 Schemas and revisions
 
 **E7-S-1 · Revisions are generated and committed.** Source: CP §4.14 "Where `<rev>` comes from" and "Who owns which schema" (audit records).
-Each event type is declared in `src/events/*.ts` as `{ type, major, rev, kind, schema }`. CP §4.14 lists `{ type, major, rev, schema }`; `kind` is added because M0025 ("Each event type declares its kind") governs. `chassis declarations export` writes `contracts/<svc>/schemas/<ce_type>/<rev>.json`, which is committed. Chassis-supplied audit schemas are exported into the service's own folder under its name.
-Test: CI step that runs the export and `git diff --exit-code contracts/`.
+Each event type is declared in `src/events/*.ts` as `{ type, major, rev, kind, schema }`. CP §4.14 lists `{ type, major, rev, schema }`; `kind` is added because M0025 ("Each event type declares its kind") governs. `chassis declarations export` writes `contracts/<svc>/schemas/<ce_type>/<rev>.json`, which is committed. Chassis-supplied audit schemas are exported into the service's own folder under its name. Each file is JSON Schema 2020-12 and declares an open content model (C0012 S-1).
+Test: CI step that runs the export and `git diff --exit-code contracts/`; the export test checks each file's `$schema` is 2020-12 and that it does not set `additionalProperties: false` at the top level.
 
 **E7-S-2 · An edited committed schema revision fails CI.** Source: CP §6 (8); R-1 "CI refuses to change a published revision" and "against git (the merge-base tree), not against the live site".
 Given a committed `<rev>.json`, when a change edits it, then CI fails.
@@ -177,7 +177,7 @@ Given `sample` declares a subscription to `ev.sample.example`, the generated ACL
 Test: generator snapshot; the chain tests consume as `svc-sample`.
 
 **E7-G-7 · The `<svc>-connector` container.** Source: CP §4.2 "Ordering at bring-up" and "`<svc>-connector`"; CP §4.10 "Generator rules"; CP §4.10 "Connector repair".
-Emitted only for a service that uses `events(...)`. It runs on `data` from the init image, depends on `kafka-init` and `<svc>-migrate` completing, puts the config, waits until the connector and its task are both `RUNNING`, restarts a failed task with `POST /connectors/<name>/restart?includeTasks=true&onlyFailed=true`, and exits non-zero after 120 s. `<svc>` depends on it.
+Emitted only for a service that uses `events(...)`. It runs on `data` from the init image, depends on `kafka-init` and `<svc>-migrate` completing, waits for Connect to be healthy, puts the config, waits until the connector and its task are both `RUNNING`, restarts a failed task with `POST /connectors/<name>/restart?includeTasks=true&onlyFailed=true`, and exits non-zero after 120 s. `<svc>` depends on it.
 The generator writes CP §4.12b's hardening on it: `cap_drop: [ALL]`, `security_opt: [no-new-privileges:true]`, a forced non-root `user:`, `read_only: true` with a `tmpfs` for `/tmp`, and `mem_limit` and `pids_limit` defaults.
 Test: chain tests `connector-container-ready` and `failed-task-restarted-by-up` (fail a task, run `scripts/up`, the task is `RUNNING`); generator snapshot of the hardening keys.
 
@@ -212,7 +212,7 @@ Test: chain tests `missing-field-parked-on-receipt` (an event, and a command to 
 
 **E7-C-5 · The sender check drops a record carrying another service's type on its own topic.** Source: CP §6 (7); CP §4.2 step 1a (R14-1).
 A record on `ev.sample.example` with `ce_source=sample` and a `ce_type` starting `permissions.` is dropped: its delivery row is deleted, nothing is parked, and a stable event code is logged. Handlers are chosen by (topic, type).
-Test: consumer integration test against real Kafka, headers built by the envelope code (CP §4.11), `foreign-type-dropped`; and on Compose, chain test `foreign-type-dropped-on-compose`, which inserts the row directly into `sample`'s outbox as the owner (as E7-G-3 does), so the connector stamps `ce_source=sample` and the consumer must drop it on the type.
+Test: consumer integration tests against real Kafka, headers built by the envelope code (CP §4.11), `foreign-type-dropped` and `handler-chosen-by-topic-and-type` (one type arriving on two topics reaches only the handler for its topic); and on Compose, chain test `foreign-type-dropped-on-compose`, which inserts the row directly into `sample`'s outbox as the owner (as E7-G-3 does), so the connector stamps `ce_source=sample` and the consumer must drop it on the type.
 
 **E7-C-6 · A forged record is dropped by the sender check, which logs its stable event code.** Source: CP §6 (13); CP §4.2 "The consumer checks the sender".
 A record produced as `admin` onto `ev.sample.example` with `ce_source=other` is dropped, not parked, and the log line carries the stable event code. On `cmd.<me>`, `ce_source` must be a declared sender from `platform/index.json`, and the target in `ce_type` must be the receiving service (CP §4.2 step 1a, "Commands").
@@ -220,7 +220,7 @@ A test-only **command-subscriber fixture** service, with a generated `platform/i
 Test: chain test `forged-record-dropped-with-event-code`; chain tests `undeclared-command-sender-dropped` (a command on the fixture's `cmd.` topic with `ce_source` not declared) and `command-target-mismatch-dropped` (a `ce_type` naming another target).
 
 **E7-C-7 · Unknown types.** Source: CP §4.2 step 1b (C0012 N-7; R13 design M-2; R14 design M-2); P-11.
-An event or audit type or major the consumer does not subscribe to is skipped: delivery row deleted, no inbox row, nothing parked. An unknown command type or major on `cmd.<me>` is parked, logs its stable event code and makes one exception report (C0024 R-1); the alert rule that reads it is step 9. Parked keys that failed as an unknown type are retried automatically at start-up.
+An event or audit type or major the consumer does not subscribe to is skipped: delivery row deleted, no inbox row, nothing parked. An unknown command type or major on `cmd.<me>` is parked and makes one exception report (C0024 R-1; S5); the alert rule that reads it is step 9. Parked keys that failed as an unknown type are retried automatically at start-up.
 Test: integration tests on real Kafka and Postgres `unknown-event-skipped` (asserts the delivery row is deleted and no inbox or parked row exists) and `unknown-command-parked`; integration `unknown-type-retried-at-startup`.
 
 **E7-C-8 · A record that kills the process is parked at the third delivery.** Source: CP §6 (10); CP §4.2 step 1 (R8-1); P-8.
@@ -267,7 +267,7 @@ Test: chain test `heartbeat-moves-quiet-slot` (the test may shorten `heartbeat.i
 
 **E7-R-2 · The slot recovery runbook works.** Source: CP §6 (14); CP §4.2 "Recovery when the slot is invalidated"; S5 "Debezium down".
 Given a test-only Compose override, applied by the chain test outside `scripts/up`, that sets a small `max_slot_wal_keep_size`, when the connector is stopped and WAL is written until `cdc_sample` is invalidated, then the runbook (stop the connector, `pg_drop_replication_slot('cdc_sample')`, `DELETE /connectors/<name>/offsets`, resume) brings it back to `RUNNING`, the snapshot re-sends the retained rows, and consumers absorb the duplicates.
-Test: chain test `slot-recovery-runbook`. The runbook is a script the test calls, documented in `docs/`.
+Test: chain test `slot-recovery-runbook`. Build choice (not from a source): the runbook is a script the test calls, documented in `docs/`.
 
 **E7-R-3 · A re-snapshot comes out in `seq` order.** Source: CP §4.2 `snapshot.select.statement.overrides`; CP §5 row 10.
 Test: part of `slot-recovery-runbook` (asserts each key's records arrive in `seq` order).
@@ -287,7 +287,7 @@ Test: a type test that a declaration without `kind` does not compile.
 |---|---|---|
 | The outbox write in the same transaction | A crash between change and publish loses or invents an event | E7-W-1, W-2 |
 | The connector's `allow` filter | An outbox row could reach another service's topic or a Connect internal topic | E7-G-3 |
-| `connect-producer`'s prefix ACLs | The same, if the filter were wrong | E7-G-4 |
+| `connect-producer`'s prefix ACLs | The same, if the filter were wrong | DEP-3 (re-checked by E7-G-4's `connect-producer-only-on-three-prefixes`) |
 | Connector-stamped `ce_source` | A service could send a command as another service (E-4) | E7-W-4, C-6 |
 | The type part of the sender check | `ev.sample.*` could carry `permissions.*` types (R14-1) | E7-C-5 |
 | The committed delivery count | A record that kills the process loops for ever | E7-C-8 |
