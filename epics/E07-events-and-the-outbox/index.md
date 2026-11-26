@@ -13,3 +13,6 @@ Linear: https://linear.app/outer-pale/project/e07-events-and-the-outbox-700e907b
 ## Issues
 
 ## Artifacts
+
+## Notes
+- [spec.md](notes/spec.md) · reviews: [r1](notes/reviews/spec-r1.md), [r2](notes/reviews/spec-r2.md), [r3](notes/reviews/spec-r3.md)
