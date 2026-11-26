@@ -12,7 +12,9 @@ Linear: https://linear.app/outer-pale/project/e03-prove-the-host-1a099a261987
 
 ## Issues
 
+- OUT-142: Bootstrap setpiece: secrets, scripts/up and CI
 ## Artifacts
 
 ## Notes
+- [plan.md](notes/plan.md)
 - [spec.md](notes/spec.md)
