@@ -1,5 +1,7 @@
 # E04 · Plan · Chassis packages and the first service
 
+> **Superseded 30 Nov 2026.** This plan's issue list is retired, and its Linear issues are canceled. The work is now planned through GSD: see the matching phase in [`.planning/ROADMAP.md`](../../../.planning/ROADMAP.md), which has one Linear issue per phase. The plan stays as reference for that phase.
+
 Stage 3 of the overnight pipeline, 26 Nov 2026, revised after plan review round 1. It builds the requirements in [`spec.md`](spec.md), in dependency order. Each issue is one PR in one repository, of about 400 changed lines or fewer, and names the requirements it meets and the test that proves it.
 
 Nothing here is built before E03 passes gate G1 (D-001). Issues 1 to 4 need only GitHub; issues 5 onwards need Docker, and issues 11 and 19 need the target host with step 1's `compose.base.yaml` and `scripts/up`.

@@ -1,5 +1,7 @@
 # E08 · Permissions · plan (build step 8)
 
+> **Superseded 30 Nov 2026.** This plan's issue list is retired, and its Linear issues are canceled. The work is now planned through GSD: see the matching phase in [`.planning/ROADMAP.md`](../../../.planning/ROADMAP.md), which has one Linear issue per phase. The plan stays as reference for that phase.
+
 Status: r2 passed plan review (reviews/plan-r2.md), with its four minor findings applied. Issues created in Linear (OUT-93 to OUT-110, Backlog, with their blocking relations). Built from `spec.md` (r3, passed). Each issue is one PR of about 400 changed lines or fewer, names the requirements it meets (spec §3) and the test that proves it, and passes INVEST.
 
 **Nothing here can start yet.** Every issue extends packages from steps 3 to 7 (spec §2), and `Outer-Pale/chassis` and `Outer-Pale/set-piece-project` have no code yet. Issues 16 and 17 also wait for OUT-5 to accept 4.5b. Chassis issues test against fakes for OpenFGA, `edge-auth` and `permissions`, or a test service inside the package; every assertion that needs `sample`, `relationship_version` or the running platform is in issue 18.

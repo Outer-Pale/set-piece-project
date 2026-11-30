@@ -63,7 +63,7 @@ The pipeline parks at each gate (`docs/process/overnight-project-instructions.md
   2. `sample` runs from `.ts` on Node 26 in the distroless image, with telemetry. A bad config lists every error and stops. `config describe` hides secrets. (Step 3)
   3. Logs carry the fixed fields and reach the store through Docker's `fluentd` log driver and the Collector's `fluentforward` receiver, with the JSON fields intact. SIGTERM drains within 20 s. A thrown error produces one report. The exec-form health check works. `/readyz` checks only the process and draining until step 6. (Step 3)
   4. Conformance identity checks pass: forged header ignored, ID token refused, wrong `aud` refused, HS256 refused. Problem shape. 504 on a spent budget. (Step 4)
-**External dependencies** (`Outer-Pale/chassis`, the bulk of this epic): the chassis packages, base image, reusable workflow, shared configs and template v1 and v2 (plan issues OUT-128, OUT-129, OUT-130, OUT-132 to OUT-137, OUT-139 to OUT-141, OUT-143 to OUT-145, OUT-147). Platform issues in this repo: OUT-131 (workspace), OUT-138 (`sample` on the host), OUT-156 (`sample` on template v2 and chassis 0.1.2). Phase 2 waits on the chassis releases 0.1.0, 0.1.1 and 0.1.2. Open spec questions Q-1 to Q-8 (plan, "Open questions that gate an issue") gate some issues.
+**External dependencies** (`Outer-Pale/chassis`, the bulk of this epic): the chassis packages, base image, reusable workflow, shared configs and template v1 and v2. Platform work in this repo: the workspace that installs the chassis, `sample` on the host, and `sample` on template v2 and chassis 0.1.2. Phase 2 waits on the chassis releases 0.1.0, 0.1.1 and 0.1.2. Open spec questions Q-1 to Q-8 (E04 spec) gate some of the work.
 **Plans**: TBD
 
 ### Phase 3: Sign-in through the edge
@@ -89,7 +89,7 @@ The pipeline parks at each gate (`docs/process/overnight-project-instructions.md
   2. A concurrent change at the same version gets 412 from `trx.change`. `If-Match` gives 412 and 428.
   3. Idempotency replays with headers, returns 422, 409 and 400, and scopes keys per caller.
   4. Readiness fails when either migration track is behind. A hyphenated service name maps to valid identifiers.
-**External dependencies**: `Outer-Pale/chassis` issues in the E06 plan: `chassis-db`, the no-raw-db lint, `chassis migrate`, `/readyz`, `trx.change`, `chassis-http` ETag and If-Match, idempotency, route declaration check, `conformance()` tenancy checks, template v3 and its CI gates (plan issues 1 to 11b). Platform issues in this repo: plan issues 12a, 12b, 13, 14, 15.
+**External dependencies**: `Outer-Pale/chassis` issues in the E06 plan: `chassis-db`, the no-raw-db lint, `chassis migrate`, `/readyz`, `trx.change`, `chassis-http` ETag and If-Match, idempotency, route declaration check, `conformance()` tenancy checks, template v3 and its CI gates. Platform work in this repo: the Compose generator for migrate containers and `pg-init-services`, the generated Postgres init SQL and `pg_hba` allowlist, hash labels, and `sample` on template v3 with the K-6 check.
 **Plans**: TBD
 
 ### Phase 5: Events and the outbox
@@ -104,7 +104,7 @@ The pipeline parks at each gate (`docs/process/overnight-project-instructions.md
   4. An edited committed schema revision fails CI.
   5. The slot recovery runbook works, with a test-only Compose override, run by the chain test outside `scripts/up`, that sets a small `max_slot_wal_keep_size` so a slot can be invalidated on purpose; the generator writes the `cmd` alternative only when a service declares targets.
 **Gate**: **G3 (go or no-go for Harry).**
-**External dependencies**: `Outer-Pale/chassis` issues C1 to C20b in the E07 plan (`chassis-events`, declarations event fields, schema revisions and AsyncAPI export, template v4) and a chassis release before the later Setpiece issues S6a onward. Platform issues in this repo: S1 to S13 (platform init image, `platform/index.json`, generators for `kafka/init.sh` and `connect/*.json`, Pages publish job, chain test).
+**External dependencies**: `Outer-Pale/chassis` work (`chassis-events`, declarations event fields, schema revisions and AsyncAPI export, template v4), and a chassis release before `sample` moves to template v4. Platform work in this repo: the platform init image, `platform/index.json`, generators for `kafka/init.sh` and `connect/*.json`, Pages publish job and the chain test.
 **Plans**: TBD
 
 ### Phase 6: Permissions
@@ -118,7 +118,7 @@ The pipeline parks at each gate (`docs/process/overnight-project-instructions.md
   3. A lost grant call arrives through the outbox; registering `authz()` in `defineService` adds `permissions` to the exported command targets and `calls`; the generator writes `fga/fga.mod`, an OpenFGA modular model listing the base module and every service's module; a second `scripts/up` reuses the OpenFGA store.
   4. A write call outside `permissions` fails lint.
   5. The 4.5b gate passes, once R-16 is ruled (needs OUT-5 to accept 4.5b, or Harry to waive it per decision log D-003).
-**External dependencies**: `Outer-Pale/chassis` issues OUT-93 to OUT-103, OUT-104 and the chassis half of OUT-106 (outbound client, service-context tokens, `chassis-authz`, `onBehalfOf`, lint rules, template v5). Platform issues in this repo: OUT-96, OUT-105, OUT-107 to OUT-110 and the `sample` half of OUT-106. OUT-5 (Linear, Backlog on 25 Nov 2026) is an external blocker for OUT-108 and OUT-109.
+**External dependencies**: `Outer-Pale/chassis` work (outbound client, service-context tokens, `chassis-authz`, `onBehalfOf`, lint rules, template v5). Platform work in this repo: `edge-auth` service tokens, the base model and `fga-init`, the `permissions` service and its 4.5b write path, `sample` on template v5, and the step 8 exit check. OUT-5 (Linear, Backlog on 25 Nov 2026) blocks the 4.5b write path and its gate.
 **Plans**: TBD
 
 ### Phase 7: Release, deploy and conformance
