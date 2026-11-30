@@ -27,7 +27,7 @@ Run at stage 6 as one command (OQ-7 names it): the `sample` integration and conf
 | Repository | What |
 |---|---|
 | `Outer-Pale/chassis` | `chassis-db` (new), idempotency in `chassis-http`, tenancy checks in `chassis-testing`'s `conformance()`, template v3 in `create-service` |
-| `Outer-Pale/setpiece` | `sample` updated to template v3; `pg/init.sql` and `pg/hba.d/services.conf` from `platform/generate/`; `<svc>-migrate` and `pg-init-services` in the generated `compose.services.yaml`; hash labels (P-4) in `compose.base.yaml`, the generated files, `scripts/up` and `scripts/compose` |
+| `Outer-Pale/set-piece-project` | `sample` updated to template v3; `pg/init.sql` and `pg/hba.d/services.conf` from `platform/generate/`; `<svc>-migrate` and `pg-init-services` in the generated `compose.services.yaml`; hash labels (P-4) in `compose.base.yaml`, the generated files, `scripts/up` and `scripts/compose` |
 
 ## Requirements
 

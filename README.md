@@ -1,13 +1,13 @@
 # set-piece-project
 
-The overall project repository for Setpiece. It holds the design and decision records (`docs/`), the epic folders (`epics/`), the process docs (`docs/process/`) and the scripts that check them. It holds no product code.
+The Setpiece repository. It holds the platform's services and their contract packages, alongside the design and decision records (`docs/`), the epic folders (`epics/`), the process docs (`docs/process/`) and the scripts that check them.
 
-## Code lives in its own repositories
+## Where the code lives
 
-As master ADR 0002 decides, code goes in separate repositories under the `Outer-Pale` org. They will be **public**, and Harry chose the names on 25 Nov 2026:
+As master ADR 0002 decides, the platform's services are built here, and the chassis and each application have repositories of their own under the `Outer-Pale` org. Harry chose the names on 25 Nov 2026, and on 30 Nov 2026 made this repository the platform repository:
 
 | Repository | Holds | Status |
 |---|---|---|
 | `Outer-Pale/chassis` | the `@outer-pale/chassis-*` packages, the service template, the reusable workflows (design: `<chassis repo>`) | not created yet |
-| `Outer-Pale/setpiece` | the platform's services and their contract packages (design: `<platform repo>`, the "Setpiece repository") | not created yet |
+| `Outer-Pale/set-piece-project` (this repository) | the platform's services and their contract packages (design: `<platform repo>`, the "Setpiece repository") | no code yet |
 | one per application | each product application | after the skeleton |

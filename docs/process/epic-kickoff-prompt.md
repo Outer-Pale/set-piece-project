@@ -35,7 +35,7 @@ Take the Linear project URL from each epic's `epics/<CODE>-…/index.md`.
 
 ## Setting up one epic project
 
-1. Create the Claude project for the epic, with `Outer-Pale/set-piece-project` and the epic's code repository (the chassis repository or the core platform monorepo, once they exist) as its repositories.
+1. Create the Claude project for the epic, with `Outer-Pale/set-piece-project` as its repository, plus `Outer-Pale/chassis` for an epic with chassis work, once it exists.
 2. Paste the instructions file into its project instructions.
 3. Pick its environment. Every epic from E03 on needs a Docker daemon, which the built-in cloud environment doesn't have (checked 25 Nov 2026). The target host is **`harry-msi-server`** (Harry, 25 Nov 2026): a connected device whose stacks folder is `/opt/stacks`, with its own cloud environment (`env_01Jt9795hLG1MeS7dmKJPHq7`). Commands that need Docker run there.
 4. Create a nightly scheduled task with the prompt above. Start it at about 23:30 Europe/London.

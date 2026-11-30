@@ -2,7 +2,7 @@
 
 - **Spec:** `spec.md` (revision 3). Every requirement id below is from it.
 - **Status:** revision 2. Review round 2 passed (`reviews/plan-r2.md`, minors applied). Written ahead of E04 by Harry's ruling (D-004, 26 Nov 00:07, "dont ask me keep going").
-- **Order:** dependency order. No issue needs a later one. Issues 1 to 11b are in `Outer-Pale/chassis`; 12a to 15 in `Outer-Pale/setpiece`.
+- **Order:** dependency order. No issue needs a later one. Issues 1 to 11b are in `Outer-Pale/chassis`; 12a to 15 in `Outer-Pale/set-piece-project`.
 - **Size:** each issue is one PR of about 400 changed lines or fewer, tests included. Estimates are changed lines.
 - **Starts when:** E04 has merged the chassis monorepo (`chassis-core`, `chassis-http`, `chassis-testing`, template v2) and E05 the generator (step 5). Tests that use Testcontainers or Compose run where Docker is (spec OQ-6): GitHub Actions for package tests, `harry-msi-server` for K6-1.
 

@@ -4,7 +4,7 @@ Stage 3 of the overnight pipeline, 26 Nov 2026, revised after plan review round 
 
 Nothing here is built before E03 passes gate G1 (D-001). Issues 1 to 4 need only GitHub; issues 5 onwards need Docker, and issues 11 and 19 need the target host with step 1's `compose.base.yaml` and `scripts/up`.
 
-**Repositories.** "chassis" is `Outer-Pale/chassis`; "setpiece" is `Outer-Pale/setpiece`. Both are empty today.
+**Repositories.** "chassis" is `Outer-Pale/chassis`; "setpiece" is `Outer-Pale/set-piece-project`. Neither has code yet.
 
 **Chassis versions.** `0.1.0` is the empty packages (step 2's exit check names it). Issue 10 releases `0.1.1` with step 3's code, and issue 17 releases `0.1.2` with step 4's. **`0.2.0` is kept for step 9**, whose "Done when" has chassis 0.2.0 reach `sample` through Renovate and `copier update` (D-005).
 
@@ -48,7 +48,7 @@ Nothing here is built before E03 passes gate G1 (D-001). Issues 1 to 4 need only
 
 ### Issue 4 · Setpiece workspace that installs the chassis with `GITHUB_TOKEN` (setpiece)
 
-- **What:** a pnpm 12 workspace with Turbo, globs for `services/*` and `contracts/*`, a catalog pinning `@outer-pale/chassis-*` to `0.1.0`, `.node-version`, `.npmrc`, Renovate extending the chassis preset, weekly Scorecard, and a CI workflow whose job (`packages: read`, `GITHUB_TOKEN` only) installs all eight `@outer-pale/chassis-*@0.1.0` packages. Each package's Actions access settings grant `Outer-Pale/setpiece` read access (Q-7: if no API can set it, this is a `HARRY` step). A CI grep for `@setpiece/permissions-contract` (REQ-2.11; the name itself is recorded in the spec).
+- **What:** a pnpm 12 workspace with Turbo, globs for `services/*` and `contracts/*`, a catalog pinning `@outer-pale/chassis-*` to `0.1.0`, `.node-version`, `.npmrc`, Renovate extending the chassis preset, weekly Scorecard, and a CI workflow whose job (`packages: read`, `GITHUB_TOKEN` only) installs all eight `@outer-pale/chassis-*@0.1.0` packages. Each package's Actions access settings grant `Outer-Pale/set-piece-project` read access (Q-7: if no API can set it, this is a `HARRY` step). A CI grep for `@setpiece/permissions-contract` (REQ-2.11; the name itself is recorded in the spec).
 - **Meets:** REQ-2.4, REQ-2.5, REQ-2.6, REQ-2.10, REQ-2.11, REQ-2.12 (setpiece side). **Step 2's exit check.**
 - **Proved by:** the setpiece CI run log resolving all eight packages with only `GITHUB_TOKEN`; `turbo run build --dry-run` and `pnpm -r ls --depth -1`; a CI step expects `pnpm install` under Node 25 to fail; a fixture install script not in `allowBuilds` fails `pnpm install`; the grep finds nothing.
 - **Depends on:** issue 2. **Size:** about 200 lines.

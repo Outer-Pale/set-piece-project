@@ -25,7 +25,7 @@ The chassis exists as published packages, and one generated service, `sample`, r
 
 ## 3. Requirements
 
-Each requirement names its source and the command or test that proves it. "Chassis repo" is `Outer-Pale/chassis`; "Setpiece" is `Outer-Pale/setpiece` (README, "Code lives in its own repositories").
+Each requirement names its source and the command or test that proves it. "Chassis repo" is `Outer-Pale/chassis`; "Setpiece" is `Outer-Pale/set-piece-project` (README, "Where the code lives").
 
 ### Step 2 · The chassis repo, packages, base image and the Setpiece workspace
 
@@ -75,7 +75,7 @@ Source: C0019 19.1 ("Publishing").
 Test: `gh attestation verify <tarball> --repo Outer-Pale/chassis` passes, and fails for a tarball with one byte changed (C0019 "Confirm in the walking skeleton").
 
 **REQ-2.10 · Setpiece reads the packages with `GITHUB_TOKEN`.**
-Given each published chassis package, when its Actions access settings are read, then `Outer-Pale/setpiece` has read access; and when Setpiece CI runs `pnpm install` with only `GITHUB_TOKEN` (`packages: read`), then `@outer-pale/chassis-core@0.1.0` installs.
+Given each published chassis package, when its Actions access settings are read, then `Outer-Pale/set-piece-project` has read access; and when Setpiece CI runs `pnpm install` with only `GITHUB_TOKEN` (`packages: read`), then `@outer-pale/chassis-core@0.1.0` installs.
 Source: §6 step 2 "Done when"; C0019 19.1 ("Actions in Outer-Pale repos read packages with `GITHUB_TOKEN`, once each package grants them access").
 Test: a Setpiece CI run log showing the install step resolving all eight `@outer-pale/chassis-*@0.1.0` packages, with no other token in the job's environment, so each package's grant is exercised. **This is step 2's exit check.**
 
@@ -323,5 +323,5 @@ The sources do not answer these. None is guessed in the requirements.
 - **Q-4 · The secret file path.** C0001 says `/run/secrets/augur/`; R-1 says the secret path takes the `chassis` prefix; §4.10 and the connector config use Compose's default `/run/secrets/<name>`. Is a chassis service's path `/run/secrets/chassis/<name>` or `/run/secrets/<name>`?
 - **Q-5 · What serves `/livez` and `/readyz` in step 3.** `chassis-http` arrives in step 4, but step 3's `sample` must answer the exec-form health check. Does `chassis-core` start a minimal listener of its own, or does step 3 already use a Fastify instance that step 4 later wraps?
 - **Q-6 · Which contract packages take the `@outer-pale` scope.** P-12 renames only `permissions`' contract package. C0005 H-5 names `@setpiece/<service>-contract` for every service, and §4.14 says app repositories get contract packages from GitHub Packages, where the scope must equal the owner. Does `sample`'s contract package become `@outer-pale/sample-contract` too?
-- **Q-7 · Granting Actions access.** Step 2's exit check needs each package to grant `Outer-Pale/setpiece` Actions read access. The sources do not say who sets it or how. The plan must check whether it can be done from CI or needs Harry in the package settings.
+- **Q-7 · Granting Actions access.** Step 2's exit check needs each package to grant `Outer-Pale/set-piece-project` Actions read access. The sources do not say who sets it or how. The plan must check whether it can be done from CI or needs Harry in the package settings.
 - **Q-8 · `keepAliveTimeout`.** C0005 5.1 sets it "above the ingress idle timeout". No source gives Kong 3.9's upstream keep-alive idle timeout as the platform configures it, so step 4 has no number to exceed.

@@ -1,6 +1,6 @@
 # E03 · Prove the host · plan
 
-Build step 1, the host spike, as eleven issues in dependency order. Requirements are the ids in [`spec.md`](spec.md). All code goes in `Outer-Pale/setpiece` (spec §1). Each issue is one PR of about 400 changed lines or fewer.
+Build step 1, the host spike, as eleven issues in dependency order. Requirements are the ids in [`spec.md`](spec.md). All code goes in `Outer-Pale/set-piece-project` (spec §1). Each issue is one PR of about 400 changed lines or fewer.
 
 **How each issue is tested.** Every issue adds its own section to `scripts/spike-check` (Q-1) and its tests are that section, run on `harry-msi-server` from a clean checkout. CI on `setpiece` runs the parts that need no Docker daemon of the host: `shellcheck`, `docker compose -f compose.base.yaml config -q`, and the static checks (digests, `cap_drop`, health checks, restart policy, no secrets in `environment:`). Merging needs CI green **and** the issue's named `spike-check` section passing on the host, with its output pasted in the PR.
 

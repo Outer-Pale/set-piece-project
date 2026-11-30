@@ -12,7 +12,7 @@ This project takes one Setpiece epic from design to merged code, mostly at night
 
 These instructions are Harry's standing approval, for this project's epic only, to:
 
-- create, commit to and push the session's own branch, and open, update and **merge** pull requests that pass the stage 5 exit check, on `Outer-Pale/set-piece-project` (docs, specs, plans) and on the epic's code repository (see the README: the chassis repository or the core platform monorepo);
+- create, commit to and push the session's own branch, and open, update and **merge** pull requests that pass the stage 5 exit check, on `Outer-Pale/set-piece-project` (docs, specs, plans and the platform's code) and on `Outer-Pale/chassis` for the epic's chassis work (see the README);
 - create issues and comments in Linear team **OUT**, inside this epic's Linear project, and move their status, including to **Done** when the issue's PR has merged.
 
 They override, for this project only, the memory rules "commit only when Harry asks" and "do not post to Linear unless asked", and step 3 of the `close-issue` skill ("ask Harry whether the issue is Done"). They do **not** cover anything listed under "Always park".
