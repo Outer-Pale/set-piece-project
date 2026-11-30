@@ -3,11 +3,24 @@
   "type": "DOC",
   "confidence": "high",
   "manifest_override": true,
-  "title": "Overnight epic pipeline · kickoff prompt",
-  "summary": "Template nightly-run prompt and per-epic field table (E03–E09) for the overnight epic pipeline, plus setup steps for each epic project.",
-  "scope": ["overnight epic pipeline", "nightly scheduled task", "kickoff prompt", "epics E03-E09", "gates G1-G4", "harry-msi-server", "Linear project", "checkpoint build steps"],
-  "cross_refs": ["overnight-project-instructions.md", "epics/<CODE>-…/index.md", "/mnt/project-files/epics/<CODE>/notes/run-log.md", "decisions.md"],
+  "title": "Overnight epic pipeline \u00b7 kickoff prompt",
+  "summary": "Template nightly-run prompt and per-epic field table (E03\u2013E09) for the overnight epic pipeline, plus setup steps for each epic project.",
+  "scope": [
+    "overnight epic pipeline",
+    "nightly scheduled task",
+    "kickoff prompt",
+    "epics E03-E09",
+    "gates G1-G4",
+    "harry-msi-server",
+    "Linear project",
+    "checkpoint build steps"
+  ],
+  "cross_refs": [
+    "epics/<CODE>-\u2026/index.md",
+    "/mnt/project-files/epics/<CODE>/notes/run-log.md",
+    "decisions.md"
+  ],
   "locked": false,
   "precedence": 2,
-  "notes": ""
+  "notes": " Back-link to overnight-project-instructions.md dropped on 30 Nov 2026 (Harry) to break a see-also cycle."
 }
