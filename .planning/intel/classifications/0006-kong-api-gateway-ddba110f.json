@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0006-kong-api-gateway.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0006 · Kong as the API gateway",
+  "summary": "Locked decision to use Kong as the API gateway for routing, rate limits and TLS, with identity handled by the platform's edge-auth service.",
+  "scope": ["Kong", "API gateway", "edge", "edge-auth", "TLS", "routing", "rate limits", "Docker Compose", "Envoy Gateway (chassis ADR 0006, superseded for the gateway role)", "pre-function/post-function Lua"],
+  "cross_refs": ["epics/E01-design-the-service-chassis/notes/design-checkpoint.md"],
+  "locked": true,
+  "precedence": 0,
+  "notes": "Type and precedence supplied by MANIFEST_TYPE=ADR and MANIFEST_PRECEDENCE=0; content was read only to fill metadata. Status is Accepted (19 Nov 2026), so locked is true. A 25 Nov 2026 note records Harry's ruling R-0: the decision stands, but the open-source Kong version assumption does not (open-source line ends at 3.9.x; no external-auth plugin). Chassis ADR references (0003, 0006, 0012, 0020) are cited by name, not by path, so they are not in cross_refs. The microservices.io link is external and excluded. Output filename uses a HASH-PENDING placeholder because no shell was available to compute the SHA-256 of the source path; the orchestrator should rename to the 8-hex-char hash form."
+}

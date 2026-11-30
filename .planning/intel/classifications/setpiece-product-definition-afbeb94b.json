@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/designs/setpiece-product-definition.md",
+  "type": "PRD",
+  "confidence": "medium",
+  "manifest_override": true,
+  "title": "Setpiece product definition and initial doc set",
+  "summary": "Product design brief defining Setpiece as a base platform for department-sized organisations: shell, applications, floors, artifacts, projects, and the first library application.",
+  "scope": ["Setpiece platform", "shell", "applications", "floors", "artifacts", "projects", "intent", "areas", "standard object model", "library application", "markings", "people model (person, persona, work role, identity)", "product doc set"],
+  "cross_refs": ["epics/E01-design-the-service-chassis/notes/adr-review-findings.md"],
+  "locked": false,
+  "precedence": 1,
+  "notes": "Type set by MANIFEST_TYPE (PRD), so manifest_override is true. Content signals are weak for PRD: no user stories or acceptance criteria. It is a work-in-progress product brief (status says every ruling is provisional) with many open product questions. Goals/non-goals and success criteria are present. Architecture items handed to E01 are listed but are out of this document's scope. Not locked: not an ADR and status is not Accepted."
+}

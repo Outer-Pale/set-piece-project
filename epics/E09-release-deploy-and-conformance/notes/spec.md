@@ -89,11 +89,11 @@ Check: `cosign verify` with the anchored identity regexp in REQ-09 passes on a b
 Given `scripts/deploy <version>` on the host,
 when it pulls the release,
 then it verifies, and stops, starting nothing, on any failure:
-- `release.json`: exact identity `Outer-Pale/setpiece`'s `.github/workflows/platform-release.yml` at `refs/tags/v<version>`;
+- `release.json`: exact identity `Outer-Pale/set-piece-project`'s `.github/workflows/platform-release.yml` at `refs/tags/v<version>`;
 - each service image: `--certificate-identity-regexp` anchored to the chassis `release.yml` at a `v<major>.<minor>.<patch>` tag, built on `refs/heads/main`;
 - `IMAGE_INIT`: its own exact identity, Setpiece's own signing workflow at the ref step 7 uses (CP §4.17 P-2);
-- for all three: issuer `https://token.actions.githubusercontent.com`, caller repository exactly `Outer-Pale/setpiece` (`--certificate-github-workflow-repository`), and the trigger.
-Source: CP §4.10 "Deploy" steps 1 and 2 and the pin list ("The caller, exactly: … and the trigger"; "A release signed from an app repository or a stranger's repository is refused"); CP §4.17 P-2; CP §5 row 36; M0027 "Still open" (whether the release step refuses an unsigned image), settled by CP §4.10; repository names from `README.md` ("Code lives in its own repositories").
+- for all three: issuer `https://token.actions.githubusercontent.com`, caller repository exactly `Outer-Pale/set-piece-project` (`--certificate-github-workflow-repository`), and the trigger.
+Source: CP §4.10 "Deploy" steps 1 and 2 and the pin list ("The caller, exactly: … and the trigger"; "A release signed from an app repository or a stranger's repository is refused"); CP §4.17 P-2; CP §5 row 36; M0027 "Still open" (whether the release step refuses an unsigned image), settled by CP §4.10; repository names from `README.md` ("Where the code lives").
 Check: deploy exits non-zero and `docker compose ps` is unchanged for each of: a release naming an unsigned image; a `release.json` signed from another repository; an image built by the chassis `release.yml` but called from another repository; an init image signed by the chassis workflow instead of Setpiece's. Needs: REQ-07, REQ-08, step 7 (the init image's signing).
 
 **REQ-10 · Deploy refuses a changed generated file.**
@@ -130,7 +130,7 @@ Source: CP §4.10 `secrets-init` list ("`scripts/deploy` warns loudly on it").
 Check: deploy output on a fresh host contains the warning. Needs: step 1 (`secrets-init`).
 
 **REQ-15 · S7 through `scripts/deploy` on a fresh host.**
-Given a fresh host with Docker and the package token in `~/.config/setpiece/packages-token`, with no secrets, no marker and no platform running, and (assumed, see Q-6) a clone of `Outer-Pale/setpiece` from which `scripts/deploy` runs and a cached Sigstore trusted root,
+Given a fresh host with Docker and the package token in `~/.config/setpiece/packages-token`, with no secrets, no marker and no platform running, and (assumed, see Q-6) a clone of `Outer-Pale/set-piece-project` from which `scripts/deploy` runs and a cached Sigstore trusted root,
 when `scripts/deploy <version>` runs,
 then the S7 sequence completes and every service in `platform/services.txt` is healthy.
 Source: CP §6 row 9 ("S7 passes through `scripts/deploy` on a fresh host"); SC S7 (the sequence, and its note "step 9: on a fresh host this is scripts/deploy"); CP §4.10 "Building images on the host" (the token is used for `docker login ghcr.io` on the deploy host).
@@ -181,7 +181,7 @@ Check: a breaker test with the recorded values; the measurement and the decision
 
 **REQ-21 · Chassis 0.2.0 reaches `sample` with no hand edits.**
 Given chassis 0.2.0 released from `Outer-Pale/chassis` with one package change and one template change, and a template tag,
-when Renovate opens its grouped PR in `Outer-Pale/setpiece` (every `@outer-pale/chassis-*` package, moved through the pnpm catalog) and the same PR runs `copier update` for `services/sample/` by a script,
+when Renovate opens its grouped PR in `Outer-Pale/set-piece-project` (every `@outer-pale/chassis-*` package, moved through the pnpm catalog) and the same PR runs `copier update` for `services/sample/` by a script,
 then CI is green, including the conformance suite, with no manual edit to the PR.
 Source: CP §6 row 9 ("Chassis 0.2.0, with one package change and one template change, reaches `sample` through Renovate and `copier update` with CI green"); C0004 "Confirm in the walking skeleton" and 4.5 V-4; SC S6 steps 1 to 3; M0027 ("Chassis upgrades arrive as pull requests opened automatically, one per repository").
 Check: the Renovate PR's CI run, linked in `exit-evidence.md`, and its diff showing both changes. Needs: steps 2 and 3. See Q-4.
@@ -228,7 +228,7 @@ No K-item belongs to step 9. K-2 is step 1's; REQ-19 relies on it and re-observe
 
 ## 4. What step 9 needs from earlier steps
 
-`Outer-Pale/chassis` and `Outer-Pale/setpiece` have no commits on 26 Nov 2026, and E03 to E08 have not run. Every requirement depends on something an earlier step builds:
+`Outer-Pale/chassis` and `Outer-Pale/set-piece-project` have no code on 26 Nov 2026, and E03 to E08 have not run. Every requirement depends on something an earlier step builds:
 
 | Earlier output | Built in | Needed by |
 |---|---|---|
@@ -257,4 +257,4 @@ These are not answered by the sources, so they are listed, not guessed.
 - **Q-4 · How Renovate runs `copier update`.** SC S6 step 3 has `copier update` run "by a script in the same PR", and C0004 V-4 puts every chassis package in one Renovate PR. The hosted Renovate app does not run arbitrary commands after an upgrade; that needs self-hosted Renovate (for example in Actions) with the command allowed, or a follow-up workflow that pushes to the Renovate branch. Which does Harry want, and who installs Renovate on the org?
 - **Q-5 · The 144 requirements with no named check.** CP §5 row 38 and M0026 "Still open" say 144 of the 291 chassis requirements name no test, and each needs "a check in the conformance suite or a reason it has none". The exit criterion does not mention them. Are they in step 9's scope, or later?
 - **Q-6 · How a fresh host is bootstrapped.** CP §4.10 Deploy step 3 runs `git checkout --force --detach <sha>`, which assumes a clone already exists, and REQ-13 needs "a trusted root cached on the host". No source says how the first clone arrives, where `scripts/deploy` comes from before the first release is checked out, or how the trusted root is seeded. REQ-15 assumes a clone and a cached root are in place; is that the intended bootstrap, or should `scripts/deploy` be fetched on its own (for example from the release assets)?
-- **Q-7 · How test releases are produced.** REQ-16 and REQ-17 need real signed releases N−1 and N of `Outer-Pale/setpiece`, one adding a migration and one adding or removing a service, with images built on `refs/heads/main`; REQ-09 needs a release signed from a second repository. No source says how to make these without leaving throwaway migrations or services on `main`, and every keyless signature goes to the public Sigstore log (HANDOFF "Concerns" 4). Are throwaway release tags and a test service on `main` acceptable, or should the plan use a separate test repository for the refusal cases?
+- **Q-7 · How test releases are produced.** REQ-16 and REQ-17 need real signed releases N−1 and N of `Outer-Pale/set-piece-project`, one adding a migration and one adding or removing a service, with images built on `refs/heads/main`; REQ-09 needs a release signed from a second repository. No source says how to make these without leaving throwaway migrations or services on `main`, and every keyless signature goes to the public Sigstore log (HANDOFF "Concerns" 4). Are throwaway release tags and a test service on `main` acceptable, or should the plan use a separate test repository for the refusal cases?

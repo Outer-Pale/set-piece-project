@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0024-react-and-vite-front-end.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0024 · React and Vite for the front end",
+  "summary": "Chooses React for the platform front end and Vite as its build tool, making it a single-page application calling REST APIs through the gateway.",
+  "scope": ["front end", "React", "Vite", "single-page application", "TypeScript", "Fastify", "REST APIs", "gateway"],
+  "cross_refs": [],
+  "locked": true,
+  "precedence": 0,
+  "notes": "MANIFEST_TYPE=ADR applied as authoritative. Status is Accepted (20 Nov 2026), so locked is true. The decision text cites ADR 0023 and ADR 0006 (and chassis ADR 0006) by number only, with no file paths, so cross_refs is empty. The sign-in and session-holding approach is explicitly still open in the 'Still open' section; the synthesizer should not treat that sub-question as locked. Routing, data fetching, state, component library and testing are also open."
+}

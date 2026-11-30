@@ -2,7 +2,7 @@
 
 ## Status
 
-- **Status:** Accepted, 19 Nov 2026. Locked in by Harry, who ruled the same day that the monorepo holds the platform's services only.
+- **Status:** Accepted, 19 Nov 2026. Locked in by Harry, who ruled the same day that the monorepo holds the platform's services only. On 30 Nov 2026 Harry named `Outer-Pale/set-piece-project` as that repository.
 - **Reversal cost:** Medium. Splitting a repo later is mechanical, but build tooling and release habits form around the choice.
 
 ## Context
@@ -11,7 +11,7 @@ Microservices (ADR 0001) can live in one repository or in one repository each. O
 
 ## Decision
 
-**The platform's services live in one repository,** with their contract packages. The chassis has a repository of its own, and each application has a repository of its own.
+**The platform's services live in one repository,** `Outer-Pale/set-piece-project`, with their contract packages. The chassis has a repository of its own, and each application has a repository of its own.
 
 ## Consequences
 

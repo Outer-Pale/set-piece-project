@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/process/dry-run-E03.md",
+  "type": "DOC",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "Overnight pipeline · dry run against E03",
+  "summary": "Dry run walking the overnight pipeline rules against E03; concludes a real run would park at stage 0 due to missing CI and Docker daemon.",
+  "scope": ["overnight pipeline", "E03", "CI workflow", "Docker daemon", "target host harry-msi-server", "stage 0-6 gates", "G0", "G1", "morning digest"],
+  "cross_refs": ["overnight-project-instructions.md"],
+  "locked": false,
+  "precedence": 2,
+  "notes": ""
+}

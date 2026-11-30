@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0009-sagas-by-orchestration.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0009 · Sagas, coordinated by orchestration",
+  "summary": "Every saga is coordinated by orchestration, not choreography. A saga is a sequence of local transactions, each with an undo step, across services that own separate databases.",
+  "scope": ["sagas", "orchestration", "choreography", "per-service databases", "orchestrator", "outbox", "command channels", "Kafka", "DBOS engine (chassis ADR 0013)", "Fastify"],
+  "cross_refs": ["ADR 0004", "ADR 0007", "chassis ADR 0013"],
+  "locked": true,
+  "precedence": 0,
+  "notes": ""
+}

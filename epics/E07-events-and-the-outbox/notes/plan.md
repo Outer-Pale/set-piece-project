@@ -2,7 +2,7 @@
 
 Issues for build step 7, in dependency order, from `spec.md` (merged in #12). Each issue is one PR of about 400 changed lines or fewer in one repository, names the requirements it meets and the test that proves it, and fits INVEST. Requirement ids are the spec's. Revised after plan review rounds 1 and 2 (`reviews/plan-r1.md`, `reviews/plan-r2.md`). Issue labels like C3b or S6a keep later numbers stable.
 
-**Repositories** (README; CP §3.3): `chassis` is `Outer-Pale/chassis` (the `@outer-pale/chassis-*` packages, the template and the reusable workflow); `setpiece` is `Outer-Pale/setpiece` (the generator, the platform init image, `sample`, the fixture service and the chain test).
+**Repositories** (README; CP §3.3): `chassis` is `Outer-Pale/chassis` (the `@outer-pale/chassis-*` packages, the template and the reusable workflow); `setpiece` is `Outer-Pale/set-piece-project` (the generator, the platform init image, `sample`, the fixture service and the chain test).
 
 **Before any issue starts** (spec §2): E03, E04, E05 and E06 have passed their exit checks, and OQ-1 to OQ-3 are answered (decision log D-005 to D-007). Nothing here is built while the build is paused (D-001).
 
@@ -145,7 +145,7 @@ C1? ─ C2 ─ C3 ─ C3b ─ C4 ─ C5 ─ C6 ─ C7 ─ C8 ─ C9 ─ C10 ─ 
 
 **Chassis release.** A minor version of every package C1 to C20b changed: `chassis-core` (C3's declarations export, C3b, C4), `chassis-db` (if C1 ran), `chassis-events`, `chassis-testing`, the reusable workflow (C20a) and template v4 (C20b). Setpiece takes it through Renovate.
 
-## Setpiece issues (`Outer-Pale/setpiece`)
+## Setpiece issues (`Outer-Pale/set-piece-project`)
 
 ### S1 · Generator: the connector config
 - Needs: E05's generator, C3 (declarations format).

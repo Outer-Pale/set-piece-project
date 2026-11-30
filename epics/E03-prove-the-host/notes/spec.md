@@ -10,7 +10,7 @@ Build step 1 of the walking skeleton: the **host spike**. Written 26 Nov 2026 by
 
 A hand-written Compose base platform comes up on the target host, `harry-msi-server`, from a clean checkout with one command, twice in a row, and the six risky assumptions K-1 to K-6 are proved or disproved by commands. The result feeds gate **G1**, Harry's go or no-go on the host and on Kong (R-0).
 
-The code goes in `Outer-Pale/setpiece`, the platform repository (README "Code lives in its own repositories"; M0002; §4.10 places `compose.base.yaml`, `scripts/up` and `platform/` in Setpiece).
+The code goes in `Outer-Pale/set-piece-project`, the platform repository (README "Where the code lives"; M0002; §4.10 places `compose.base.yaml`, `scripts/up` and `platform/` in Setpiece).
 
 ### Exit criterion (§6 step 1 "Done when", word for word)
 

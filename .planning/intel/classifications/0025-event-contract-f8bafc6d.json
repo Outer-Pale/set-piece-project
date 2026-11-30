@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0025-event-contract.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0025 · The event contract",
+  "summary": "Locks the platform event contract: CloudEvents envelope, JSON schemas with no registry, additive-only changes within a version, and versioned state or notification events.",
+  "scope": ["CloudEvents", "event envelope", "JSON Schema", "schema registry (rejected)", "Kafka", "Debezium", "transactional outbox", "chassis", "event versioning", "event kinds (notification, state)"],
+  "cross_refs": [],
+  "locked": true,
+  "precedence": 0,
+  "notes": ""
+}

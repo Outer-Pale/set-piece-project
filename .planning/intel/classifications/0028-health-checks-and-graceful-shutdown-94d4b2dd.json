@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0028-health-checks-and-graceful-shutdown.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0028 · Health checks and graceful shutdown",
+  "summary": "Decides each service exposes alive and ready routes, Docker Compose uses the ready route as health check, and services drain gracefully on stop signal.",
+  "scope": ["health checks", "alive and ready routes", "graceful shutdown", "Docker Compose", "Kong", "Fastify", "chassis"],
+  "cross_refs": [],
+  "locked": true,
+  "precedence": 0,
+  "notes": ""
+}

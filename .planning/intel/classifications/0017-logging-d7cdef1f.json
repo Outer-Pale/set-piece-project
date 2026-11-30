@@ -1,0 +1,26 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0017-logging.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0017 · Logging, exceptions and audit",
+  "summary": "Locks the platform logging design: structured JSON operational logs, exception reports and audit records kept separate, carrying chassis ADR 0015, 0024 and 0025 rulings up to platform level.",
+  "scope": [
+    "operational logs",
+    "structured JSON logging to stdout",
+    "correlation id",
+    "trace_id and span_id fields",
+    "exception reporting",
+    "audit records",
+    "Fastify/pino logger",
+    "log redaction",
+    "Collector",
+    "Kong edge-auth",
+    "Kafka audit topics",
+    "Debezium outbox"
+  ],
+  "cross_refs": [],
+  "locked": true,
+  "precedence": 0,
+  "notes": "Filename is not a bare SHA-256 hash: the output name could not be hashed because no shell tool was available, so the file is written as 0017-logging-nohash.json. Rename it using the first 8 hex chars of SHA-256 of the POSIX source path. The record cites chassis ADRs by number only (0003, 0006, 0007, 0010, 0012, 0015, 0016, 0024, 0025), with no file paths, so cross_refs is empty. Status is Accepted, so locked is true. The chassis-folder ADR 0017 is a different record and was removed on purpose."
+}

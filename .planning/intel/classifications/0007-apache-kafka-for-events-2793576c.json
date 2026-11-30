@@ -1,0 +1,36 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0007-apache-kafka-for-events.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0007 · Apache Kafka for asynchronous events between services",
+  "summary": "Accepted decision (19 Nov 2026) to use Apache Kafka as the single-node asynchronous event broker between services, reversing chassis ADR 0011's NATS JetStream choice.",
+  "scope": [
+    "Apache Kafka",
+    "asynchronous inter-service events",
+    "event broker",
+    "Docker Compose single-node deployment",
+    "chassis events package",
+    "Node.js 26 Kafka client",
+    "NATS JetStream (rejected, chassis ADR 0011)",
+    "Postgres queue (rejected)",
+    "outbox, inbox and per-key parking tables",
+    "audit topics"
+  ],
+  "cross_refs": [
+    "ADR 0003",
+    "ADR 0004",
+    "ADR 0005",
+    "chassis ADR 0011",
+    "chassis ADR 0012",
+    "chassis ADR 0020",
+    "chassis ADR 0023",
+    "chassis ADR 0025",
+    "R2",
+    "R3",
+    "R8"
+  ],
+  "locked": true,
+  "precedence": 0,
+  "notes": "Manifest-authoritative type ADR. Status: Accepted (19 Nov 2026), stated in a '## Status' section rather than frontmatter. cross_refs holds record identifiers as written in the source (no file paths were cited); the microservices.io link is external and omitted. Output filename uses a placeholder suffix because no shell or hashing tool was available to compute the SHA-256 of the full source path; rename to the 8-hex-char hash suffix before consumption."
+}
