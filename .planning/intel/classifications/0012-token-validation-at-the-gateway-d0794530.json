@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0012-token-validation-at-the-gateway.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0012 · Token validation at the gateway, with OAuth 2 and OpenID Connect",
+  "summary": "Decided that the gateway validates OAuth 2 and OpenID Connect tokens on every outside request, with Kong calling the edge-auth service; services still check internal tokens.",
+  "scope": ["OAuth 2", "OpenID Connect", "API gateway", "Kong", "edge-auth service", "JWT tokens", "internal token", "Fastify", "jose", "@fastify/jwt"],
+  "cross_refs": [],
+  "locked": true,
+  "precedence": 0,
+  "notes": ""
+}

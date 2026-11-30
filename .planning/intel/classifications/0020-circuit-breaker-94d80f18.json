@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0020-circuit-breaker.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0020 · Circuit breaker on calls to other services",
+  "summary": "Decides that calls between services go through a per-target circuit breaker in the chassis outbound client, on by default; changes chassis ADR 0016's off default.",
+  "scope": ["circuit breaker", "outbound service-to-service calls", "chassis outbound client", "cockatiel", "@fastify/circuit-breaker (rejected)", "opossum (not needed)", "chassis ADR 0016 outbound guards"],
+  "cross_refs": ["https://microservices.io/patterns/reliability/circuit-breaker.html"],
+  "locked": true,
+  "precedence": 0,
+  "notes": "Type ADR and precedence 0 supplied by MANIFEST_TYPE and MANIFEST_PRECEDENCE. Locked because Status is Accepted (20 Nov 2026). The record has an 'Assumed' section: it reads the breaker as on by default for every target, while chassis ADR 0016 (part 16.4) has it off by default; the record asks Harry to confirm which reading he meant. References to chassis ADRs 0011, 0016, 0018 and 0024 are by number only, not file paths, so they are not in cross_refs. The output filename was meant to carry an 8-hex SHA-256 of the source path, but no hashing tool was available to the classifier, so the HASH-PENDING suffix must be replaced by the orchestrator."
+}

@@ -1,0 +1,27 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0015-discovery-by-name-and-generated-declarations.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0015 · No service registry: discovery by name, declarations as generated files",
+  "summary": "Decided there is no service registry: services are found by Docker Compose name and declarations are generated files exported at build time.",
+  "scope": [
+    "service registry",
+    "service discovery",
+    "Docker Compose service names",
+    "generated service declarations",
+    "chassis declarations export",
+    "Kafka topics",
+    "gateway routes",
+    "Debezium connectors",
+    "token audiences",
+    "chassis ADR 0020 (Registry)",
+    "chassis ADRs 0008, 0011, 0012, 0018, 0022, 0023",
+    "Kong gateway (ADR 0006)",
+    "Fastify"
+  ],
+  "cross_refs": [],
+  "locked": true,
+  "precedence": 0,
+  "notes": "Type and precedence supplied by MANIFEST_TYPE=ADR and MANIFEST_PRECEDENCE=0; not inferred. The document's own signals agree: Status Accepted, Context/Decision/Consequences sections, numbered filename. Content references chassis ADRs and repo ADRs (0002, 0003, 0006) by number only, not as file paths, so cross_refs is empty. External link to microservices.io excluded as not a doc path. Output filename carries no SHA-256 source hash suffix: no shell or hashing tool was available to this classifier, so the hash could not be computed. The orchestrator should rename the file to {slug}-{first 8 hex of SHA-256 of the POSIX source path}.json."
+}

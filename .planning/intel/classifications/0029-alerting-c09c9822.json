@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0029-alerting.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0029 · Alerting",
+  "summary": "Alerts are defined and sent by Grafana, plus one check run from outside the host; alert rules are repository files.",
+  "scope": ["Grafana alerting", "Prometheus Alertmanager (rejected option)", "hosted alerting service (rejected option)", "outside health check", "Debezium connectors and replication slots", "Postgres", "Kafka", "MongoDB", "disk space", "circuit breakers", "service-level targets", "read model staleness", "parked messages"],
+  "cross_refs": [],
+  "locked": true,
+  "precedence": 0,
+  "notes": ""
+}

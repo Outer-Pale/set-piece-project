@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0003-github-actions-and-docker-compose.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0003 · GitHub, GitHub Actions and Docker Compose",
+  "summary": "Locks GitHub for code hosting, GitHub Actions for build and release, and Docker Compose as the platform runtime, reversing the chassis Kubernetes choice (ADR 0001).",
+  "scope": ["GitHub", "GitHub Actions", "Docker Compose", "Kubernetes", "chassis runtime contract", "CI/CD", "release pipeline"],
+  "cross_refs": [],
+  "locked": true,
+  "precedence": 0,
+  "notes": "MANIFEST_TYPE=ADR was authoritative, so content heuristics were skipped. Status line reads 'Accepted, 19 Nov 2026', so locked is true. Confidence is high because the manifest type matches the ADR structure (Status, Context, Decision, Consequences). The file's chassis references are by record number in prose ('chassis ADR 0001'), not by path, so cross_refs is empty. The output filename carries a placeholder for the 8-char source-path hash because the classifier had no shell or hashing tool available; the hash must be computed as sha256 of the POSIX source path and the file renamed to match before the synthesizer consumes it."
+}

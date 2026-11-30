@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0004-postgres-database-per-service.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0004 · Postgres, with a database per service",
+  "summary": "Chose PostgreSQL as the store, with a private database and roles per service, all on one shared Postgres server.",
+  "scope": ["PostgreSQL", "database per service", "per-service roles", "shared Postgres server", "chassis data package", "microservice data ownership"],
+  "cross_refs": ["https://microservices.io/patterns/data/database-per-service.html"],
+  "locked": true,
+  "precedence": 0,
+  "notes": "Type and precedence supplied by MANIFEST_TYPE/MANIFEST_PRECEDENCE. Status is Accepted (19 Nov 2026, locked by Harry), so locked is true. Source refers to ADR 0001, ADR 0003, and chassis ADRs 0010, 0013, 0023 by number only; these are not doc paths and are not in cross_refs. Output filename uses no source_hash suffix because no shell tool was available to compute SHA-256 of the source path."
+}

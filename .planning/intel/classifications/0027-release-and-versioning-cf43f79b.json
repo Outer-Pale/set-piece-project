@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0027-release-and-versioning.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0027 · Release and versioning",
+  "summary": "Sets semantic versioning, versioned chassis packages, content-tagged signed images and exact-version platform release sets for the chassis and services.",
+  "scope": ["chassis", "services", "platform release", "semantic versioning", "GitHub Packages", "container images", "Docker Compose", "GitHub Actions release workflow", "chassis upgrade pull requests", "database migration ordering"],
+  "cross_refs": [],
+  "locked": true,
+  "precedence": 0,
+  "notes": ""
+}

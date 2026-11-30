@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0005-nodejs-26-and-fastify.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0005 · Node.js 26 and Fastify",
+  "summary": "Locks Node.js 26 as the runtime for all services and Fastify as the HTTP framework, so one chassis serves every service.",
+  "scope": ["Node.js 26", "Fastify", "service runtime", "HTTP framework", "chassis"],
+  "cross_refs": [],
+  "locked": true,
+  "precedence": 0,
+  "notes": "MANIFEST_TYPE=ADR applied as authoritative. Status 'Accepted, 19 Nov 2026' so locked=true. No file paths cited; chassis ADR 0002, 0004 and 0005 are referenced by number only, not by path. Output filename has no 8-hex source_hash suffix because this classifier had no shell or hashing tool to compute SHA-256 of the source path; the file is named by slug only."
+}

@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0002-monorepo.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0002 · Monorepo",
+  "summary": "The platform's services and their contract packages live in one repository, Outer-Pale/set-piece-project; the chassis and each application have their own repositories.",
+  "scope": ["platform services", "contract packages", "monorepo", "Outer-Pale/set-piece-project", "chassis repository", "application repositories"],
+  "cross_refs": [],
+  "locked": true,
+  "precedence": 0,
+  "notes": "MANIFEST_TYPE=ADR supplied, so type is authoritative. Content agrees: Status Accepted, Context/Decision/Consequences sections. Source names no file paths; chassis ADR 0001/0003/0019 and ADR 0001 are cited by number only, so cross_refs is empty. The output filename uses a placeholder suffix 'nohash' because no shell or hashing tool was available to this classifier to compute the required SHA-256 prefix of the source path. Rename to {slug}-{first 8 hex of sha256('/home/user/set-piece-project/docs/adr/0002-monorepo.md')}.json before the synthesizer consumes it."
+}

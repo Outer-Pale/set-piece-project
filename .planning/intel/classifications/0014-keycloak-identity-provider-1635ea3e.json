@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0014-keycloak-identity-provider.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0014 · Keycloak as the identity provider",
+  "summary": "Keycloak chosen as the identity provider: it holds accounts, runs sign-in and issues tokens the gateway validates. Accepted and locked 20 Nov 2026.",
+  "scope": ["Keycloak", "identity provider", "OAuth 2", "OpenID Connect", "user accounts", "sign-in", "token issuance", "Postgres", "Kong", "Kafka", "Kafka Connect", "Fastify", "@fastify/oauth2", "web front end session"],
+  "cross_refs": [],
+  "locked": true,
+  "precedence": 0,
+  "notes": "MANIFEST_TYPE=ADR supplied, so type taken from manifest. Source status is Accepted (20 Nov 2026), so locked=true. Referenced records are cited by number only, not by path: ADR 0012 (edge token swap), ADR 0007 and 0010 (host capacity; 0010 gives Keycloak its own database), chassis ADR 0006 (part 6.1, Keycloak selection). cross_refs left empty because no file paths appear. Output filename uses the literal suffix NOHASH because the classifier had no shell to compute the SHA-256 path hash; the orchestrator should rename it to the 8-hex-char hash form."
+}

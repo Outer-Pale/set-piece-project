@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0001-microservice-architecture.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0001 · Microservice architecture",
+  "summary": "Decides the platform is built as microservices, each bounded by one domain, owning its data, deployed independently, and reached only via API and published events.",
+  "scope": ["platform architecture", "microservices", "service bounds and data ownership", "chassis", "cross-cutting service behaviour"],
+  "cross_refs": [],
+  "locked": true,
+  "precedence": 0,
+  "notes": "Type and precedence supplied by MANIFEST_TYPE=ADR and MANIFEST_PRECEDENCE=0. Status is Accepted (19 Nov 2026), so locked is true. Consequences reference chassis ADR 0003 (service topology) and chassis ADR 0004 (chassis and template) by number only, not by path, so cross_refs is empty. The microservices.io link is external and was not recorded. The source_hash filename suffix could not be computed because this session has no shell tool to run SHA-256; the file must be renamed to 0001-microservice-architecture-<first 8 hex of SHA-256 of /home/user/set-piece-project/docs/adr/0001-microservice-architecture.md>.json."
+}

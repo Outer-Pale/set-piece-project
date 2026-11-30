@@ -1,0 +1,31 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/process/overnight-project-instructions.md",
+  "type": "DOC",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "Overnight epic pipeline · standing project instructions",
+  "summary": "Standing instructions for the overnight epic pipeline: six stages from preflight to close, approval limits, always-park rules, budget, and run/decision logging.",
+  "scope": [
+    "overnight epic pipeline",
+    "standing approval for branches, pull requests, merges and Linear OUT issues",
+    "stages 0-6 (preflight, spec, spec review, plan, plan review, build, close)",
+    "always-park rules and gates G1-G4",
+    "run log and decision log",
+    "morning digest",
+    "per-run budget",
+    "Setpiece epics E03-E09",
+    "Outer-Pale/set-piece-project and Outer-Pale/chassis repositories",
+    "Linear team OUT"
+  ],
+  "cross_refs": [
+    "epic-kickoff-prompt.md",
+    "docs/adr/",
+    "epics/E01-design-the-service-chassis/notes/design-checkpoint.md",
+    "epics/E01-design-the-service-chassis/notes/checkpoint-scenarios.md",
+    "docs/chassis/adr/",
+    "epics/E01-design-the-service-chassis/notes/HANDOFF.md"
+  ],
+  "locked": false,
+  "precedence": 2,
+  "notes": ""
+}

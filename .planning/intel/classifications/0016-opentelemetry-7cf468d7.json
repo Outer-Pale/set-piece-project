@@ -1,0 +1,13 @@
+{
+  "source_path": "/home/user/set-piece-project/docs/adr/0016-opentelemetry.md",
+  "type": "ADR",
+  "confidence": "high",
+  "manifest_override": true,
+  "title": "ADR 0016 · OpenTelemetry for observability",
+  "summary": "Services produce logs, metrics and traces through OpenTelemetry and send them via OTLP to an OpenTelemetry Collector; storage backend left to the chassis record.",
+  "scope": ["OpenTelemetry", "OTLP", "OpenTelemetry Collector", "logs", "metrics", "traces", "@fastify/otel", "chassis"],
+  "cross_refs": [],
+  "locked": true,
+  "precedence": 0,
+  "notes": "Output filename could not carry the SHA-256 source-path hash: no shell tool was available, so the 8-char hash segment is a placeholder. Rename to 0016-opentelemetry-<first 8 hex of SHA-256('/home/user/set-piece-project/docs/adr/0016-opentelemetry.md')>.json. Manifest supplied type ADR and precedence 0; the document's own content (Status: Accepted, Context/Decision/Consequences) agrees. cross_refs left empty: the doc cites chassis ADR 0015 and 0024 by number only, not by file path, and its links are external (microservices.io). Chassis ADR 0015 and 0024 are referenced, not read."
+}
