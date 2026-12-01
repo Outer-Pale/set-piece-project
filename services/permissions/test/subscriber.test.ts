@@ -17,7 +17,7 @@ import { useApply } from "../src/apply.ts";
 import type { DB } from "../src/db-types.ts";
 import { openDb } from "../src/db.ts";
 import { usePlatformIndex } from "../src/ownership.ts";
-import { readStored } from "../src/store.ts";
+import { readStored, storeRelationship } from "../src/store.ts";
 import { SUBSCRIBER, subscriptionsFor } from "../src/subscriptions.ts";
 import { grantEnvelope, produce } from "./kafka-producer.ts";
 
@@ -145,5 +145,67 @@ describe("subscriber", () => {
     expect(await hasTuple(`user:${PERSON}`, "owner", obj)).toBe(true);
     expect(await parked(obj)).toBe("0");
     expect(subscriptionsFor(INDEX)[0]?.handlers[0]).toMatchObject({ mode: "outsideTransaction", topic: TOPIC, type: GRANT_COMMAND });
+  });
+
+  it("subscriber-foreign-type-audited: a grant from sample-sink on sample_example is committed with an audit, not stored, applied, parked or reported", async () => {
+    const obj = object();
+    const reportsBefore = reports.length;
+    const ceId = await send("sample-sink", obj, 1);
+    await until(() => inbox(ceId), (c) => c === "1", "the inbox row");
+    expect(await versions(obj)).toBe("");
+    expect(writes(obj)).toHaveLength(0);
+    expect(await parked(obj)).toBe("0");
+    expect(reports.length).toBe(reportsBefore);
+    const rows = await events(obj);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      kind: "audit",
+      topic: "audit.permissions",
+      type: "permissions.audit.refusal.v1",
+      payload: { action: "grant", object: obj, reason: "type not owned by sample-sink" },
+    });
+  });
+
+  // The next two share one record: it is parked while OpenFGA fails, then the retry timer lands it.
+  const outage = { obj: "", ceId: "" };
+
+  it("subscriber-failed-apply-parks: with OpenFGA answering 503 the record is parked and has no inbox row", async () => {
+    outage.obj = object();
+    fake.failNext(1, "503");
+    outage.ceId = await send("sample", outage.obj, 1);
+    await until(() => parked(outage.obj), (c) => c === "1", "the parked row");
+    expect(await inbox(outage.ceId)).toBe("0");
+    // The version is stored (it commits before the apply); only the apply failed, so a retry applies the stored op.
+    expect(await versions(outage.obj)).toBe("1:grant");
+    expect(await hasTuple(`user:${PERSON}`, "owner", outage.obj)).toBe(false);
+  });
+
+  it("subscriber-retry-lands: once OpenFGA answers again the retry timer lands the grant: one inbox row, no parked row, the tuple present", async () => {
+    expect(outage.ceId).not.toBe("");
+    await until(
+      async () => {
+        clock.fire();
+        return inbox(outage.ceId);
+      },
+      (c) => c === "1",
+      "the inbox row after the retry",
+    );
+    expect(await parked(outage.obj)).toBe("0");
+    expect(await hasTuple(`user:${PERSON}`, "owner", outage.obj)).toBe(true);
+    // Stored once, published once: the retry found the version already stored and only applied it.
+    expect(await versions(outage.obj)).toBe("1:grant");
+    expect(await events(outage.obj)).toHaveLength(1);
+  });
+
+  it("subscriber-older-version-noop: a command older than the stored version commits with no event and no change", async () => {
+    const obj = object();
+    const ctx = { caller: { tenant: TENANT, sub: "svc:sample", client_id: "svc:sample" } };
+    await storeRelationship(db, ctx, { object: obj, relation: "owner", subject: `user:${PERSON}`, version: 3, op: "grant" });
+    expect(await events(obj)).toHaveLength(1);
+    const ceId = await send("sample", obj, 1);
+    await until(() => inbox(ceId), (c) => c === "1", "the inbox row");
+    expect(await versions(obj)).toBe("3:grant");
+    expect(await events(obj)).toHaveLength(1);
+    expect(await parked(obj)).toBe("0");
   });
 });
