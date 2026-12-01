@@ -67,6 +67,17 @@ describe("start-up refuses bad inputs and lists every error", () => {
     expect(r.out).toContain(`${s.clientsFile}: not valid JSON`);
   });
 
+  it("startup: clients.json with a calls part is accepted", async () => {
+    const { loadInputs } = await import("../src/inputs.ts");
+    const clients = JSON.stringify({ ...JSON.parse(CLIENTS_JSON), calls: { sample: ["permissions"] } });
+    const s = scratch({ tenants: TENANTS_YAML, clients });
+    const loaded = await loadInputs({ signingKeyPath: s.keyPath, tenantsFile: s.tenantsFile, clientsFile: s.clientsFile });
+    expect(loaded.ok).toBe(true);
+    const bad = scratch({ tenants: TENANTS_YAML, clients: JSON.stringify({ ...JSON.parse(CLIENTS_JSON), calls: { sample: ["Not A Name"] } }) });
+    const refused = await loadInputs({ signingKeyPath: bad.keyPath, tenantsFile: bad.tenantsFile, clientsFile: bad.clientsFile });
+    expect(refused.ok).toBe(false);
+  });
+
   it("good inputs pass the loader (the control for the cases above)", async () => {
     const { loadInputs } = await import("../src/inputs.ts");
     const s = scratch({ tenants: TENANTS_YAML });

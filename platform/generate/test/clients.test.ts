@@ -43,7 +43,7 @@ function expectConsistent(declarations: Declarations[], kongYaml: string, client
 
 describe('kong.yaml and clients.json cannot drift (REQ-5.17)', () => {
   it('agree for the sample and edge-auth fixtures', () => {
-    const d = loadDeclarations([fixture('sample.json'), fixture('edge-auth.json')]);
+    const d = loadDeclarations([fixture('sample.json'), fixture('edge-auth.json'), fixture('permissions.json')]);
     const clients = buildClients(d);
     expectConsistent(d, buildKong(d), clients);
     expect(Object.keys(JSON.parse(clients).routes)).toEqual(['GET /v1/examples/{id}']);
@@ -68,6 +68,13 @@ describe('kong.yaml and clients.json cannot drift (REQ-5.17)', () => {
     const clients = JSON.parse(buildClients(d));
     clients.routes['GET /v1/examples/{id}'].timeoutMs = 1;
     expect(() => expectConsistent(d, buildKong(d), JSON.stringify(clients))).toThrow();
+  });
+  it('clients: the calls part lists each service\'s declared audiences', () => {
+    const sample = fixture('sample.json');
+    const d = loadDeclarations([{ ...sample, text: sample.text.replace('"calls": []', '"calls": ["permissions"]') }, fixture('permissions.json')]);
+    const out = buildClients(d);
+    expect(JSON.parse(out).calls).toEqual({ sample: ['permissions'] });
+    expect(out).toBe(readFileSync(join(here, 'golden/clients.json'), 'utf8'));
   });
   it('writes schemaVersion 1', () => {
     expect(JSON.parse(buildClients([])).schemaVersion).toBe(1);

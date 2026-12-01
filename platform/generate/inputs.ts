@@ -14,6 +14,7 @@ export type Route = {
   callers: 'person' | 'service' | 'both';
   public: false;
   idempotent: boolean;
+  acceptsOnBehalfOf?: boolean;
 };
 
 export type EventsDeclaration = {
@@ -35,7 +36,8 @@ export type Declarations = {
   events?: EventsDeclaration;
   uses: string[];
   secrets: string[];
-  calls: unknown[];
+  calls: string[];
+  authz?: { model: string; relations: { type: string; relation: string; sensitive: boolean }[] };
 };
 
 export class DeclarationsError extends Error {

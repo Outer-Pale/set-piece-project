@@ -17,6 +17,8 @@ export interface ClientRoute {
 
 export interface Clients {
   routes: Record<string, ClientRoute>;
+  /** Per calling service, the audiences it may ask service tokens for (05-20 enforces it). */
+  calls?: Record<string, string[]>;
   schemaVersion: number;
 }
 

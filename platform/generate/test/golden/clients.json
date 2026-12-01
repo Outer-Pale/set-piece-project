@@ -1,4 +1,9 @@
 {
+  "calls": {
+    "sample": [
+      "permissions"
+    ]
+  },
   "routes": {
     "GET /v1/examples/{id}": {
       "callers": "person",

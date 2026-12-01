@@ -40,6 +40,12 @@ const ClientsSchema = Type.Object(
         { additionalProperties: false },
       ),
     ),
+    calls: Type.Optional(
+      Type.Record(
+        Type.String({ pattern: "^[a-z][a-z0-9-]*$" }),
+        Type.Array(Type.String({ pattern: "^[a-z][a-z0-9-]*$" }), { uniqueItems: true }),
+      ),
+    ),
   },
   { additionalProperties: false },
 );
