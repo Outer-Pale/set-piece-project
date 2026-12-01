@@ -24,7 +24,11 @@ git tag template-v1 2fdc8264b66fb55eff58e01cc6e39a52a56cb160 && git tag template
 
 Once `v0.1.0` has built the chassis-base image, replace the `TODO(02-15)` upstream digest in `template/` and the `TODO` in `fixtures/svc/Dockerfile` with `ghcr.io/outer-pale/chassis-base@<digest>`. A small chassis PR, which Claude can do once the digest exists.
 
-`v0.1.3` (plan 02-16) will be added here with its commit.
+Chassis 0.1.3 (plan 02-16). Tag at this exact commit, not current main:
+
+```bash
+git tag v0.1.3 30c33b2fcb8942edfbaf572375c11126568ea73d && git push origin v0.1.3
+```
 
 Alternatively, allow tag pushes for Claude sessions in the environment's GitHub settings. Afterwards, resume plan 02-03 from its "Awaiting" list in the run log: base-image digest, cosign and imagetools checks, then Task 2 (fixture release, lint-workflows).
 
