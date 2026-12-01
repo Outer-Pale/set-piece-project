@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync } from '
 import { dirname, join, resolve } from 'node:path';
 import { emitJson } from './emit.ts';
 import { buildClients } from './clients.ts';
+import { buildCompose } from './compose.ts';
 import { loadDeclarations, readDeclarationFiles, type DeclarationsFile } from './inputs.ts';
 import { buildKong } from './kong.ts';
 import { buildRealm, buildTestRealm } from './realm.ts';
@@ -18,6 +19,7 @@ export function generate(inputs: Inputs): Map<string, string> {
   const declarations = loadDeclarations(inputs.declarations ?? []);
   files.set('kong/kong.yaml', buildKong(declarations));
   files.set('edge-auth/clients.json', buildClients(declarations));
+  files.set('compose.services.yaml', buildCompose(declarations));
   return files;
 }
 
