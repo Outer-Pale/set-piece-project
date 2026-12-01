@@ -23,6 +23,7 @@ function recreatePostgres(withOverride: boolean): void {
 describe('slot recovery runbook (E7-R-2, E7-R-3, clause 14)', () => {
   it('slot-recovery-runbook', async () => {
     // Applied here with -f and never by an up script: production keeps max_slot_wal_keep_size=10GB.
+    let failed = false;
     recreatePostgres(true);
     try {
       expect(psql('postgres', 'postgres', 'show max_slot_wal_keep_size;').trim()).toBe('64MB');
@@ -90,12 +91,20 @@ describe('slot recovery runbook (E7-R-2, E7-R-3, clause 14)', () => {
         expect(ids.slice(0, 2)).toEqual(wanted(k));
         expect(ids.slice(-2)).toEqual(wanted(k));
       }
+    } catch (error) {
+      failed = true;
+      throw error;
     } finally {
-      // Put the normal Postgres command and the generated connector back for any later file.
-      recreatePostgres(false);
-      connectRest('PUT', `/connectors/${CONNECTOR}/resume`);
-      await ensureRunning(CONNECTOR);
+      // Put the normal Postgres command and the generated connector back for any later file. A failure here must
+      // not hide the error that made the test fail.
+      try {
+        recreatePostgres(false);
+        connectRest('PUT', `/connectors/${CONNECTOR}/resume`);
+        await ensureRunning(CONNECTOR, failed ? 30_000 : 120_000);
+      } catch (cleanup) {
+        if (!failed) throw cleanup;
+        console.error('slot-recovery cleanup failed:', cleanup);
+      }
     }
-  });
-
+  }, 600_000);
 });

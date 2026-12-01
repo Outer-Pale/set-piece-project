@@ -89,10 +89,11 @@ command -v jq >/dev/null || { echo "FAIL setup: jq is required" >&2; exit 2; }
 
 # psql_su <psql args>: the superuser over TCP inside the postgres container; the password goes from the secret
 # file into PGPASSWORD there, never out here.
+# The inner script runs under the image's sh (dash), so it is POSIX: no ${@:2}.
 # shellcheck disable=SC2016  # the single-quoted script runs inside the container, where $0 and $1 are its arguments
 psql_su() {
   "$compose" exec -T postgres sh -c \
-    'PGPASSWORD=$(cat "$0") exec psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$1" -d postgres -At "${@:2}"' \
+    'u=$1; shift; PGPASSWORD=$(cat "$0") exec psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$u" -d postgres -At "$@"' \
     "$su_secret" "$su" "$@"
 }
 # connect_curl <curl args>: curl inside the connect container, so the REST API stays on its own network.

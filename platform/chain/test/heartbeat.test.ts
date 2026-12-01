@@ -33,5 +33,5 @@ describe('heartbeat (E7-R-1)', () => {
       await ensureRunning(CONNECTOR);
       psql('postgres', 'postgres', 'drop table if exists heartbeat_quiet;');
     }
-  });
+  }, 300_000);
 });
