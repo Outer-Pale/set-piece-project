@@ -107,7 +107,7 @@ Plans:
 - [ ] 02-22-PLAN.md — (wave 15) Local image builds, the dev overlay rule, and Phase 1's spike routes kept
 - [ ] 02-24-PLAN.md — (wave 16) Host run: sample on harry-msi-server
 - [ ] 02-25-PLAN.md — (wave 17) Host run: S1's identity half through Kong, and gate G2
-- [ ] 02-31-PLAN.md — (wave 18) Ship Phase 2: update the project CLAUDE.md and open the one PR
+- [ ] 02-31-PLAN.md — (wave 18) Ship Phase 2: propose the CLAUDE.md change and open the one PR
 
 ### Phase 3: Tenant-scoped data
 **Goal**: `sample` keeps its data in its own database, every request sees only its own tenant's rows, and changes are versioned and safe to retry.
