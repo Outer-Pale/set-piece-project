@@ -30,6 +30,22 @@ channels:
             - kafkaOffset
             - ceId
           type: object
+      permissions.audit.refusal.v1:
+        name: permissions.audit.refusal.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            action:
+              type: string
+            object:
+              type: string
+            reason:
+              type: string
+          required:
+            - action
+            - object
+            - reason
+          type: object
   cmd.permissions:
     address: cmd.permissions
     messages:
@@ -143,3 +159,8 @@ operations:
     action: receive
     channel:
       $ref: "#/channels/cmd.permissions"
+  subscribe.permissions.commands:
+    action: receive
+    channel:
+      $ref: "#/channels/cmd.permissions"
+    summary: outsideTransaction subscription

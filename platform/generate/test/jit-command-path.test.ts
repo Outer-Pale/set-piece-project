@@ -10,9 +10,6 @@ const repoRoot = join(import.meta.dirname, '../../..');
 const decls = loadDeclarations(readDeclarationFiles(repoRoot));
 const files = generate(readInputs(repoRoot));
 const full = (p: string) => new RegExp(`^(?:${p})$`);
-// 05-26: sample sends permissions.grant.v1 to permissions, whose cmd.permissions subscriber is plan 05-27. Until then
-// permissions has no subscription and no svc-permissions principal; 05-27 removes this entry.
-const AWAITING_SUBSCRIBER = new Set(['permissions']);
 
 describe('jit: every declared command target is wired end to end in the generated files', () => {
   const pairs = decls.flatMap((s) => (s.events?.commandTargets ?? []).map((t) => [s.service.name, t] as const));
@@ -33,13 +30,8 @@ describe('jit: every declared command target is wired end to end in the generate
     const topics = (t!.events?.subscriptions ?? []).map((s) => s.topic);
     const init = files.get('kafka/init.sh')!.split('\n');
     expect(init).toContain(`topic cmd.${target} 1 retention.ms=2592000000`);
-    if (AWAITING_SUBSCRIBER.has(target)) {
-      // Fails once the subscriber lands, so the entry is removed and the full check below applies.
-      expect(topics, `${target} now subscribes to cmd.${target}: remove it from AWAITING_SUBSCRIBER`).not.toContain(`cmd.${target}`);
-    } else {
-      expect(topics).toContain(`cmd.${target}`);
-      expect(init).toContain(`acl --allow-principal User:svc-${target} --operation Read --operation Describe --topic cmd.${target}`);
-    }
+    expect(topics).toContain(`cmd.${target}`);
+    expect(init).toContain(`acl --allow-principal User:svc-${target} --operation Read --operation Describe --topic cmd.${target}`);
     // The sender's connector lets cmd.<target> through; no other service's connector does.
     for (const d of decls.filter((x) => x.events)) {
       const mine = full(buildConnector(d)['predicates.isMine.pattern']!);

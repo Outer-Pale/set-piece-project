@@ -15,6 +15,11 @@
         "major": 1,
         "rev": 1,
         "type": "permissions.audit.discard.v1"
+      },
+      {
+        "major": 1,
+        "rev": 1,
+        "type": "permissions.audit.refusal.v1"
       }
     ],
     "commandTargets": [],
@@ -26,7 +31,16 @@
       }
     ],
     "schemaBase": "https://outer-pale.github.io/set-piece-project",
-    "subscriptions": [],
+    "subscriptions": [
+      {
+        "mode": "outsideTransaction",
+        "subscriber": "permissions.commands",
+        "topic": "cmd.permissions",
+        "types": [
+          "permissions.grant.v1"
+        ]
+      }
+    ],
     "types": [
       {
         "aggregate": "relationship",

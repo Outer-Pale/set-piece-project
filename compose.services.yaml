@@ -106,6 +106,8 @@ services:
     secrets:
       - source: permissions_app
         target: /run/secrets/chassis/db-password
+      - source: svc-permissions
+        target: /run/secrets/chassis/kafka-password
       - source: openfga-key
         target: /run/secrets/chassis/openfga-key
     volumes:
@@ -531,6 +533,8 @@ services:
       setpiece.config-hash: e6a7d560d4d64adf500b077c9956db7ffe70d61029c04abd47960252c4e729df
   kafka-init:
     secrets:
+      - source: svc-permissions
+        target: /run/secrets/svc-permissions
       - source: svc-sample
         target: /run/secrets/svc-sample
       - source: svc-sample-sink
@@ -541,7 +545,7 @@ services:
         target: /kafka/init.sh
         read_only: true
     labels:
-      setpiece.config-hash: 6362c324e5c2524cb52912a1c175638582781d5b15cfc90a4ba5cc090da13bdd
+      setpiece.config-hash: e03c2994c074f57d17100d6c06ebb829e5fb6f7e41b559c8573f585c5c5dff55
   connect:
     secrets:
       - source: permissions_cdc
@@ -587,6 +591,8 @@ secrets:
     file: ./secrets/sample_cdc
   sample_sink_cdc:
     file: ./secrets/sample_sink_cdc
+  svc-permissions:
+    file: ./secrets/svc-permissions
   svc-sample:
     file: ./secrets/svc-sample
   svc-sample-sink:

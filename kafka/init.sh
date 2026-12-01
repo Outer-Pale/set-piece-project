@@ -38,6 +38,12 @@ acl --allow-principal User:connect-producer --operation Write --operation Descri
 topic cmd.permissions 1 retention.ms=2592000000
 topic cmd.sample-sink 1 retention.ms=2592000000
 
+# svc-permissions
+"$KAFKA_BIN/kafka-configs.sh" --bootstrap-server "$BOOTSTRAP" --command-config "$ADMIN_CONFIG" \
+  --alter --entity-type users --entity-name svc-permissions --add-config "SCRAM-SHA-512=[password=$(cat /run/secrets/svc-permissions)]"
+acl --allow-principal User:svc-permissions --operation Read --operation Describe --topic cmd.permissions
+acl --allow-principal User:svc-permissions --operation Read --group permissions. --resource-pattern-type prefixed
+
 # svc-sample
 "$KAFKA_BIN/kafka-configs.sh" --bootstrap-server "$BOOTSTRAP" --command-config "$ADMIN_CONFIG" \
   --alter --entity-type users --entity-name svc-sample --add-config "SCRAM-SHA-512=[password=$(cat /run/secrets/svc-sample)]"
