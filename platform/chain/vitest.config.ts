@@ -12,7 +12,10 @@ export default defineConfig({
         test: {
           ...shared,
           name: 'ci',
-          include: ['test/base-command.test.ts', 'test/foreign-topic.test.ts', 'test/headers.test.ts', 'test/rollback.test.ts'],
+          include: [
+            'test/base-command.test.ts', 'test/foreign-topic.test.ts', 'test/headers.test.ts', 'test/rollback.test.ts',
+            'test/unique-index.test.ts', 'test/principals.test.ts', 'test/kafka-init.test.ts',
+          ],
         },
       },
       { test: { ...shared, name: 'host', include: ['test/**/*.test.ts'] } },
