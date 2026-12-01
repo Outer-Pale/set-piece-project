@@ -21,6 +21,8 @@ Environment (defaults in brackets):
   EDGE_TEST_PASSWORD_FILE  the test users' password file [secrets/keycloak-test-password]
   CHAIN_SAMPLE_DB          sample's database [sample]
   CHAIN_SINK_DB            sample-sink's database [sample_sink]
+  CHAIN_TESTS              only these host test files, relative to platform/chain [every host test]
+                           (scripts/authz-check runs test/host/outside-redrive.test.ts this way, plan 05-30)
   PG_SUPERUSER             the Postgres superuser [postgres]
   PG_SUPERUSER_SECRET      its password file inside the postgres container [/run/secrets/postgres_password]
   CHAIN_LOGS_CONTAINER, CHAIN_LOGS_URL, CHAIN_LOGS_SELECTOR, CHAIN_TRACES_URL
@@ -51,6 +53,7 @@ override=$chain/overrides/faults.yaml
 compose=${COMPOSE:-$root/scripts/compose}
 sample_db=${CHAIN_SAMPLE_DB:-sample}
 sink_db=${CHAIN_SINK_DB:-sample_sink}
+read -r -a tests <<<"${CHAIN_TESTS:-}"
 su=${PG_SUPERUSER:-postgres}
 su_secret=${PG_SUPERUSER_SECRET:-/run/secrets/postgres_password}
 
@@ -115,6 +118,9 @@ cleanup() {
     } | psql_su "$sample_db" >/dev/null 2>&1 || echo "WARN cleanup: rows tagged $run_id may remain in $sample_db" >&2
     echo "delete from chassis_parked where partition_key like '%${run_id}%' or body::text like '%${run_id}%';" |
       psql_su "$sink_db" >/dev/null 2>&1 || echo "WARN cleanup: rows tagged $run_id may remain in $sink_db" >&2
+    # outside-record-redrives (05-30) takes INSERT on chassis_inbox from sample-sink's app role while it runs; give it back.
+    echo "grant insert on chassis_inbox to ${sink_db}_app;" | psql_su "$sink_db" >/dev/null 2>&1 ||
+      echo "WARN cleanup: could not confirm ${sink_db}_app can insert into chassis_inbox" >&2
   fi
   rm -rf "$tmp"
   exit "$code"
@@ -147,14 +153,14 @@ if [ "$dry" = 0 ]; then wait_healthy; fi
 
 step "run the host tests (CHAIN_TARGET=host)"
 if [ "$dry" = 1 ]; then
-  echo "  would run: vitest run --project host --reporter=json in platform/chain"
+  echo "  would run: vitest run --project host --reporter=json ${tests[*]} in platform/chain"
   step "print PASS or FAIL per test"
   exit 0
 fi
 status=0
 (
   cd "$chain"
-  CHAIN_TARGET=host CHAIN_RUN_ID=$run_id "$vitest" run --project host --reporter=json --outputFile="$tmp/result.json" >"$tmp/vitest.out" 2>&1
+  CHAIN_TARGET=host CHAIN_RUN_ID=$run_id "$vitest" run --project host --reporter=json --outputFile="$tmp/result.json" "${tests[@]}" >"$tmp/vitest.out" 2>&1
 ) || status=$?
 
 if [ -s "$tmp/result.json" ]; then
