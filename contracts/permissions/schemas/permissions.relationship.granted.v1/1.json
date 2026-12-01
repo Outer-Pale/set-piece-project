@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "object": {
+      "type": "string"
+    },
+    "relation": {
+      "type": "string"
+    },
+    "subject": {
+      "type": "string"
+    },
+    "version": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "object",
+    "relation",
+    "subject",
+    "version"
+  ],
+  "type": "object"
+}

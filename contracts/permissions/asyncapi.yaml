@@ -1,0 +1,145 @@
+asyncapi: 3.1.0
+channels:
+  audit.permissions:
+    address: audit.permissions
+    messages:
+      permissions.audit.discard.v1:
+        name: permissions.audit.discard.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            ceId:
+              type: string
+            kafkaOffset:
+              type: integer
+            kafkaPartition:
+              type: integer
+            partitionKey:
+              type: string
+            reason:
+              type: string
+            subscriber:
+              type: string
+            topic:
+              type: string
+          required:
+            - subscriber
+            - partitionKey
+            - topic
+            - kafkaPartition
+            - kafkaOffset
+            - ceId
+          type: object
+  cmd.permissions:
+    address: cmd.permissions
+    messages:
+      permissions.grant.v1:
+        name: permissions.grant.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          description: Grant `relation` on `object` to `user`, at the version the granting
+            service's aggregate held (D-13, D-17). Written by chassis-authz
+            `trx.grant` on cmd.permissions. `actor` is the person or service the
+            grant is made for; permissions uses it only for its own envelope
+            (RESEARCH OQ-9). Open at the top level for additive revisions (ADR
+            0025); the sender builds the payload from these fields only.
+          properties:
+            actor:
+              properties:
+                id:
+                  maxLength: 512
+                  minLength: 1
+                  type: string
+                type:
+                  maxLength: 64
+                  minLength: 1
+                  type: string
+              required:
+                - type
+                - id
+              type: object
+            object:
+              description: <type>:<id>, the granting service's aggregate.
+              maxLength: 256
+              minLength: 3
+              pattern: ^[^:#@\s]+:[^#@\s]+$
+              type: string
+            relation:
+              maxLength: 50
+              minLength: 1
+              pattern: ^[^:#@\s]+$
+              type: string
+            user:
+              description: <type>:<id>, for example user:<person id>.
+              maxLength: 512
+              minLength: 3
+              pattern: ^[^:#\s]+:[^#\s]+$
+              type: string
+            version:
+              description: "The aggregate's version when trx.grant ran: 1 on create."
+              minimum: 1
+              type: integer
+          required:
+            - object
+            - relation
+            - user
+            - version
+          title: permissions.grant.v1
+          type: object
+  ev.permissions.relationship:
+    address: ev.permissions.relationship
+    messages:
+      permissions.relationship.granted.v1:
+        name: permissions.relationship.granted.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            object:
+              type: string
+            relation:
+              type: string
+            subject:
+              type: string
+            version:
+              type: number
+          required:
+            - object
+            - relation
+            - subject
+            - version
+          type: object
+      permissions.relationship.revoked.v1:
+        name: permissions.relationship.revoked.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            object:
+              type: string
+            relation:
+              type: string
+            subject:
+              type: string
+            version:
+              type: number
+          required:
+            - object
+            - relation
+            - subject
+            - version
+          type: object
+info:
+  title: permissions events
+  version: 1.0.0
+operations:
+  publish.audit:
+    action: send
+    channel:
+      $ref: "#/channels/audit.permissions"
+  publish.relationship:
+    action: send
+    channel:
+      $ref: "#/channels/ev.permissions.relationship"
+  receive.commands:
+    action: receive
+    channel:
+      $ref: "#/channels/cmd.permissions"

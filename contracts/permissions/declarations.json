@@ -1,0 +1,58 @@
+{
+  "calls": [],
+  "database": {
+    "poolMax": 10
+  },
+  "events": {
+    "acceptsCommandsFrom": [
+      "sample"
+    ],
+    "aggregates": [
+      "relationship"
+    ],
+    "audits": [
+      {
+        "major": 1,
+        "rev": 1,
+        "type": "permissions.audit.discard.v1"
+      }
+    ],
+    "commandTargets": [],
+    "commands": [
+      {
+        "major": 1,
+        "rev": 1,
+        "type": "permissions.grant.v1"
+      }
+    ],
+    "schemaBase": "https://outer-pale.github.io/set-piece-project",
+    "subscriptions": [],
+    "types": [
+      {
+        "aggregate": "relationship",
+        "kind": "state",
+        "major": 1,
+        "rev": 1,
+        "type": "permissions.relationship.granted.v1"
+      },
+      {
+        "aggregate": "relationship",
+        "kind": "state",
+        "major": 1,
+        "rev": 1,
+        "type": "permissions.relationship.revoked.v1"
+      }
+    ]
+  },
+  "http": {
+    "port": 8080,
+    "routes": []
+  },
+  "schemaVersion": 1,
+  "secrets": [],
+  "service": {
+    "chassisVersion": "0.1.7",
+    "name": "permissions"
+  },
+  "uses": []
+}
