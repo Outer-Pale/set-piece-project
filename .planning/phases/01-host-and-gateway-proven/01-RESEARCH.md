@@ -497,21 +497,30 @@ Use `set -u` and `-o pipefail` but not `-e` in the runner (a failed check must n
 | A12 | Docker default address-pool exhaustion risk | Pitfall 10 | None if pools are fine |
 | A13 | OpenFGA playground (port 3000) default and its disable env `OPENFGA_PLAYGROUND_ENABLED` | Open Q | Extra listener (harmless on `services`) |
 | A14 | `include_dir` relative resolution; `controller.quorum.voters` property name on 4.4; CAP_NET_RAW = 13 | Pitfalls 5, 13, 14 | Quick fixes |
-| A15 | Tempo retention flag for 7 days (`TEMPO_EXTRA_ARGS` has no documented example); only Prometheus retention is tested by I-3 | Open Q | Traces kept longer than 7 days; not tested by spec |
+| A15 | Tempo's `-compactor.compaction.block-retention` flag overrides the bundled config file (`TEMPO_EXTRA_ARGS` itself is verified in `run-tempo.sh`) | Open Q 5 (resolved) | Read-back fails; fallback is a mounted config file; I-3 tests it either way |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+All eight were resolved at planning (2026-12-01, plan revision 1). Each line names where the resolution is carried out.
 
 1. **How does the Collector become `healthy` (A-8)?**
    - Known: image is scratch, no client; `health_check` extension (13133) exists.
-   - Unclear: Harry's preference: sidecar (simple, Collector shows no Docker health state) or a helper-binary volume (real Docker health, one more one-shot).
-   - Recommendation: sidecar via `network_mode: service:`, named in the evidence, unless Harry objects; decide in the plan.
-2. **Add `cjson.safe` to the sandbox requires?** Recommendation: no; hand-escape (C7). Raise only if the escape helper fails the hostile-header test.
-3. **Debezium 3.7.0.Final or 3.7.1?** 3.7.1 is hours old. Recommendation: 3.7.0.Final digest above; planner notes that "3.7" tag moved to 3.7.1 on 30 Nov.
-4. **Keycloak secrets route (C8):** rendered `keycloak.conf` or wrapper entrypoint. Recommendation: rendered conf (uniform with OpenFGA, `kind: config`).
-5. **Tempo 7-day retention flag:** not documented in the image README; I-3 does not test it. Recommendation: set Loki via `LOKI_EXTRA_ARGS='-store.retention=168h -compactor.retention-enabled=true -compactor.delete-request-store=filesystem'` (README example shape) and record Tempo's setting as untested in the evidence [ASSUMED].
-6. **Host tools:** does `harry-msi-server` have `jq`, `openssl`, `curl`, `awk`? Check in Wave 0; design `scripts/*` to need only bash, openssl, awk, docker, and Node 22 where possible.
-7. **Kong OSS support horizon:** one line for Harry at G1 (see State of the Art). Not a Phase 1 stop.
-8. **Docker address pools and `daemon.json`:** read on the host in Wave 0 (Pitfall 10).
+   - RESOLVED: probe sidecar per Collector (`<name>-health`, `network_mode: service:<name>`, `node -e` health check on 127.0.0.1:13133), named in the evidence; the Collector itself shows no Docker health state, which the evidence prints. Reversible. Plan 01-09; static A-8 rule in plan 01-02.
+2. **Add `cjson.safe` to the sandbox requires?**
+   - RESOLVED: no. The post-function builds its JSON body with a hand-written escaper (C7); the hostile `a"b\c` header is recorded byte-exact by the stub in K-1. Plan 01-01.
+3. **Debezium 3.7.0.Final or 3.7.1?**
+   - RESOLVED: 3.7.0.Final by digest; the compose comment notes the `3.7` tag moved to 3.7.1 on 30 Nov. Plan 01-05.
+4. **Keycloak secrets route (C8):**
+   - RESOLVED: rendered `keycloak.conf` of kind `config`, mounted as a secret (same route as OpenFGA); no wrapper entrypoint. Plan 01-08.
+5. **Tempo 7-day retention flag:**
+   - Earlier note corrected: spec I-3 (line 233) requires logs **and traces** kept 7 days, so trace retention is in scope and tested.
+   - RESOLVED: the image's `docker/run-tempo.sh` appends `TEMPO_EXTRA_ARGS` (split on whitespace) to the Tempo command line [VERIFIED: grafana/docker-otel-lgtm `docker/run-tempo.sh`, read 2026-12-01]. Set `TEMPO_EXTRA_ARGS=-compactor.compaction.block-retention=168h` and read it back from Tempo's `/status/config` (`block_retention`) in the `telemetry` group (`I-3-traces-retention`). Whether Tempo's flag overrides the image's bundled config file is [ASSUMED]; if the read-back does not show 168h, the fallback is a committed copy of the image's `tempo-config.yaml` with `compactor.compaction.block_retention: 168h` mounted over it, and if neither works it goes to Harry. Loki uses `LOKI_EXTRA_ARGS='-store.retention=168h -compactor.retention-enabled=true -compactor.delete-request-store=filesystem'` and is read back from Loki's `/config` (`I-3-logs-retention`). Plan 01-09.
+6. **Host tools:** does `harry-msi-server` have `jq`, `openssl`, `curl`, `awk`?
+   - RESOLVED: `scripts/spike-check` checks `bash`, `curl`, `openssl`, `awk`, `jq` and `docker` before any host group and fails with `FAIL HOST-TOOLS missing: <names>` without running anything (plan 01-01), so the first host run (K-1) answers the question; `--from` mode on an off-host device needs only bash and curl. Installing a missing tool on the host is Harry's call. `scripts/secrets-init` and `scripts/up` need only bash, openssl, awk and docker.
+7. **Kong OSS support horizon:**
+   - RESOLVED: one informational line in the G1 summary (plan 01-11). Not a Phase 1 stop.
+8. **Docker address pools and `daemon.json`:**
+   - RESOLVED: no separate pool count. The first host run (plan 01-01) creates the five networks; an exhausted pool shows as Compose's `could not find an available, non-overlapping IPv4 address pool` in `k1-host-run1.txt`, which is a named stop condition there. The probe (plan 01-02) prints the network count and `daemon.json` as facts. Explicit subnets or a `daemon.json` change only with Harry's say.
 
 ## Environment Availability
 
