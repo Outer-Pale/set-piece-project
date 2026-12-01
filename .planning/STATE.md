@@ -52,8 +52,7 @@ Decisions are logged in PROJECT.md Key Decisions. All 29 master ADRs are locked.
 
 ### Pending Todos
 
-- Re-map the Linear phase parent issues OUT-194 to OUT-200: they were created for the old epic phases, and the new phase boundaries differ (Phases 2, 6 and 7 most of all).
-- Update the project `CLAUDE.md` line "one roadmap phase per epic E03 to E09" (stored in claude-setup `projects/`) to match the new roadmap.
+- Linear: OUT-194 to OUT-200 are rewritten as Phases 1 to 7 (1 Dec 2026), but someone archived them at 00:46 UTC. Harry unarchives them in Linear, then the blocking chain 1 to 7 is reset (OUT-200's link to OUT-199 is missing).
 
 ### Blockers/Concerns
 
