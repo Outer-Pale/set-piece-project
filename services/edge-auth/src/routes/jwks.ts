@@ -10,7 +10,6 @@ export const jwksRoute = (runtime: Runtime): RouteDeclaration => ({
   path: JWKS_PATH,
   auth: "none-internal",
   callers: "service",
-  idempotent: true,
   timeoutMs: 2000,
   schema: {
     response: {
