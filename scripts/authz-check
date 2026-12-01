@@ -91,7 +91,7 @@ tmp=$(mktemp -d)
 authz_ran=0
 
 # psql_su <db>: SQL on stdin, as the superuser over TCP inside the postgres container (the password never leaves it).
-# shellcheck disable=SC2016,SC2317  # the quoted script runs in the container ($0, $1, $2 are its arguments); called from the trap
+# shellcheck disable=SC2016,SC2317,SC2329  # the quoted script runs in the container ($0, $1, $2 are its arguments); called from the trap
 psql_su() {
   "$compose" exec -T postgres sh -c \
     'PGPASSWORD=$(cat "$0") exec psql -X -q -t -A -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$1" -d "$2"' \
