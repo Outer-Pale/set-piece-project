@@ -38,10 +38,25 @@
         "rev": 1
       }
     ],
-    "commands": [],
+    "commands": [
+      {
+        "type": "sample.example.ping.v1",
+        "major": 1,
+        "rev": 1
+      }
+    ],
     "audits": [],
-    "subscriptions": [],
+    "subscriptions": [
+      {
+        "subscriber": "sample.example",
+        "topic": "ev.sample.example",
+        "mode": "inTransaction",
+        "types": []
+      }
+    ],
     "commandTargets": [],
-    "acceptsCommandsFrom": []
+    "acceptsCommandsFrom": [
+      "sample-peer"
+    ]
   }
 }

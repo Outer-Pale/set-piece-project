@@ -5,6 +5,7 @@ import { emitJson } from './emit.ts';
 import { buildClients } from './clients.ts';
 import { buildCompose } from './compose.ts';
 import { buildConnector } from './connect.ts';
+import { buildKafkaInit, eventServices } from './kafka-init.ts';
 import { loadDeclarations, readDeclarationFiles, type DeclarationsFile } from './inputs.ts';
 import { buildKong } from './kong.ts';
 import { DEFAULT_MAX_CONNECTIONS } from './platform-services.ts';
@@ -35,6 +36,7 @@ export function generate(inputs: Inputs): Map<string, string> {
   for (const d of declarations) {
     if (d.events !== undefined) files.set(`connect/${d.service.name}.json`, emitJson(buildConnector(d)));
   }
+  if (eventServices(declarations).length > 0) files.set('kafka/init.sh', buildKafkaInit(declarations));
   files.set('compose.services.yaml', buildCompose(declarations, readFile));
   return files;
 }
