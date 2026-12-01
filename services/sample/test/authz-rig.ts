@@ -1,0 +1,105 @@
+import { createServer } from "node:http";
+import type { AddressInfo, Socket } from "node:net";
+import type { Authz } from "@outer-pale/chassis-authz";
+import { createChassisLogger } from "@outer-pale/chassis-core";
+import { startFakeOpenFga, type FakeOpenFga } from "@outer-pale/chassis-testing";
+import { openAuthz } from "../src/authz.ts";
+
+/** What src/authz/model.fga computes from each direct relation. The fake OpenFGA has no rewrites, so the stub writes these. */
+const COMPUTED: Record<string, readonly string[]> = {
+  owner: ["owner", "can_read", "can_change", "can_share"],
+  viewer: ["viewer", "can_read"],
+};
+
+/** A fake OpenFGA, a stub edge-auth (service tokens) and a stub permissions (grants and revokes), and the service's authz over them. */
+export interface AuthzRig {
+  readonly fake: FakeOpenFga;
+  /** The bodies of the grants the stub permissions received, in order. */
+  readonly grants: Record<string, unknown>[];
+  /** The bodies of the revokes the stub permissions received, in order, failed ones included. */
+  readonly revokes: Record<string, unknown>[];
+  /** The status the stub permissions answers the next revokes with: 204 (the default) removes the tuples, anything else fails. */
+  revokeStatus: number;
+  readonly authz: Authz;
+  stop(): Promise<void>;
+}
+
+async function listen(handle: (method: string, path: string, body: unknown) => { status: number; body?: unknown }) {
+  const sockets = new Set<Socket>();
+  const server = createServer((req, res) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => {
+      const text = Buffer.concat(chunks).toString("utf8");
+      const out = handle(req.method ?? "", req.url ?? "", text === "" ? undefined : JSON.parse(text));
+      res.writeHead(out.status, out.body === undefined ? {} : { "content-type": "application/json" });
+      res.end(out.body === undefined ? undefined : JSON.stringify(out.body));
+    });
+  });
+  server.on("connection", (s) => {
+    sockets.add(s);
+    s.on("close", () => sockets.delete(s));
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    stop: async () => {
+      for (const s of sockets) s.destroy();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    },
+  };
+}
+
+/**
+ * Starts the rig and opens the service's authz over it, the way src/main.ts does with the loaded settings. A grant the stub
+ * permissions receives is written into the fake, so a creator can read their example straight after creating it.
+ */
+export async function startAuthzRig(): Promise<AuthzRig> {
+  const fake = await startFakeOpenFga({ storeId: "store-test", modelId: "model-test", presharedKey: "test-openfga-key" });
+  const grants: Record<string, unknown>[] = [];
+  const revokes: Record<string, unknown>[] = [];
+  const state = { revokeStatus: 204 };
+  const edgeAuth = await listen((method, path) =>
+    method === "POST" && path === "/v1/service-tokens" ? { status: 200, body: { access_token: "stub-service-token", expires_in: 60 } } : { status: 404 },
+  );
+  const permissions = await listen((method, path, body) => {
+    const tuple = body as { user: string; relation: string; object: string };
+    if (method === "POST" && path === "/v1/grants") {
+      grants.push(body as Record<string, unknown>);
+      for (const relation of COMPUTED[tuple.relation] ?? [tuple.relation]) fake.allow(tuple.user, relation, tuple.object);
+      return { status: 204 };
+    }
+    if (method === "POST" && path === "/v1/revokes") {
+      revokes.push(body as Record<string, unknown>);
+      if (state.revokeStatus !== 204) return { status: state.revokeStatus, body: { code: "unavailable", retryable: true } };
+      for (const relation of COMPUTED[tuple.relation] ?? [tuple.relation]) fake.revoke(tuple.user, relation, tuple.object);
+      return { status: 204 };
+    }
+    return { status: 404 };
+  });
+  const authz = openAuthz({
+    settings: { url: fake.url, storeId: "store-test", modelId: "model-test" },
+    permissionsUrl: permissions.url,
+    edgeAuthUrl: edgeAuth.url,
+    key: "test-openfga-key",
+    clientSecret: "test-client-secret",
+    logger: createChassisLogger({ service: "sample", write: () => undefined }),
+  });
+  return {
+    fake,
+    grants,
+    revokes,
+    get revokeStatus() {
+      return state.revokeStatus;
+    },
+    set revokeStatus(status: number) {
+      state.revokeStatus = status;
+    },
+    authz,
+    stop: async () => {
+      await permissions.stop();
+      await edgeAuth.stop();
+      await fake.stop();
+    },
+  };
+}

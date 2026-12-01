@@ -10,6 +10,7 @@ import { sql } from "kysely";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { DB } from "../src/db-types.ts";
 import { openDb } from "../src/db.ts";
+import { startAuthzRig, type AuthzRig } from "./authz-rig.ts";
 import { routes } from "../src/routes/index.ts";
 import { subscriptions } from "../src/subscriptions.ts";
 import { configureFaults, faultsActive, handlerFault, isThreeKinds, onHandled } from "../src/testing/faults.ts";
@@ -72,8 +73,11 @@ describe("faults against a database", () => {
   let jwks: TestJwks;
   let pg: TestPostgres;
   let db: Db<DB>;
+  let rig: AuthzRig;
   let app: Awaited<ReturnType<typeof http>>;
   let keys = 0;
+  // sample's outbox without the owner grants: every create also writes a permissions.grant.v1 command (template v5).
+  const outbox = async () => (await readOutbox(pg, "sample")).filter((r) => r.topic !== "cmd.permissions");
 
   const create = async (name: string) => {
     keys += 1;
@@ -102,7 +106,8 @@ describe("faults against a database", () => {
     pg = await startTestPostgres({ services: ["sample"] });
     const settings = { host: pg.host, port: pg.port, poolMax: 5, connectTimeoutMs: 5000, idleInTransactionTimeoutMs: 20000, defaultStatementTimeoutMs: 10000 };
     await migrate({ service: "sample", settings, password: pg.password, serviceDir });
-    db = openDb({ service: "sample", settings, password: pg.password });
+    rig = await startAuthzRig();
+    db = openDb({ service: "sample", settings, password: pg.password, authz: rig.authz });
     app = await http({
       routes,
       logger: createChassisLogger({ service: "sample", write: () => undefined }),
@@ -115,6 +120,7 @@ describe("faults against a database", () => {
   afterAll(async () => {
     await app?.close();
     await db?.destroy();
+    await rig?.stop();
     await jwks?.close();
     await pg?.stop();
   }, 60_000);
@@ -135,30 +141,30 @@ describe("faults against a database", () => {
 
   it("undeclared write refused", async () => {
     configureFaults({ faults: true });
-    const before = { rows: await examples(), outbox: (await readOutbox(pg, "sample")).length };
+    const before = { rows: await examples(), outbox: (await outbox()).length };
     const res = await create("undeclared:x");
     expect(res.statusCode).toBe(500);
     expect(res.body).not.toContain("bogus");
     expect(await examples()).toEqual(before.rows);
-    expect((await readOutbox(pg, "sample")).length).toBe(before.outbox);
+    expect((await outbox()).length).toBe(before.outbox);
   });
 
   it("undeclared write off by default", async () => {
-    const before = (await readOutbox(pg, "sample")).length;
+    const before = (await outbox()).length;
     const res = await create("undeclared:y");
     expect(res.statusCode).toBe(201);
-    const rows = await readOutbox(pg, "sample");
+    const rows = await outbox();
     expect(rows.length).toBe(before + 1);
     expect(rows.at(-1)?.type).toBe("sample.example.created.v1");
   });
 
   it("three kinds in one transaction", async () => {
     configureFaults({ faults: true });
-    const before = (await readOutbox(pg, "sample")).length;
+    const before = (await outbox()).length;
     const res = await create("three-kinds:x");
     expect(res.statusCode).toBe(201);
     const id = (res.json() as { id: string }).id;
-    const rows = (await readOutbox(pg, "sample")).slice(before);
+    const rows = (await outbox()).slice(before);
     expect(rows.map((r) => `${r.topic} ${r.type}`)).toEqual([
       "ev.sample.example sample.example.created.v1",
       `audit.sample ${FIXTURE_AUDIT_TYPE}`,
@@ -170,19 +176,19 @@ describe("faults against a database", () => {
 
   it("command validated against the receiver", async () => {
     const caller = { sub: "u", client_id: "c", tenant: TENANT };
-    const before = (await readOutbox(pg, "sample")).length;
+    const before = (await outbox()).length;
     await expect(
       db.tx({ caller }, async (plain) => {
         await (plain as EventsTrx<DB>).command("sample-sink", RECORD_COMMAND_TYPE, "k", { exampleId: "00000000-0000-4000-8000-000000000000" });
       }),
     ).rejects.toBeInstanceOf(InvalidCommandPayloadError);
-    expect((await readOutbox(pg, "sample")).length).toBe(before);
+    expect((await outbox()).length).toBe(before);
   });
 
   it("three-kinds is a plain create when faults are off", async () => {
-    const before = (await readOutbox(pg, "sample")).length;
+    const before = (await outbox()).length;
     const res = await create("three-kinds:y");
     expect(res.statusCode).toBe(201);
-    expect((await readOutbox(pg, "sample")).length).toBe(before + 1);
+    expect((await outbox()).length).toBe(before + 1);
   });
 });

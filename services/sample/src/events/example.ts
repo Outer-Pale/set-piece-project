@@ -1,5 +1,6 @@
 import { defineEvent, events } from "@outer-pale/chassis-events";
 import Type from "typebox";
+import { registration } from "../authz.ts";
 import { fixtureAudit, SINK, sinkSchemasDir } from "./fixture.ts";
 
 const State = Type.Object({ id: Type.String(), name: Type.String(), version: Type.Number() });
@@ -14,15 +15,19 @@ export const exampleDeleted = defineEvent({ type: "sample.example.deleted.v1", a
  * The service's events. `ev.extension` goes to `createDb` (src/db.ts) and `ev.declaration` to `defineService` (src/main.ts).
  * The schema base is part of every event's permanent `ce_dataschema` URL, so it is written here from the Copier answer and
  * has no setting or environment variable: changing it is a deliberate edit, not a deployment option.
+ * `registration.eventsOptions` adds what authz() writes: the refusal audit type and the `permissions` command target
+ * (trx.grant's command). A service that adds its own `audits` or `commandTargets` merges them with these.
  */
 export const ev = events({
   service: "sample",
   schemaBase: "https://outer-pale.github.io/set-piece-project",
   aggregates: ["example"],
-  audits: [fixtureAudit],
-  commandTargets: { [SINK]: { schemasDir: sinkSchemasDir } },
   types: [exampleCreated, exampleChanged, exampleDeleted],
   subscriptions: [
     { subscriber: "sample.example", topic: "ev.sample.example", mode: "inTransaction", types: [exampleCreated.type, exampleChanged.type, exampleDeleted.type] },
   ],
+  ...registration.eventsOptions,
+  // sample's own audit and command target, merged with authz's (the refusal audit, and permissions for trx.grant).
+  audits: [...(registration.eventsOptions.audits ?? []), fixtureAudit],
+  commandTargets: { ...registration.eventsOptions.commandTargets, [SINK]: { schemasDir: sinkSchemasDir } },
 });
