@@ -39,7 +39,7 @@ The v1.0 requirements in REQUIREMENTS.md, written as capabilities from the skele
 - Authority order (`docs/process/overnight-project-instructions.md`): master ADRs in `docs/adr/` (locked), then `epics/E01-design-the-service-chassis/notes/design-checkpoint.md` (rulings R-0 to R-16, punch list P-1 to P-15, §6 build plan), then `checkpoint-scenarios.md` (S1 to S7), then the chassis records in `docs/chassis/adr/`. Linear project descriptions and epic plans are indexes, never sources.
 - Delivery: each GSD phase has one parent Linear issue (team OUT, OUT-194 to OUT-200), and each GSD plan becomes a sub-issue of it. Chassis work is planned inside the phase that needs it. An overnight pipeline takes one epic at a time from spec to merged code and parks at gates G1 to G4.
 - Intel from ingest: `.planning/intel/` (SYNTHESIS.md entry point); conflict report `.planning/INGEST-CONFLICTS.md` (0 blockers, 0 warnings).
-- Open: ADR 0020 starting breaker thresholds are not yet set; OUT-5 (permissions write path, 4.5b) is in Backlog and blocks AUTHZ-05; the alert channel and outside check are open (ADR 0029).
+- Open: OUT-5 (permissions write path, 4.5b) is in Backlog and blocks AUTHZ-05; the alert channel and outside check are open (ADR 0029).
 
 ## Constraints
 
@@ -75,7 +75,7 @@ All 29 master ADRs are Accepted and locked by Harry. The table summarises them; 
 | 0017 | Structured JSON logs to stdout with fixed fields; audit built from events, not logs | Locked |
 | 0018 | Metric monitoring: per-service measures, targets as Prometheus-format rule files, viewed in Grafana | Locked |
 | 0019 | GrowthBook (self-hosted) for feature flags, wrapped once by the chassis | Locked |
-| 0020 | Circuit breaker on calls to other services, on by default for every target (Harry, 30 Nov 2026); starting thresholds still to be set | Locked |
+| 0020 | Circuit breaker on calls to other services, on by default for every target (Harry, 30 Nov 2026); starting thresholds 50% failures over at least 20 calls in 10 s, open 5 s (finding S-1, Harry 1 Dec 2026) | Locked |
 | 0021 | Tenancy: tenant from the verified token, tenant id leading keys, row-level security; one organisation per deployment for now | Locked |
 | 0022 | OpenFGA decides every permission; checks that cannot be made are refused | Locked |
 | 0023 | REST with JSON as the API style, with the listed conventions | Locked |
@@ -96,6 +96,8 @@ Decisions about the roadmap itself:
 | Phases derived from v1.0 requirements; §6 and epic specs are reference (Harry, 1 Dec 2026) | GSD's requirements-first method | Pending |
 | Chassis work is planned inside the phase that needs it (Harry, 1 Dec 2026) | The old chassis issue lists were canceled | Pending |
 | Go/no-go stops for Harry where a phase retires a major risk | Carried from the gates G1 to G4 idea | Pending |
+| Phase 1 keeps the Kafka, Debezium and Keycloak-token probes K-3 to K-5 as risk spikes (PLAT-06) (Harry, 1 Dec 2026) | Retire those risks before chassis code | Pending |
+| AUTHZ-05 stays blocked; Harry rules on 4.5b or waives it when Phase 5 is planned (1 Dec 2026) | OUT-5 is archived | Pending |
 | PRD requirements deferred, not mapped | Mostly lack acceptance criteria; product build comes after the skeleton | Pending |
 
 ## Evolution

@@ -14,6 +14,7 @@ Written as capabilities from the skeleton scenarios S1, S2, S5, S6 and S7 in `ep
 - [ ] **PLAT-03**: Every generated platform file is produced from the services' declarations by `pnpm platform:generate`, and CI fails when committed output is stale (S7; M0015)
 - [ ] **PLAT-04**: Secrets are written as files on the host before any container starts, and each container can read only its own (S7 R2-D2; M0013)
 - [ ] **PLAT-05**: No service or ops container can reach Kafka Connect's REST API or Kafka's admin listener, no Collector can reach the Docker socket, container logs or secrets, and every image is pinned by digest (K-6; §4.12, §4.12b)
+- [ ] **PLAT-06**: Before any chassis code is written, a hand-made outbox row reaches Kafka through Debezium with every `ce_*` header and the stamped sender, a Keycloak token carries the expected claims, and Node 26 reads Kafka as a read-only principal that cannot produce (K-3, K-4, K-5; §6 step 1)
 
 ### Building a service on the chassis
 
@@ -58,7 +59,7 @@ Written as capabilities from the skeleton scenarios S1, S2, S5, S6 and S7 in `ep
 - [ ] **RES-01**: With Kafka or Debezium down, writes still commit, nothing is lost, and consumers resume from their offsets (S5; M0010)
 - [ ] **RES-02**: With Postgres down, every service reports not ready and Kong answers 503, and services recover by themselves when it returns (S5; M0028)
 - [ ] **RES-03**: With OpenFGA down, checks fail closed with 503; with `edge-auth` down, Kong answers 503; with Keycloak down, tokens already issued still verify (S5; M0012, M0014, M0022)
-- [ ] **RES-04**: Calls to other services go through a circuit breaker, on by default, with stated starting thresholds (S5 S-1; M0020)
+- [ ] **RES-04**: Calls to other services go through a circuit breaker, on by default, with starting thresholds of 50% failures over at least 20 calls in 10 s and 5 s open (S5 S-1, confirmed by Harry 1 Dec 2026; M0020)
 
 ### Observability and alerts (S6)
 
@@ -126,6 +127,7 @@ Filled by the roadmapper (1 Dec 2026, from ROADMAP.md).
 | PLAT-03 | Phase 2 | Pending |
 | PLAT-04 | Phase 1 | Pending |
 | PLAT-05 | Phase 1 | Pending |
+| PLAT-06 | Phase 1 | Pending |
 | SVC-01 | Phase 2 | Pending |
 | SVC-02 | Phase 2 | Pending |
 | SVC-03 | Phase 2 | Pending |
@@ -162,8 +164,8 @@ Filled by the roadmapper (1 Dec 2026, from ROADMAP.md).
 | REL-05 | Phase 7 | Pending |
 
 **Coverage:**
-- v1 requirements: 39 total
-- Mapped to phases: 39
+- v1 requirements: 40 total
+- Mapped to phases: 40
 - Unmapped: 0
 
 ---

@@ -27,7 +27,7 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 Phase: 1 of 7 (Host and gateway proven)
 Plan: 0 of TBD in current phase
 Status: Ready to plan
-Last activity: 2026-12-01 - Roadmap derived from the 39 v1.0 requirements (replaces the one-phase-per-epic roadmap)
+Last activity: 2026-12-01 - Roadmap derived from the v1.0 requirements (40 after adding PLAT-06) (replaces the one-phase-per-epic roadmap)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -59,8 +59,7 @@ Decisions are logged in PROJECT.md Key Decisions. All 29 master ADRs are locked.
 
 - Docker is not available in the cloud dev environment; every phase's checks run on `harry-msi-server` (Phase 7's fresh-host deploy on a second, clean host).
 - Phase 1 stop rule: if the host cannot carry the containers, or K-1 fails, stop and bring it to Harry; R-0 option B would change Phase 2's generator and edge.
-- OUT-5 (permissions write path, §4.5b) blocks AUTHZ-05 in Phase 5. OUT-5 is archived in Linear, so it isn't set as a blocker relation; Harry may need to waive it (decision log D-003).
-- ADR 0020 starting thresholds: finding S-1 in `checkpoint-scenarios.md` settles starting values (50% over at least 20 calls in 10 s, open 5 s), but PROJECT.md still lists them as open. Harry to confirm.
+- OUT-5 (permissions write path, §4.5b) blocks AUTHZ-05 in Phase 5. OUT-5 is archived in Linear, so it isn't set as a blocker relation; Harry rules on it (accept 4.5b or waive, decision log D-003) when Phase 5 is planned.
 - Alert channel and outside check (ADR 0029) are still open; the milestone stops at the alert firing (OPS-03 is v2).
 - `Outer-Pale/chassis` has no code yet; Phase 2 builds its first release.
 - `epics/E05-sign-in-through-the-edge/` has no spec; `epics/E09-…` has a spec but no plan. Both are reference only now.

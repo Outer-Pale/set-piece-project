@@ -8,7 +8,7 @@
 
 Milestone v1.0 is done when the walking skeleton runs on the target host `harry-msi-server` and passes the skeleton's checkpoint scenarios S1, S2, S5, S6 and S7 (`epics/E01-design-the-service-chassis/notes/checkpoint-scenarios.md`). S3 and S4 come after the skeleton.
 
-The phases are derived from the 39 v1 requirements in `REQUIREMENTS.md` (Harry, 1 Dec 2026), not copied from the epic split. Design-checkpoint §6 "Build plan · walking skeleton" and the epic specs in `epics/<CODE>-…/notes/` are reference for dependency order, risk and how a requirement is checked. Where a phase boundary matches a §6 step, the phase says why.
+The phases are derived from the 40 v1 requirements in `REQUIREMENTS.md` (Harry, 1 Dec 2026), not copied from the epic split. Design-checkpoint §6 "Build plan · walking skeleton" and the epic specs in `epics/<CODE>-…/notes/` are reference for dependency order, risk and how a requirement is checked. Where a phase boundary matches a §6 step, the phase says why.
 
 **Shape: risk spike, then one thin end-to-end slice, then deepening.** Phase 1 retires the host and gateway risks before any chassis code is written, because ruling R-0's fallback (option B, a gateway such as Caddy with `forward_auth`) would change the generator and the edge in every later phase. Phase 2 is the thinnest vertical slice through every layer: chassis packages, a service built from the template, CI, the real `edge-auth`, Keycloak and Kong, with a person's token reaching `sample`. Phases 3 to 5 each deepen that same path by one capability (tenant data, events, permissions), checked end to end through Kong rather than built as separate layers. Phase 6 proves the failure behaviour and alerts over the finished stack, and Phase 7 proves release, deploy and upgrade on a fresh host.
 
@@ -23,7 +23,7 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
 | Gate | After | Risk retired | What Harry decides |
 |------|-------|--------------|--------------------|
 | G0 | Before Phase 1 | Design rulings | Met: `node scripts/adr-check.mjs` passes and the 14 "Superseded by" blocks exist |
-| G1 | Phase 1 | Host capacity; Kong 3.9 open source can do the edge (K-1, K-2; ruling R-0) | Go, or switch to R-0 option B before Phase 2. Stop rule (§6 step 1): if the host cannot carry the containers, or K-1 fails, stop and bring it to Harry |
+| G1 | Phase 1 | Host capacity; Kong 3.9 open source can do the edge (K-1, K-2; ruling R-0); the Debezium, Kafka and Keycloak-token assumptions (K-3 to K-5) | Go, or switch to R-0 option B before Phase 2. Stop rule (§6 step 1): if the host cannot carry the containers, or K-1 fails, stop and bring it to Harry |
 | G2 | Phase 2 | The chassis delivery model (packages, template, reusable workflow) and the identity chain work end to end | Go on building every later capability on this slice |
 | G3 | Phase 4 | Transactional outbox through Debezium: no loss, no forgery, slot recovery | Go on events as the backbone for grants and audit |
 | G4 | Phase 7 | Release, deploy, rollback and upgrade on a fresh host | Milestone close: S1, S2, S5, S6 (to the alert firing) and S7 pass |
@@ -43,7 +43,7 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
 ### Phase 1: Host and gateway proven
 **Goal**: Harry knows `harry-msi-server` can carry the platform's full off-the-shelf stack, safely isolated, and that Kong 3.9 open source can do the edge work the design relies on, before any chassis code is written.
 **Depends on**: Nothing (first phase). G0 met.
-**Requirements**: PLAT-02, PLAT-04, PLAT-05, IDN-03
+**Requirements**: PLAT-02, PLAT-04, PLAT-05, PLAT-06, IDN-03
 **Why this boundary**: it matches §6 step 1 (host spike) because the order is forced by risk, not by habit: R-0 option B changes the gateway, the generator and the edge for every later phase, and a host that cannot carry the stack stops the milestone. The scope is narrower than §6 step 1: only the host, isolation and Kong requirements are verified here.
 **Chassis capabilities**: none. The stub `edge-auth` is plain Node in this repository.
 **Platform work**: `compose.base.yaml` on the networks in design-checkpoint §4.12; `scripts/secrets-init`; the first `scripts/up`; `pg-init` for Keycloak and OpenFGA; `openfga-migrate`; Kafka format; a hand-written Keycloak realm; `kafka-init` with the §4.10 ACLs; Kong 3.9 with the `pre-function`/`post-function` Lua (R-0 option A); the stub `edge-auth`.
@@ -53,6 +53,7 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
   2. A request through Kong has its identity headers stripped, is rate-limited by the real client address, and reaches the upstream carrying the header the stub `edge-auth` returned (K-1); stopping an upstream's health takes it out of service (K-2).
   3. Every secret file exists on the host before any container starts, has no trailing newline, and each container (including off-the-shelf products and a non-root container) can read its own mounted secrets and no other's.
   4. A stand-in container on `services` or `ops`, and Keycloak, cannot reach Connect's REST API (8083) or Kafka's admin listener (9093); no Collector can reach the Docker socket, container log files or `./secrets`, or holds an added capability; every base image is pinned by digest (K-6).
+  5. Risk probes, before any chassis code (Harry, 1 Dec 2026): a hand-made outbox table, publication and connector deliver a row to Kafka with every `ce_*` header and the stamped `ce_source`, and a row naming another service's topic is dropped (K-3); a Keycloak token from the hand-written realm carries `typ: at+jwt`, the edge client in `aud`, `client_id` and `tenant_id` (K-4); `@platformatic/kafka` on Node 26 reads as a read-only principal that cannot produce (K-5).
 **Gate**: **G1 (go or no-go for Harry).** Stop rule applies. If K-1 fails, Harry chooses R-0 option B before Phase 2 is planned.
 **Plans**: TBD
 
