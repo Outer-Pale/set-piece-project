@@ -5,7 +5,7 @@ import { emitJson } from './emit.ts';
 import { buildClients } from './clients.ts';
 import { buildCompose } from './compose.ts';
 import { buildConnector } from './connect.ts';
-import { buildFga, FGA_MOD_FILE, FGA_MODEL_FILE } from './fga.ts';
+import { buildFga, moduleTypes, FGA_MOD_FILE, FGA_MODEL_FILE } from './fga.ts';
 import { buildKafkaInit, eventServices } from './kafka-init.ts';
 import { loadDeclarations, readDeclarationFiles, type DeclarationsFile } from './inputs.ts';
 import { buildKong } from './kong.ts';
@@ -33,7 +33,8 @@ export function generate(inputs: Inputs): Map<string, string> {
   checkPoolSum(declarations, inputs.maxConnections ?? DEFAULT_MAX_CONNECTIONS);
   files.set('kong/kong.yaml', buildKong(declarations));
   files.set('edge-auth/clients.json', buildClients(declarations));
-  const fga = buildFga(declarations, inputs.readFile ?? (() => { throw new Error('no readFile given'); }));
+  const readModule = inputs.readFile ?? ((): string => { throw new Error('no readFile given'); });
+  const fga = buildFga(declarations, readModule);
   if (fga !== undefined) {
     files.set(FGA_MOD_FILE, fga.mod);
     files.set(FGA_MODEL_FILE, fga.modelJson);
@@ -44,7 +45,7 @@ export function generate(inputs: Inputs): Map<string, string> {
     if (text === undefined) throw new Error(`compose hash input ${path} is not a known file`);
     return text;
   };
-  files.set(PLATFORM_INDEX_FILE, buildPlatformIndex(declarations, tenants));
+  files.set(PLATFORM_INDEX_FILE, buildPlatformIndex(declarations, tenants, fga === undefined ? {} : moduleTypes(declarations, readModule)));
   files.set('pg/init.sql', buildInitSql(declarations));
   files.set('pg/hba.d/services.conf', buildHba(declarations));
   for (const d of declarations) {

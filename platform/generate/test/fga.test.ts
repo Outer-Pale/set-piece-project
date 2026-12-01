@@ -100,4 +100,17 @@ describe('fga', () => {
     expect(run(root, ['--check'], log)).toBe(1);
     expect(lines.join('\n')).toContain('fga/fga.mod (differs)');
   });
+
+  it('stand-in-base-drift-refused: a services/<svc>/test/authz/base.fga differing from fga/base.fga fails, naming the file', () => {
+    const same = { ...fixtures, 'services/sample/test/authz/base.fga': baseFga };
+    expect(buildFga(decls('sample'), (p) => readFixtureIn(same, p))).toBeDefined();
+    const drift = { ...fixtures, 'services/sample/test/authz/base.fga': `${baseFga}type extra\n` };
+    expect(() => buildFga(decls('sample'), (p) => readFixtureIn(drift, p))).toThrow(/services\/sample\/test\/authz\/base\.fga/);
+  });
 });
+
+function readFixtureIn(files: Record<string, string>, p: string): string {
+  const t = files[p];
+  if (t === undefined) throw new Error(`ENOENT: ${p}`);
+  return t;
+}
