@@ -20,6 +20,7 @@ const allRoles = ['sample', 'sample_peer'].flatMap((db) => ROLES.map((r) => `${d
 const scratch = mkdtempSync(join(tmpdir(), 'pg-init-'));
 const secretsDir = join(scratch, 'secrets');
 const started: StartedTestContainer[] = [];
+const logs = new Map<StartedTestContainer, { text: string }>();
 
 // The same two builders generate() calls; generate() itself also rejects the two fixtures'
 // shared route, which has nothing to do with Postgres.
@@ -32,7 +33,7 @@ const password = (role: string) => readFileSync(join(secretsDir, role), 'utf8');
 async function startPostgres(names: string[], scramRoles: string[]): Promise<StartedTestContainer> {
   const files = generated(names);
   const copy = (content: string | Buffer, target: string) => ({ content, target, mode: 0o644 });
-  let startLog = '';
+  const log = { text: '' };
   const c = await new GenericContainer('postgres:18')
     .withEnvironment({ POSTGRES_PASSWORD: 'superuser-test-only' })
     .withCommand(['postgres', '-c', 'hba_file=/etc/pg/pg_hba.conf', '-c', 'log_statement=all'])
@@ -43,13 +44,14 @@ async function startPostgres(names: string[], scramRoles: string[]): Promise<Sta
       copy(files.get('pg/init.sql')!, '/pg/init.sql'),
       ...scramRoles.map((r) => copy(readFileSync(join(secretsDir, `${r}.scram`)), `/run/secrets/pg-init/${r}.scram`)),
     ])
-    .withLogConsumer((stream) => stream.on('data', (l) => (startLog += l.toString())))
+    .withLogConsumer((stream) => stream.on('data', (l) => (log.text += l.toString())))
     .withWaitStrategy(Wait.forLogMessage(/database system is ready to accept connections/, 2))
     .start()
     .catch((e: Error) => {
-      throw new Error(`${e.message}\n--- container log ---\n${startLog}`);
+      throw new Error(`${e.message}\n--- container log ---\n${log.text}`);
     });
   started.push(c);
+  logs.set(c, log);
   return c;
 }
 
@@ -76,11 +78,8 @@ async function snapshot(c: StartedTestContainer): Promise<string[]> {
   return parts.map((p) => p.out);
 }
 
-async function logText(c: StartedTestContainer): Promise<string> {
-  let text = '';
-  for await (const chunk of await c.logs()) text += chunk.toString();
-  return text;
-}
+// The log consumer collects the stream as it arrives (c.logs() never ends while the container runs).
+const logText = (c: StartedTestContainer): string => logs.get(c)!.text;
 
 let main: StartedTestContainer;
 
@@ -132,7 +131,7 @@ describe('PG-3 SCRAM only', () => {
     expect(r.out.split('\n')).toEqual([...allRoles].sort());
   });
   it('no password file content appears in the server log with log_statement = all', async () => {
-    const log = await logText(main);
+    const log = logText(main);
     expect(log).toContain('alter role'); // statements are being logged, so the grep below means something
     for (const role of allRoles) expect(log, role).not.toContain(password(role));
   });
