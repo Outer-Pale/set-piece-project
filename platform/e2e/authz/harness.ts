@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { generateKeyPairSync, type KeyObject, randomUUID, sign } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer, type Server } from "node:http";
 import { createServer as createTcpServer, connect, type Server as TcpServer, type Socket } from "node:net";
@@ -98,6 +98,16 @@ export interface Proc {
 /** How many lines of a process's output contain `text`. */
 export const countLog = (p: Proc, text: string) => p.output.join("").split("\n").filter((l) => l.includes(text)).length;
 
+/** The event chassis-core's outbound client reports once per opening of a target's breaker (05-06). */
+export const BREAKER_OPEN = "chassis.outbound.breaker_open";
+
+/** How many breaker-open reports `p` logged for `target` (one JSON log line each, with the event and the target). */
+export const breakerReports = (p: Proc, target: string) =>
+  p.output
+    .join("")
+    .split("\n")
+    .filter((l) => l.includes(BREAKER_OPEN) && l.includes(`"target":"${target}"`)).length;
+
 async function startService(dir: string, args: string[], env: Record<string, string>, secrets: string): Promise<Proc> {
   const port = await freePort();
   const output: string[] = [];
@@ -171,9 +181,14 @@ export function setup(): void {
   }
 }
 
-/** A TCP proxy in front of permissions: `refuse()` resets every open and new connection, `pass()` forwards again. */
+/**
+ * A TCP proxy in front of permissions: `refuse()` resets every open and new connection, `pass()` forwards again.
+ * `connections` counts every connection a client opened to it, refused or not (plan 05-29: once sample's breaker for
+ * permissions is open, it stops growing).
+ */
 export interface Switch {
   port: number;
+  readonly connections: number;
   refuse(): void;
   pass(): void;
   close(): Promise<void>;
@@ -181,8 +196,10 @@ export interface Switch {
 
 async function startSwitch(upstreamPort: number): Promise<Switch> {
   let refusing = false;
+  let connections = 0;
   const open = new Set<Socket>();
   const server: TcpServer = createTcpServer((client) => {
+    connections += 1;
     if (refusing) {
       client.resetAndDestroy();
       return;
@@ -203,6 +220,9 @@ async function startSwitch(upstreamPort: number): Promise<Switch> {
   await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
   return {
     port: (server.address() as AddressInfo).port,
+    get connections() {
+      return connections;
+    },
     refuse() {
       refusing = true;
       for (const s of open) s.resetAndDestroy();
@@ -219,7 +239,10 @@ async function startSwitch(upstreamPort: number): Promise<Switch> {
   };
 }
 
-/** An HTTP pass-through in front of OpenFGA that keeps every request's path and body, so a test can count checks. */
+/**
+ * An HTTP pass-through that keeps every request's path and body: in front of OpenFGA, so a test can count checks, and
+ * behind the permissions switch, so a test can count and compare the grants and revokes that reached permissions.
+ */
 export interface Recorder {
   port: number;
   requests: { path: string; body: string }[];
@@ -265,14 +288,34 @@ export interface Reply {
   status: number;
   headers: Headers;
   body: unknown;
+  /** How long sample took to answer, in ms (the request to sample only, not edge-auth's /v1/authorize before it). */
+  ms: number;
+}
+
+/** A service-context token's claims, as edge-auth's POST /v1/service-tokens mints them (services/edge-auth/src/mint.ts). */
+export interface ServiceTokenInput {
+  /** `svc:<name>`: both `sub` and `client_id`. */
+  sub: string;
+  aud: string;
+  tenant: string;
+}
+
+/** The strong ETag's version (`"3"` → 3), from a reply that set one. */
+export function etagVersion(reply: Reply): number {
+  const etag = reply.headers.get("etag");
+  const m = /^"(\d+)"$/.exec(etag ?? "");
+  if (!m) throw new Error(`no strong ETag on the reply (${reply.status}): ${etag}`);
+  return Number(m[1]);
 }
 
 export interface Stack {
   edge: Proc;
   permissions: Proc;
   sample: Proc;
-  /** Between sample and permissions (`uses.permissions.url`). */
+  /** Between sample and permissions (`uses.permissions.url`): sample → switch → recorder → permissions. */
   permissionsSwitch: Switch;
+  /** Every request that reached permissions through the switch (the direct grants and the revokes). */
+  permissionsCalls: Recorder;
   /** Between sample and OpenFGA (`authz.url`). */
   openfga: Recorder;
   /** A person's request to sample, through edge-auth's /v1/authorize as Kong would send it. */
@@ -280,6 +323,19 @@ export interface Stack {
   /** Creates an example as `who` (201 expected by the caller); returns the response. */
   create(who: Person, name?: string): Promise<Reply>;
   read(who: Person, id: string): Promise<Reply>;
+  /** Shares `id` with `user` (POST /v1/examples/{id}/viewers) at `version`, with a fresh Idempotency-Key. */
+  share(who: Person, id: string, user: Person, version: number): Promise<Reply>;
+  /** Unshares `user` from `id` (DELETE /v1/examples/{id}/viewers/{user}) with `If-Match: "<version>"` and `key`. */
+  unshare(who: Person, id: string, user: Person, version: number, key?: string): Promise<Reply>;
+  /** The example's stored version in sample's database (read as the superuser, so row-level security does not hide it). */
+  version(id: string): number;
+  /**
+   * A service-context token signed with edge-auth's own signing key (the one the harness generated for this run; test
+   * only), for a caller edge-auth would rightly refuse to mint for, such as a service that declares no `calls`.
+   */
+  serviceToken(input: ServiceTokenInput): Promise<string>;
+  /** A request straight to permissions with a service-context token (not through the switch). */
+  callPermissions(token: string, method: string, path: string, body?: unknown): Promise<Reply>;
   stop(): Promise<void>;
 }
 
@@ -301,7 +357,8 @@ export async function startStack(): Promise<Stack> {
   writeFileSync(indexFile, JSON.stringify(index, null, 2));
 
   const keyPath = `${WORK}edge_auth_signing_key`;
-  writeFileSync(keyPath, generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }) as string);
+  const edgeKey: KeyObject = generateKeyPairSync("ed25519").privateKey;
+  writeFileSync(keyPath, edgeKey.export({ type: "pkcs8", format: "pem" }) as string, { mode: 0o600 });
   const edgeSecrets = secretsDir("edge-auth", { "clients/sample": "client-sample" });
   const edge = await startService(
     "edge-auth",
@@ -332,7 +389,8 @@ export async function startStack(): Promise<Stack> {
     { ...common, AUTHZ__URL: OPENFGA_URL },
     secretsDir("permissions", { "db-password": "permissions_app", "kafka-password": "svc-permissions", "openfga-key": "openfga-key" }),
   );
-  const permissionsSwitch = await startSwitch(permissions.port);
+  const permissionsCalls = await startRecorder(`http://127.0.0.1:${permissions.port}`);
+  const permissionsSwitch = await startSwitch(permissionsCalls.port);
   const openfga = await startRecorder(OPENFGA_URL);
   const sample = await startService(
     "sample",
@@ -342,6 +400,12 @@ export async function startStack(): Promise<Stack> {
       AUTHZ__URL: `http://127.0.0.1:${openfga.port}`,
       USES__PERMISSIONS__URL: `http://127.0.0.1:${permissionsSwitch.port}`,
       USES__EDGE_AUTH__URL: `http://127.0.0.1:${edge.port}`,
+      // RES-04, finding S-1 (ADR 0020): the permissions target's breaker at S-1's starting values, stated here so the values
+      // the breaker test proves are visible in the test, not inherited silently. They equal the chassis defaults; never lower.
+      OUTBOUND__PERMISSIONS__BREAKER__THRESHOLD: "0.5",
+      OUTBOUND__PERMISSIONS__BREAKER__WINDOW_MS: "10000",
+      OUTBOUND__PERMISSIONS__BREAKER__MINIMUM_RPS: "2",
+      OUTBOUND__PERMISSIONS__BREAKER__HALF_OPEN_AFTER_MS: "5000",
     },
     secretsDir("sample", {
       "db-password": "sample_app",
@@ -378,19 +442,19 @@ export async function startStack(): Promise<Stack> {
       ...(init.body === undefined ? {} : { "content-type": "application/json" }),
       ...init.headers,
     };
-    const res = await fetch(`http://127.0.0.1:${sample.port}${path}`, {
-      method,
-      headers,
-      ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
-    });
-    const text = await res.text();
-    let body: unknown = text;
-    try {
-      body = JSON.parse(text);
-    } catch {
-      // not JSON
-    }
-    return { status: res.status, headers: res.headers, body };
+    return send(`http://127.0.0.1:${sample.port}${path}`, method, headers, init.body);
+  };
+
+  const b64url = (v: string | Buffer) => Buffer.from(v).toString("base64url");
+  const serviceToken: Stack["serviceToken"] = async ({ sub, aud, tenant }) => {
+    const jwks = (await (await fetch(`http://127.0.0.1:${edge.port}/.well-known/jwks.json`)).json()) as { keys: { kid: string }[] };
+    const kid = jwks.keys[0]?.kid;
+    if (kid === undefined) throw new Error("edge-auth serves no signing key");
+    const iat = Math.floor(Date.now() / 1000);
+    const header = b64url(JSON.stringify({ alg: "EdDSA", typ: "at+jwt", kid }));
+    const claims = { iss: EDGE_ISSUER, aud, sub, client_id: sub, tenant, scope: "", jti: randomUUID(), iat, exp: iat + 60 };
+    const input = `${header}.${b64url(JSON.stringify(claims))}`;
+    return `${input}.${b64url(sign(null, Buffer.from(input), edgeKey))}`;
   };
 
   return {
@@ -398,20 +462,59 @@ export async function startStack(): Promise<Stack> {
     permissions,
     sample,
     permissionsSwitch,
+    permissionsCalls,
     openfga,
     call,
     create: (who, name = `authz-${randomUUID()}`) =>
       call(who, "POST", "/v1/examples", "/v1/examples", { body: { name }, headers: { "idempotency-key": randomUUID() } }),
     read: (who, id) => call(who, "GET", "/v1/examples/{id}", `/v1/examples/${id}`),
+    share: (who, id, user, version) =>
+      call(who, "POST", "/v1/examples/{id}/viewers", `/v1/examples/${id}/viewers`, {
+        body: { user: user.sub },
+        headers: { "idempotency-key": randomUUID(), "if-match": `"${version}"` },
+      }),
+    unshare: (who, id, user, version, key = randomUUID()) =>
+      call(who, "DELETE", "/v1/examples/{id}/viewers/{user}", `/v1/examples/${id}/viewers/${user.sub}`, {
+        headers: { "idempotency-key": key, "if-match": `"${version}"` },
+      }),
+    version: (id) => Number(psql("sample", `select version from examples where id = '${id}'`)),
+    serviceToken,
+    callPermissions: (token, method, path, body) =>
+      send(
+        `http://127.0.0.1:${permissions.port}${path}`,
+        method,
+        {
+          "x-chassis-internal-token": token,
+          "x-chassis-budget-ms": "15000",
+          ...(body === undefined ? {} : { "content-type": "application/json" }),
+        },
+        body,
+      ),
     async stop() {
       await stop(sample);
       await permissionsSwitch.close();
+      await permissionsCalls.close();
       await openfga.close();
       await stop(permissions);
       await stop(edge);
       await keycloak.close();
     },
   };
+}
+
+/** One HTTP request; the reply's body is parsed as JSON when it is JSON, and `ms` is the time to the full answer. */
+async function send(url: string, method: string, headers: Record<string, string>, body?: unknown): Promise<Reply> {
+  const started = performance.now();
+  const res = await fetch(url, { method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+  const text = await res.text();
+  const ms = performance.now() - started;
+  let parsed: unknown = text;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    // not JSON
+  }
+  return { status: res.status, headers: res.headers, body: parsed, ms };
 }
 
 /** On a failed file, the processes' output is the only log there is: print it. */
