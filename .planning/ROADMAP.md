@@ -321,7 +321,7 @@ Plans:
   3. A revoke is sent before its change, a failed revoke fails the request, a retried revoke is identical, and a revoke with a forged `If-Match` gets 412 and stores nothing.
   4. A relationship write outside `permissions` fails lint, and `permissions` refuses a grant on a type the caller does not own.
   5. `sample`'s calls to `permissions` go through a breaker that is on by default with stated starting thresholds (finding S-1: opens at 50% failures over at least 20 calls in 10 s, stays open 5 s); and, once OUT-5 or a waiver allows, racing grants and revokes never leave a revoke undone.
-**Plans**: 37 plans (23 waves; chassis and Setpiece tracks in parallel until the 0.1.7 release in wave 8; Harry's stops are host availability in wave 17 and the AUTHZ-05 ruling with the D-11, D-17 and D-30 confirmations in wave 18; the phase ships as one draft Setpiece PR in wave 19; plans 05-34 to 05-37 are blocked on AUTHZ-05 and run only if Harry accepts §4.5b; the Setpiece `services` and `authz` proofs stay pending while Phase 2's D-13 grant is missing)
+**Plans**: 37 plans (23 waves; chassis and Setpiece tracks in parallel until the 0.1.7 release in wave 8; Harry's stops are host availability in wave 17 and the AUTHZ-05 ruling with the D-11, D-17 and D-30 confirmations in wave 18; the phase ships as one draft Setpiece PR in wave 19; plans 05-34 to 05-37 are blocked on AUTHZ-05 and run only if Harry accepts §4.5b; the Setpiece `services` and `authz` proofs stay pending while Phase 2's D-13 grant is missing; Linear sub-issues: plan 05-NN is OUT-(290+NN), OUT-291 to OUT-327)
 
 Plans:
 **Wave 1**
