@@ -69,7 +69,7 @@ done
 tmp=$(mktemp -d)
 failed=0
 cleanup_sql=()
-# shellcheck disable=SC2317  # called through the EXIT trap
+# shellcheck disable=SC2317,SC2329  # called through the EXIT trap
 cleanup() {
   local sql
   for sql in "${cleanup_sql[@]}"; do
