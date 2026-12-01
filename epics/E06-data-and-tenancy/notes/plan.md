@@ -1,5 +1,7 @@
 # E06 · Data and tenancy · Plan (build step 6)
 
+> **Superseded 30 Nov 2026.** This plan's issue list is retired, and its Linear issues are canceled. The work is now planned through GSD: see the matching phase in [`.planning/ROADMAP.md`](../../../.planning/ROADMAP.md), which has one Linear issue per phase. The plan stays as reference for that phase.
+
 - **Spec:** `spec.md` (revision 3). Every requirement id below is from it.
 - **Status:** revision 2. Review round 2 passed (`reviews/plan-r2.md`, minors applied). Written ahead of E04 by Harry's ruling (D-004, 26 Nov 00:07, "dont ask me keep going").
 - **Order:** dependency order. No issue needs a later one. Issues 1 to 11b are in `Outer-Pale/chassis`; 12a to 15 in `Outer-Pale/set-piece-project`.

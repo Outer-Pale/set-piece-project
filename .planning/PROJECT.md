@@ -37,7 +37,7 @@ The 34 v1 platform requirements in REQUIREMENTS.md (HOST, WS, EDGE, DATA, EVT, A
 
 - Runtime: Node.js 26 and Fastify services on Docker Compose, on the single host `harry-msi-server` (stacks folder `/opt/stacks`); CI on GitHub Actions (ADRs 0003, 0005). The cloud dev environment has no Docker daemon, so every Docker check runs on the host.
 - Authority order (`docs/process/overnight-project-instructions.md`): master ADRs in `docs/adr/` (locked), then `epics/E01-design-the-service-chassis/notes/design-checkpoint.md` (rulings R-0 to R-16, punch list P-1 to P-15, §6 build plan), then `checkpoint-scenarios.md` (S1 to S7), then the chassis records in `docs/chassis/adr/`. Linear project descriptions and epic plans are indexes, never sources.
-- Delivery: one Linear issue (team OUT) is one GSD phase. An overnight pipeline takes one epic at a time from spec to merged code and parks at gates G1 to G4.
+- Delivery: each GSD phase has one parent Linear issue (team OUT, OUT-194 to OUT-200), and each GSD plan becomes a sub-issue of it. Chassis work is planned inside the phase that needs it. An overnight pipeline takes one epic at a time from spec to merged code and parks at gates G1 to G4.
 - Intel from ingest: `.planning/intel/` (SYNTHESIS.md entry point); conflict report `.planning/INGEST-CONFLICTS.md` (0 blockers, 0 warnings).
 - Open: ADR 0020 starting breaker thresholds are not yet set; OUT-5 (permissions write path, 4.5b) is in Backlog and blocks AUTHZ-05; the alert channel and outside check are open (ADR 0029).
 

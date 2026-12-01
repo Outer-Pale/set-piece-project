@@ -1,5 +1,7 @@
 # E07 · Events and the outbox · Plan
 
+> **Superseded 30 Nov 2026.** This plan's issue list is retired, and its Linear issues are canceled. The work is now planned through GSD: see the matching phase in [`.planning/ROADMAP.md`](../../../.planning/ROADMAP.md), which has one Linear issue per phase. The plan stays as reference for that phase.
+
 Issues for build step 7, in dependency order, from `spec.md` (merged in #12). Each issue is one PR of about 400 changed lines or fewer in one repository, names the requirements it meets and the test that proves it, and fits INVEST. Requirement ids are the spec's. Revised after plan review rounds 1 and 2 (`reviews/plan-r1.md`, `reviews/plan-r2.md`). Issue labels like C3b or S6a keep later numbers stable.
 
 **Repositories** (README; CP §3.3): `chassis` is `Outer-Pale/chassis` (the `@outer-pale/chassis-*` packages, the template and the reusable workflow); `setpiece` is `Outer-Pale/set-piece-project` (the generator, the platform init image, `sample`, the fixture service and the chain test).
