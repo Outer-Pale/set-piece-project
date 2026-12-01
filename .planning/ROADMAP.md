@@ -25,7 +25,7 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
 | Gate | After | Risk retired | What Harry decides |
 |------|-------|--------------|--------------------|
 | G0 | Before Phase 1 | Design rulings | Met: `node scripts/adr-check.mjs` passes and the 14 "Superseded by" blocks exist |
-| G1 | Phase 1 | Host capacity; Kong 3.9 open source can do the edge (K-1, K-2; ruling R-0); the Debezium, Kafka and Keycloak-token assumptions (K-3 to K-5) | Go, or switch to R-0 option B before Phase 2. Stop rule (§6 step 1): if the host cannot carry the containers, or K-1 fails, stop and bring it to Harry |
+| G1 | Phase 1 | Host capacity; Kong 3.9 open source can do the edge (K-1, K-2; ruling R-0); the Debezium, Kafka and Keycloak-token assumptions (K-3 to K-5) | Go, or switch to R-0 option B. Stop rule (§6 step 1): if the host cannot carry the containers, or K-1 fails, stop and bring it to Harry. Does not block Phase 2, which runs in parallel (Harry, 1 Dec 2026) |
 | G2 | Phase 2 | The chassis delivery model (packages, template, reusable workflow) and the identity chain work end to end | Go on building every later capability on this slice |
 | G3 | Phase 4 | Transactional outbox through Debezium: no loss, no forgery, slot recovery | Go on events as the backbone for grants and audit |
 | G4 | Phase 7 | Release, deploy, rollback and upgrade on a fresh host | Milestone close: S1, S2, S5, S6 (to the alert firing) and S7 pass |
@@ -61,7 +61,7 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
 
 ### Phase 2: A person reaches a chassis service through the edge
 **Goal**: A person holding a Keycloak access token can call `sample`, a service built from the chassis template, through Kong, and every bad identity is refused. This is the first thin slice through every layer of the platform.
-**Depends on**: Phase 1 (G1 go)
+**Depends on**: Nothing that blocks it. Runs in parallel with Phase 1; gate G1 does not block Phase 2 development (Harry, 1 Dec 2026). If K-1 fails and Harry chooses R-0 option B, Phase 2's edge and generator are reworked.
 **Requirements**: SVC-01, SVC-02, SVC-03, SVC-04, IDN-01, IDN-02, IDN-04, PLAT-03
 **Why this boundary**: it does not match §6, which splits this work over steps 2 to 5. It is one phase because none of steps 2 to 4 gives Harry an end-to-end outcome on its own; together they prove S1's identity half, the first point where the chassis model and the edge are shown to work as one.
 **Chassis capabilities**: the chassis repository's shared configs, reusable workflow and distroless base image; packages published to GitHub Packages with Actions read access for this repository; `chassis-core` (config with validated overrides and `config describe`, fixed-field logs, telemetry, `/livez` and `/readyz`, drain, `declarations export`); `chassis-http` (Problem responses, time budget and 504, internal-token verification); `chassis-testing` (token minter, conformance identity checks); template v1 and v2.
