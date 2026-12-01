@@ -6,9 +6,13 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
 s="$root/platform/chain/ci/.secrets"
 mkdir -p "$s"
 
-for name in postgres_password kafka_admin connect connect_producer; do
+for name in postgres_password kafka_admin connect connect_producer openfga-key; do
   [ -e "$s/$name" ] || { printf '%s' "$(openssl rand -hex 16)" > "$s/$name"; chmod 444 "$s/$name"; }
 done
+
+# OpenFGA reads its preshared key from this env file (plan 05-23); the file is git-ignored, so no key is committed.
+printf 'OPENFGA_AUTHN_PRESHARED_KEYS=%s\n' "$(cat "$s/openfga-key")" > "$s/openfga.env"
+chmod 444 "$s/openfga.env"
 
 node "$root/scripts/db-secrets.mjs" --secrets "$s" --root "$root" >/dev/null
 node "$root/scripts/kafka-secrets.mjs" --secrets "$s" --root "$root" >/dev/null

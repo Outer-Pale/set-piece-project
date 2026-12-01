@@ -7,3 +7,4 @@ platform/chain/ci/.secrets/
 
 # fga-init writes only the git-ignored fga.env here (design-checkpoint 4.10)
 /generated/
+platform/chain/ci/.fga/

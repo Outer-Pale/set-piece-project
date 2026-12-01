@@ -179,6 +179,46 @@ services:
     volumes:
       - ../../../connect/sample.json:/connect/sample.json:ro
 
+  # Plan 05-23 (CONTEXT D-04, D-30): the real OpenFGA, on the memory datastore (RESEARCH A5); Phase 1's Postgres-backed
+  # OpenFGA and openfga-migrate are proven on the host. The preshared key is read from a git-ignored env file that
+  # secrets-init.sh writes, never from a value in this file (T-05-59).
+  openfga:
+    image: openfga/openfga@sha256:2a1b4ef95f2f27e6d420f11cf14390b4f537e699de8d18b6a07d8b355e11cf02
+    command: ["run"]
+    environment:
+      OPENFGA_DATASTORE_ENGINE: memory
+      OPENFGA_AUTHN_METHOD: preshared
+    env_file:
+      - ./.secrets/openfga.env
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/grpc_health_probe", "-addr=localhost:8081"]
+      interval: 2s
+      retries: 30
+    mem_limit: 256m
+
+  # The init image's one-shot: finds or creates the store "setpiece", writes the model, writes generated/fga.env. This is the
+  # entry Phase 1's compose.base.yaml needs (HARRY-ACTIONS "Reconcile with Phase 1"). Run it by name:
+  #   platform/chain/ci/compose run --rm fga-init
+  # ./.fga/tree is laid out by fga-tree.sh; ./.fga/generated must be writable by uid 65532.
+  fga-init:
+    image: ${IMAGE_INIT:?}
+    entrypoint: ["/usr/local/bin/fga-init.sh"]
+    restart: "no"
+    profiles: ["fga"]
+    depends_on:
+      openfga:
+        condition: service_healthy
+    environment:
+      FGA_API_URL: http://openfga:8080
+      FGA_MOD: /w/fga/fga.mod
+      FGA_MODEL_JSON: /w/fga/model.json
+    secrets:
+      - source: openfga-key
+        target: /run/secrets/openfga-key
+    volumes:
+      - ./.fga/tree:/w:ro
+      - ./.fga/generated:/generated
+
 secrets:
   postgres_password: { file: ./.secrets/postgres_password }
   kafka_admin: { file: ./.secrets/kafka_admin }
@@ -195,3 +235,4 @@ secrets:
   sample_sink_cdc_scram: { file: ./.secrets/sample_sink_cdc.scram }
   svc-sample: { file: ./.secrets/svc-sample }
   svc-sample-sink: { file: ./.secrets/svc-sample-sink }
+  openfga-key: { file: ./.secrets/openfga-key }
