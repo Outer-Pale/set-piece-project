@@ -54,7 +54,7 @@ None yet.
 - Docker is not available in the cloud dev environment; every phase's exit check runs on `harry-msi-server` (Phase 7's S7 on a fresh host).
 - Phase 1 stop rule: if the host cannot carry the containers, or K-1 fails, stop and bring it to Harry.
 - Phase 3 (E05) has no spec or plan; Phase 7 (E09) has a spec but no plan.
-- OUT-5 (permissions write path, 4.5b) is Backlog and blocks AUTHZ-05 in Phase 6.
+- OUT-5 (permissions write path, 4.5b) is Backlog and blocks AUTHZ-05 in Phase 6. OUT-5 is archived in Linear, so it isn't set as a blocker relation on OUT-199.
 - ADR 0020 starting thresholds, alert channel and outside check (ADR 0029) are still open.
 - `Outer-Pale/chassis` has no code yet; Phases 2 to 7 wait on chassis releases.
 
