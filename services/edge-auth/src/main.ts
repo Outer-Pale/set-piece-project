@@ -1,19 +1,62 @@
 import { defineService } from "@outer-pale/chassis-core";
 import { http, routeMeta } from "@outer-pale/chassis-http";
-import { Config } from "./config.ts";
-import { routes } from "./routes/index.ts";
+import { createRemoteJWKSet } from "jose";
+import { authorizeConfig, Config } from "./config.ts";
+import { loadInputs } from "./inputs.ts";
+import { SIGNING_KEY_PATH } from "./keys.ts";
+import { createRoutes, routes } from "./routes/index.ts";
+
+/** Test only: `--signing-key-path <file>`. There is no environment variable or setting for it (D-10, REQ-3.6). */
+function signingKeyPathArg(argv: readonly string[]): string | undefined {
+  const i = argv.indexOf("--signing-key-path");
+  return i === -1 ? undefined : argv[i + 1];
+}
+const testKeyPath = signingKeyPathArg(process.argv);
 
 const service = defineService({
   name: "edge-auth",
-  config: { schema: Config, file: new URL("../config/config.yaml", import.meta.url).pathname },
+  config: {
+    schema: Config,
+    file: new URL("../config/config.yaml", import.meta.url).pathname,
+    // Declared so the platform mounts it and start-up refuses a missing file; a test run reads its own file instead.
+    secrets: testKeyPath === undefined ? ["edge_auth_signing_key"] : [],
+  },
   http: { routes: routeMeta(routes) },
 });
 
-// The service is ready once it listens; /livez and /readyz exist from the start.
 const { config, logger } = await service.start();
+const { settings } = config;
+
+// Every fault in the key, the tenant list and the client table is listed, then the process stops (REQ-5.1).
+const loaded = await loadInputs({
+  signingKeyPath: testKeyPath ?? SIGNING_KEY_PATH,
+  tenantsFile: settings.tenantsFile,
+  clientsFile: settings.clientsFile,
+});
+if (!loaded.ok) {
+  for (const line of loaded.errors) process.stdout.write(`${line}\n`);
+  process.exit(1);
+}
+const { signingKey, tenants, clients } = loaded.inputs;
+
 const app = await http({
-  routes,
+  routes: createRoutes({
+    publicJwk: signingKey.publicJwk,
+    deps: {
+      keycloakJwks: createRemoteJWKSet(new URL(settings.keycloakJwksUrl), { timeoutDuration: 1500 }),
+      clients,
+      tenants,
+      signer: signingKey.signer,
+      clock: () => Date.now(),
+      cfg: authorizeConfig({
+        keycloakIssuer: settings.keycloakIssuer,
+        edgeClientId: settings.edgeClientId,
+        keycloakAlgs: settings.keycloakAlgs,
+        edgeIssuer: settings.edgeAuthIssuer,
+      }),
+    },
+  }),
   logger,
-  auth: { audience: "edge-auth", ...config.settings.auth },
+  auth: { audience: "edge-auth", ...settings.auth },
 });
 await app.listen({ port: 8080, host: "0.0.0.0" });

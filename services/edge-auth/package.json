@@ -15,7 +15,8 @@
     "@outer-pale/chassis-core": "catalog:",
     "@outer-pale/chassis-http": "catalog:",
     "jose": "catalog:",
-    "typebox": "catalog:"
+    "typebox": "catalog:",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@outer-pale/chassis-eslint-config": "catalog:",

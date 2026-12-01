@@ -14,7 +14,12 @@ conformance(
         lifecycle: createLifecycle(),
       }),
   },
-  // edge-auth has no token-bearing route: every route it will declare (plan 02-19) is `none-internal`,
-  // so the token checks are skipped with the reason in the test name (REQ-5.12).
-  { routes: [{ method: "POST", url: "/v1/authorize", auth: "none-internal" }] },
+  // edge-auth has no token-bearing route: both of its routes are `none-internal`, so the token checks
+  // are skipped with the reason in the test name (REQ-5.12).
+  {
+    routes: [
+      { method: "POST", url: "/v1/authorize", auth: "none-internal" },
+      { method: "GET", url: "/.well-known/jwks.json", auth: "none-internal" },
+    ],
+  },
 );
