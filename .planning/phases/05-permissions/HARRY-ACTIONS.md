@@ -70,6 +70,8 @@ Phase 1 is not on this branch. When it merges, check these against its real file
 - `scripts/up` step 2 runs `fga-init` only when `fga/fga.mod` exists (D-01).
 - `secrets-init` creates an empty `generated/fga.env` (so `env_file` has a file on a first run) and calls `scripts/service-secrets.mjs` (plan 05-20).
 - The OpenFGA key file name `openfga-key` (RESEARCH A6): if Phase 1's secret has another name, change `FGA_KEY_FILE`'s default or the Compose entry's mount, not both.
+- `scripts/authz-check` (plan 05-30) assumes these host names; set the variable if Phase 1 differs. Kong's certificate `secrets/kong-tls.crt` (`EDGE_CACERT`), the test password `secrets/keycloak-test-password` (`EDGE_TEST_PASSWORD_FILE`), edge-auth's key file `secrets/edge_auth_signing_key` (`EDGE_AUTH_SIGNING_KEY_FILE`), the Postgres superuser secret `/run/secrets/postgres_password` in the postgres container (`PG_SUPERUSER_SECRET`), `generated/fga.env` (`FGA_ENV_FILE`), and the Compose service names `permissions`, `sample`, `sample-sink`, `edge-auth`, `postgres`, `fga-init`.
+- The host realm must be imported from the current `keycloak/realm.test.json`: plan 05-30 added the second dev-tenant user `test-dev-2` (same test password), which the host authz tests use as their second person.
 
 ## After the OUT-198 merge
 
