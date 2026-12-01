@@ -56,7 +56,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: 236203db40d00a0b05461c27e357e5ab79dda288ebc703c7bee87f8433a5d239
+      setpiece.config-hash: f5cea4d4b423337b9aa60e665311f6fa30eacf3b430b0d980cf215239a60e730
   sample:
     image: ${IMAGE_SAMPLE:?}
     restart: unless-stopped
@@ -109,7 +109,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: 433bea6d9c099451bc55bfb847e1c73ad07bf75bac21bc2a4fab6b7149392e75
+      setpiece.config-hash: 580d2fd815e21c8baeb1eaa1ed5bb85349e24a7d6814de96d8297f5f6865e0ab
   sample-migrate:
     image: ${IMAGE_SAMPLE:?}
     entrypoint:
@@ -190,9 +190,142 @@ services:
         read_only: true
     labels:
       setpiece.config-hash: f2237f7f3656ab06156ba104ab638834b276244298583916dfd3a5e107cae929
+  sample-sink:
+    image: ${IMAGE_SAMPLE_SINK:?}
+    restart: unless-stopped
+    networks:
+      - services
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SERVICE_NAME: sample-sink
+      AUTH__ISSUER: http://edge-auth:8080
+      AUTH__JWKS_URL: http://edge-auth:8080/.well-known/jwks.json
+    healthcheck:
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - /app/node_modules/@outer-pale/chassis-core/bin/health.js
+      interval: 5s
+      retries: 3
+      start_period: 60s
+    stop_grace_period: 30s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
+        mode: non-blocking
+        tag: sample-sink
+    depends_on:
+      sample-sink-connector:
+        condition: service_completed_successfully
+      sample-sink-migrate:
+        condition: service_completed_successfully
+    secrets:
+      - source: sample_sink_app
+        target: /run/secrets/chassis/db-password
+      - source: svc-sample-sink
+        target: /run/secrets/chassis/kafka-password
+    volumes:
+      - type: bind
+        source: ./platform/index.json
+        target: /etc/chassis/platform/index.json
+        read_only: true
+    labels:
+      setpiece.config-hash: 580d2fd815e21c8baeb1eaa1ed5bb85349e24a7d6814de96d8297f5f6865e0ab
+  sample-sink-migrate:
+    image: ${IMAGE_SAMPLE_SINK:?}
+    entrypoint:
+      - /nodejs/bin/node
+    command:
+      - /app/node_modules/@outer-pale/chassis-core/bin/chassis.js
+      - migrate
+      - --service
+      - /app/src/main.ts
+      - --dir
+      - /app
+    restart: "no"
+    networks:
+      - services
+    depends_on:
+      pg-init-services:
+        condition: service_completed_successfully
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
+        mode: non-blocking
+        tag: sample-sink-migrate
+    secrets:
+      - source: sample_sink_owner
+        target: /run/secrets/chassis/db-password
+  sample-sink-connector:
+    image: ${IMAGE_INIT:?}
+    command:
+      - connector-up.sh
+      - cdc-sample-sink
+      - /connect/sample-sink.json
+    restart: "no"
+    networks:
+      - data
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      sample-sink-migrate:
+        condition: service_completed_successfully
+      connect:
+        condition: service_healthy
+    environment:
+      CONNECT_URL: http://connect:8083
+      CONNECTOR_TIMEOUT_S: "120"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 64m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
+        mode: non-blocking
+        tag: sample-sink-connector
+    volumes:
+      - type: bind
+        source: ./connect/sample-sink.json
+        target: /connect/sample-sink.json
+        read_only: true
+    labels:
+      setpiece.config-hash: 87d53ebc170fe6579984f0c79792a794c253748e843a3b4ca0b9732b5049cee8
   kong:
     labels:
-      setpiece.config-hash: 08fbc6142efdcf093eb7570f81d326160efc317cc84f4eaeb1bf03cca2773128
+      setpiece.config-hash: 1d1b685d582675c8bd12f1eff3e36ba5db9787e58a9fb06614fba4276729f753
   pg-init-services:
     image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     entrypoint:
@@ -231,28 +364,38 @@ services:
         target: /run/secrets/pg-init/sample_app.scram
       - source: sample_cdc_scram
         target: /run/secrets/pg-init/sample_cdc.scram
+      - source: sample_sink_owner_scram
+        target: /run/secrets/pg-init/sample_sink_owner.scram
+      - source: sample_sink_app_scram
+        target: /run/secrets/pg-init/sample_sink_app.scram
+      - source: sample_sink_cdc_scram
+        target: /run/secrets/pg-init/sample_sink_cdc.scram
     volumes:
       - type: bind
         source: ./pg/init.sql
         target: /pg/init.sql
         read_only: true
     labels:
-      setpiece.config-hash: e230a9dda05aab17842f6df7a89b8ad353b38c286a6f52af08be8c19e1f86ce9
+      setpiece.config-hash: 94862f65dc2ebae59b54280c4c694647f8e8179e3b9cdb8e7280e0d48ba942f6
   kafka-init:
     secrets:
       - source: svc-sample
         target: /run/secrets/svc-sample
+      - source: svc-sample-sink
+        target: /run/secrets/svc-sample-sink
     volumes:
       - type: bind
         source: ./kafka/init.sh
         target: /kafka/init.sh
         read_only: true
     labels:
-      setpiece.config-hash: de5b72caef1a09f87432302bbf1819c56be398565f92e5368a70a4c89993697e
+      setpiece.config-hash: f438aaffde39aa6e9811339be3869a8e39f91d496d3dbcacc2d9d2b879b0e49b
   connect:
     secrets:
       - source: sample_cdc
         target: /run/secrets/sample_cdc
+      - source: sample_sink_cdc
+        target: /run/secrets/sample_sink_cdc
 secrets:
   sample_owner:
     file: ./secrets/sample_owner
@@ -264,7 +407,21 @@ secrets:
     file: ./secrets/sample_app.scram
   sample_cdc_scram:
     file: ./secrets/sample_cdc.scram
+  sample_sink_owner:
+    file: ./secrets/sample_sink_owner
+  sample_sink_owner_scram:
+    file: ./secrets/sample_sink_owner.scram
+  sample_sink_app:
+    file: ./secrets/sample_sink_app
+  sample_sink_app_scram:
+    file: ./secrets/sample_sink_app.scram
+  sample_sink_cdc_scram:
+    file: ./secrets/sample_sink_cdc.scram
   sample_cdc:
     file: ./secrets/sample_cdc
+  sample_sink_cdc:
+    file: ./secrets/sample_sink_cdc
   svc-sample:
     file: ./secrets/svc-sample
+  svc-sample-sink:
+    file: ./secrets/svc-sample-sink
