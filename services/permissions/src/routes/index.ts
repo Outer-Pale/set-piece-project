@@ -1,7 +1,8 @@
 import type { RouteDeclaration } from "@outer-pale/chassis-http";
+import { grant } from "./grants.ts";
 
 /**
  * Every route of the service. `chassis openapi export --routes src/routes/index.ts` reads this list.
- * `POST /v1/grants` and `POST /v1/revokes` (service callers only, never in kong.yaml) come with the write path (05-25).
+ * Both take service callers only and are never written into kong.yaml (D-18).
  */
-export const routes: RouteDeclaration[] = [];
+export const routes: RouteDeclaration[] = [grant];
