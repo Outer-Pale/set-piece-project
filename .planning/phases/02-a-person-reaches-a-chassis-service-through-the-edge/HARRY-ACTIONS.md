@@ -34,7 +34,19 @@ Alternatively, allow tag pushes for Claude sessions in the environment's GitHub 
 
 ## 2. D-13: grant each chassis package Actions read access (plan 02-20)
 
-For each of the eight `@outer-pale/chassis-*` packages, open Package settings, then Manage Actions access, and add `Outer-Pale/set-piece-project` with read. There is no API for this.
+For each of `@outer-pale/chassis-tsconfig`, `-eslint-config`, `-core`, `-http`, `-db`, `-events`, `-authz` and `-testing`:
+1. Open it from https://github.com/orgs/Outer-Pale/packages.
+2. Go to Package settings, then Manage Actions access, then Add repository.
+3. Pick `Outer-Pale/set-piece-project` with role Read.
+
+Leave the package visibility unchanged. There is no API for this.
+
+Then tell Claude "granted" to resume plan 02-20 at Task 3. Task 3 needs tag `v0.1.3` too (section 1). Its steps:
+- trigger `lockfile.yml` so it commits `pnpm-lock.yaml`;
+- confirm `services` is green;
+- run the three red proofs.
+
+Expect the first real `services` run to trip over the root `package.json` having no `check` script. That is a small fix in the same resume.
 
 ## 3. Host runs (plans 02-24, 02-25)
 
