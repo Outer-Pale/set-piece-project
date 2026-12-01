@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import Type, { type TSchema } from "typebox";
 import Value from "typebox/value";
 import { parse } from "yaml";
@@ -143,4 +143,29 @@ export async function loadInputs(paths: InputPaths): Promise<{ ok: true; inputs:
     return { ok: false, errors };
   }
   return { ok: true, inputs: { signingKey, tenants, clients } };
+}
+
+/**
+ * Reads every file of the client-secrets directory into a map from service name to secret (D-28).
+ * A file ending in a newline is refused. Start-up also refuses a service named in the `calls` part
+ * that has no secret; every fault is listed. A missing directory is fine when nothing calls anything.
+ */
+export function loadClientSecrets(dir: string, clients: Clients): { secrets: Map<string, string> } | { errors: string[] } {
+  const errors: string[] = [];
+  const secrets = new Map<string, string>();
+  let names: string[] = [];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    // reported below, only if some service needs a secret
+  }
+  for (const name of names) {
+    const text = readFileSync(`${dir}/${name}`, "utf8");
+    if (text.endsWith("\n")) errors.push(`client secret ${name}: ends with a newline`);
+    else if (text.length === 0) errors.push(`client secret ${name}: is empty`);
+    else secrets.set(name, text);
+  }
+  const missing = Object.keys(clients.calls ?? {}).filter((s) => !secrets.has(s) && !errors.some((e) => e.startsWith(`client secret ${s}:`)));
+  for (const s of missing) errors.push(`client secret ${s}: missing in ${dir}`);
+  return errors.length > 0 ? { errors } : { secrets };
 }

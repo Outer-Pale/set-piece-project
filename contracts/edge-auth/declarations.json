@@ -20,6 +20,15 @@
         "path": "/.well-known/jwks.json",
         "public": false,
         "timeoutMs": 2000
+      },
+      {
+        "auth": "none-internal",
+        "callers": "service",
+        "idempotent": false,
+        "method": "POST",
+        "path": "/v1/service-tokens",
+        "public": false,
+        "timeoutMs": 2000
       }
     ]
   },

@@ -1,4 +1,6 @@
 import { generateKeyPairSync } from "node:crypto";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { loadClientSecrets } from "../src/inputs.ts";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -83,5 +85,29 @@ describe("start-up refuses bad inputs and lists every error", () => {
     const s = scratch({ tenants: TENANTS_YAML });
     const loaded = await loadInputs({ signingKeyPath: s.keyPath, tenantsFile: s.tenantsFile, clientsFile: s.clientsFile });
     expect(loaded.ok).toBe(true);
+  });
+});
+
+describe("client secrets", () => {
+  const dir = (files: Record<string, string>): string => {
+    const d = scratch().dir;
+    mkdirSync(`${d}/clients`);
+    for (const [n, t] of Object.entries(files)) writeFileSync(`${d}/clients/${n}`, t);
+    return `${d}/clients`;
+  };
+  const calls = { schemaVersion: 1, routes: {}, calls: { sample: ["permissions"] } };
+
+  it("client-secrets-missing: a service in calls with no secret is listed", () => {
+    const r = loadClientSecrets(dir({}), calls);
+    expect(r).toEqual({ errors: [expect.stringContaining("client secret sample: missing")] });
+  });
+  it("client-secrets-newline: a secret file ending in a newline is refused", () => {
+    const r = loadClientSecrets(dir({ sample: "abc\n" }), calls);
+    expect(r).toEqual({ errors: ["client secret sample: ends with a newline"] });
+  });
+  it("client-secrets-ok: a good file is loaded, and no calls means no directory is needed", () => {
+    const r = loadClientSecrets(dir({ sample: "abc" }), calls);
+    expect("secrets" in r && r.secrets.get("sample")).toBe("abc");
+    expect("secrets" in loadClientSecrets("/nonexistent/clients", { schemaVersion: 1, routes: {}, calls: {} })).toBe(true);
   });
 });

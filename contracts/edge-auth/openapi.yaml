@@ -121,3 +121,47 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Problem
+  /v1/service-tokens:
+    post:
+      operationId: postV1Service-tokens
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              properties:
+                audience:
+                  type: string
+                tenant:
+                  type: string
+              required:
+                - audience
+                - tenant
+              type: object
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                additionalProperties: false
+                properties:
+                  access_token:
+                    type: string
+                  expires_in:
+                    type: integer
+                  token_type:
+                    const: Bearer
+                    type: string
+                required:
+                  - access_token
+                  - token_type
+                  - expires_in
+                type: object
+          description: Response 200
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Problem
