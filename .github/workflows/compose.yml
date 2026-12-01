@@ -33,8 +33,8 @@ jobs:
           BASE=platform/generate/test/fixtures/compose.base.fixture.yaml
           F=platform/generate/test/golden/compose.services.yaml
           docker compose --project-directory . -f "$BASE" -f "$F" config --format json > .compose.json
-          # The services the generated file defines, read without the base. kong, connect and kafka-init are overrides of base services (no image), so they are skipped.
-          names=$(grep -E '^  [a-z][a-z0-9-]*:$' "$F" | tr -d ' :' | grep -vx -e kong -e connect -e kafka-init)
+          # The services the generated file defines (its services: block only, not the secrets), read without the base. kong, connect and kafka-init are overrides of base services (no image), so they are skipped.
+          names=$(awk '/^services:/{f=1;next} /^[a-z]/{f=0} f' "$F" | grep -E '^  [a-z][a-z0-9-]*:$' | tr -d ' :' | grep -vx -e kong -e connect -e kafka-init)
           test -n "$names"
           for n in $names; do
             jq -e --arg n "$n" '
@@ -62,7 +62,7 @@ jobs:
           BASE=platform/generate/test/fixtures/compose.base.fixture.yaml
           F=platform/generate/test/golden/compose.services.yaml
           docker compose --project-directory . -f "$BASE" -f "$F" config --format json > .compose.json
-          names=$(grep -E '^  [a-z][a-z0-9-]*:$' "$F" | tr -d ' :' | grep -vx -e kong -e connect -e kafka-init)
+          names=$(awk '/^services:/{f=1;next} /^[a-z]/{f=0} f' "$F" | grep -E '^  [a-z][a-z0-9-]*:$' | tr -d ' :' | grep -vx -e kong -e connect -e kafka-init)
           test -n "$names"
           for n in $names; do
             jq -e --arg n "$n" '(.services[$n].networks // {}) | has("data") | not' .compose.json > /dev/null \
