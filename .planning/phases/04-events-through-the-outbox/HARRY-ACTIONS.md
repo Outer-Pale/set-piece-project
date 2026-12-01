@@ -18,6 +18,8 @@ Pages, schema URL, retention and the gate (plan 04-30):
 
 To be filled by plans 04-21 (chassis 0.1.6 and its tag) and 04-22 (template v4). This session cannot create tags, so each entry will carry the tag name and the exact commit SHA to tag.
 
+- Chassis 0.1.6 (plan 04-21), on `Outer-Pale/chassis`: `git tag v0.1.6 7f48c714a74993a8da08652cd5012e6488f4176b && git push origin v0.1.6`
+
 ## For review (one-way)
 
 - **D-05:** the outbox columns, including the `ce_specversion text not null default '1.0'` erratum column. A released chassis migration is immutable, and the column names are the connector's contract in every generated `connect/*.json`.
