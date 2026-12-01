@@ -1,10 +1,13 @@
 import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { emitJson } from './emit.ts';
+import { buildClients } from './clients.ts';
+import { loadDeclarations, readDeclarationFiles, type DeclarationsFile } from './inputs.ts';
+import { buildKong } from './kong.ts';
 import { buildRealm, buildTestRealm } from './realm.ts';
 import { loadTenants } from './tenants.ts';
 
-export type Inputs = { tenantsYaml: string };
+export type Inputs = { tenantsYaml: string; declarations?: DeclarationsFile[] };
 
 /** Pure: inputs in, a map of repository-relative path to file content out. */
 export function generate(inputs: Inputs): Map<string, string> {
@@ -12,11 +15,17 @@ export function generate(inputs: Inputs): Map<string, string> {
   const files = new Map<string, string>();
   files.set('keycloak/realm.json', emitJson(buildRealm(tenants)));
   files.set('keycloak/realm.test.json', emitJson(buildTestRealm(tenants)));
+  const declarations = loadDeclarations(inputs.declarations ?? []);
+  files.set('kong/kong.yaml', buildKong(declarations));
+  files.set('edge-auth/clients.json', buildClients(declarations));
   return files;
 }
 
 export function readInputs(root: string): Inputs {
-  return { tenantsYaml: readFileSync(join(root, 'deploy/tenants.yaml'), 'utf8') };
+  return {
+    tenantsYaml: readFileSync(join(root, 'deploy/tenants.yaml'), 'utf8'),
+    declarations: readDeclarationFiles(root),
+  };
 }
 
 function writeAtomic(path: string, content: string): void {
