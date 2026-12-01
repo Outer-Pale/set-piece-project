@@ -167,6 +167,9 @@
           "username": "test-dev"
         },
         {
+          "username": "test-dev-2"
+        },
+        {
           "username": "test-two-orgs"
         }
       ],
@@ -239,6 +242,21 @@
       "firstName": "Test",
       "lastName": "test-dev",
       "username": "test-dev"
+    },
+    {
+      "credentials": [
+        {
+          "temporary": false,
+          "type": "password",
+          "value": "$(file:UTF-8:/run/secrets/keycloak-test-password)"
+        }
+      ],
+      "email": "test-dev-2@example.test",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Test",
+      "lastName": "test-dev-2",
+      "username": "test-dev-2"
     },
     {
       "credentials": [
