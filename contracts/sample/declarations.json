@@ -18,7 +18,18 @@
     "commandTargets": [],
     "commands": [],
     "schemaBase": "https://outer-pale.github.io/set-piece-project",
-    "subscriptions": [],
+    "subscriptions": [
+      {
+        "mode": "inTransaction",
+        "subscriber": "sample.example",
+        "topic": "ev.sample.example",
+        "types": [
+          "sample.example.created.v1",
+          "sample.example.changed.v1",
+          "sample.example.deleted.v1"
+        ]
+      }
+    ],
     "types": [
       {
         "aggregate": "example",

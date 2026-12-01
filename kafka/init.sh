@@ -23,3 +23,9 @@ topic ev.sample.example 3 retention.ms=-1,retention.bytes=-1
 topic audit.sample 1 retention.ms=-1,retention.bytes=-1
 topic __debezium-heartbeat.cdc.sample 1 retention.ms=3600000
 acl --allow-principal User:connect-producer --operation Write --operation Describe --topic __debezium-heartbeat.cdc.sample
+
+# svc-sample
+"$KAFKA_BIN/kafka-configs.sh" --bootstrap-server "$BOOTSTRAP" --command-config "$ADMIN_CONFIG" \
+  --alter --entity-type users --entity-name svc-sample --add-config "SCRAM-SHA-512=[password=$(cat /run/secrets/svc-sample)]"
+acl --allow-principal User:svc-sample --operation Read --operation Describe --topic ev.sample.example
+acl --allow-principal User:svc-sample --operation Read --group sample. --resource-pattern-type prefixed

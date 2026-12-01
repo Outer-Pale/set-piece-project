@@ -101,6 +101,8 @@ services:
     secrets:
       - source: sample_app
         target: /run/secrets/chassis/db-password
+      - source: svc-sample
+        target: /run/secrets/chassis/kafka-password
     volumes:
       - type: bind
         source: ./platform/index.json
@@ -237,14 +239,16 @@ services:
     labels:
       setpiece.config-hash: e230a9dda05aab17842f6df7a89b8ad353b38c286a6f52af08be8c19e1f86ce9
   kafka-init:
-    secrets: []
+    secrets:
+      - source: svc-sample
+        target: /run/secrets/svc-sample
     volumes:
       - type: bind
         source: ./kafka/init.sh
         target: /kafka/init.sh
         read_only: true
     labels:
-      setpiece.config-hash: 20c16f98555962a78caf178d5f9445e5da9ad5ecf43b0802606b3d0316ef5ea1
+      setpiece.config-hash: de5b72caef1a09f87432302bbf1819c56be398565f92e5368a70a4c89993697e
   connect:
     secrets:
       - source: sample_cdc
@@ -262,3 +266,5 @@ secrets:
     file: ./secrets/sample_cdc.scram
   sample_cdc:
     file: ./secrets/sample_cdc
+  svc-sample:
+    file: ./secrets/svc-sample

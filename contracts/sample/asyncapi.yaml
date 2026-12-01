@@ -90,3 +90,8 @@ operations:
     action: send
     channel:
       $ref: "#/channels/ev.sample.example"
+  subscribe.sample.example:
+    action: receive
+    channel:
+      $ref: "#/channels/ev.sample.example"
+    summary: inTransaction subscription
