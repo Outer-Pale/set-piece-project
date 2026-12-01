@@ -61,8 +61,31 @@ function keycloakService(): unknown {
   };
 }
 
+export class DuplicateRouteError extends Error {
+  constructor(method: string, path: string, first: string, second: string) {
+    super(`${method} ${path} is declared by both ${first} and ${second}; Kong would route it to only one of them`);
+    this.name = 'DuplicateRouteError';
+  }
+}
+
+/** Two services may not serve the same method and path; parameter names do not make a path different. */
+function assertNoDuplicateRoutes(declarations: Declarations[]): void {
+  const seen = new Map<string, string>();
+  for (const d of declarations) {
+    for (const r of servedRoutes(d)) {
+      const key = `${r.method} ${r.path.replace(/\{[^}/]*\}/g, '{}')}`;
+      const first = seen.get(key);
+      if (first !== undefined && first !== d.service.name) {
+        throw new DuplicateRouteError(r.method, r.path, first, d.service.name);
+      }
+      seen.set(key, d.service.name);
+    }
+  }
+}
+
 /** kong/kong.yaml for Kong 3.9 DB-less, from declarations. Plugin order is by Kong priority, not list order. */
 export function buildKong(declarations: Declarations[]): string {
+  assertNoDuplicateRoutes(declarations);
   const upstreams: unknown[] = [];
   const services: unknown[] = [];
   for (const d of declarations) {

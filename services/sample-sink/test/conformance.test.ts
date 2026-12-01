@@ -1,0 +1,85 @@
+import { fileURLToPath } from "node:url";
+import { createChassisLogger, createLifecycle } from "@outer-pale/chassis-core";
+import { createIdempotencyStore, migrate, type Db } from "@outer-pale/chassis-db";
+import type { EventsTrx } from "@outer-pale/chassis-events";
+import { http } from "@outer-pale/chassis-http";
+import { conformance, TEST_ISSUER, type ConformanceConnection, type EventProbeContext } from "@outer-pale/chassis-testing";
+import type { DB } from "../src/db-types.ts";
+import { db as serviceDb, examples, openDb } from "../src/db.ts";
+import { exampleCreated } from "../src/events/example.ts";
+import { routes } from "../src/routes/index.ts";
+
+const serviceDir = fileURLToPath(new URL("..", import.meta.url));
+const chassisMigrationsDir = fileURLToPath(new URL("../node_modules/@outer-pale/chassis-db/migrations", import.meta.url));
+const settings = (c: ConformanceConnection) => ({ host: c.host, port: c.port, poolMax: 2, connectTimeoutMs: 5000, idleInTransactionTimeoutMs: 20000, defaultStatementTimeoutMs: 10000 });
+
+let db: Db<DB> | undefined;
+
+// The events checks run the service's own code: its db(), its aggregate and its declared event, in a db.tx that carries the
+// caller the suite names (D-32). createDb does not carry the extension's types, so the handle is cast to the one with `publish`.
+const asCaller = (ctx: EventProbeContext) => ({ caller: ctx.caller });
+
+conformance(
+  {
+    name: "sample-sink",
+    routes,
+    build: async (jwks, conn) => {
+      if (conn === undefined) throw new Error("the conformance suite gave no database connection");
+      db = openDb({ service: "sample-sink", settings: settings(conn), password: conn.password });
+      const app = await http({
+        routes,
+        logger: createChassisLogger({ service: "sample-sink", write: () => undefined }),
+        auth: { audience: "sample-sink", issuer: TEST_ISSUER, jwksUrl: jwks.url },
+        lifecycle: createLifecycle(),
+        db: createIdempotencyStore(db),
+      });
+      return {
+        inject: (options) => app.inject(options as never) as never,
+        close: async () => {
+          await app.close();
+          await db?.destroy();
+        },
+      };
+    },
+  },
+  {
+    routes: [{ method: "GET", url: "/v1/sink/examples" }],
+    database: {
+      migrationsDir: `${serviceDir}migrations`,
+      chassisMigrationsDir,
+      // The suite calls this once, as the service's owner role, on its own Postgres.
+      migrate: (owner) => migrate({ service: "sample-sink", settings: settings(owner), password: owner.password, serviceDir }),
+    },
+    events: {
+      probes: {
+        // One change that publishes the one event it declares.
+        create: (ctx) =>
+          serviceDb().tx(asCaller(ctx), async (plain) => {
+            const trx = plain as EventsTrx<DB>;
+            const created = await trx.create(examples, { name: "event-probe" });
+            await trx.publish(created, exampleCreated.type, { id: (created.row as { id: string }).id, name: "event-probe", version: created.version });
+          }),
+        // An event type the service never declared: the write must be refused.
+        writeUndeclared: (ctx) =>
+          serviceDb().tx(asCaller(ctx), async (plain) => {
+            const trx = plain as EventsTrx<DB>;
+            const created = await trx.create(examples, { name: "undeclared-probe" });
+            await trx.publish(created, "sample-sink.example.undeclared.v1", { id: (created.row as { id: string }).id });
+          }),
+        // A change with no event: the commit must be refused (A-6).
+        changeWithoutEvent: (ctx) =>
+          serviceDb().tx(asCaller(ctx), async (plain) => {
+            const trx = plain as EventsTrx<DB>;
+            await trx.create(examples, { name: "silent-probe" });
+          }),
+      },
+    },
+    aggregate: {
+      table: "examples",
+      columns: { name: "seeded" },
+      read: { method: "GET", url: "/v1/sink/examples/{id}" },
+      change: { method: "PATCH", url: "/v1/sink/examples/{id}", payload: { name: "renamed" } },
+      create: { method: "POST", url: "/v1/sink/examples", payload: { name: "created" } },
+    },
+  },
+);

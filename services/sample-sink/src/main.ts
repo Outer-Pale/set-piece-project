@@ -1,0 +1,31 @@
+import { defineService } from "@outer-pale/chassis-core";
+import { createIdempotencyStore } from "@outer-pale/chassis-db";
+import { startEvents } from "@outer-pale/chassis-events";
+import { http, routeMeta } from "@outer-pale/chassis-http";
+import { Config } from "./config.ts";
+import { forEvents, openDb, readDbPassword } from "./db.ts";
+import { ev } from "./events/example.ts";
+import { routes } from "./routes/index.ts";
+import { subscriptionsFor } from "./subscriptions.ts";
+
+const service = defineService({
+  name: "sample-sink",
+  config: { schema: Config, file: new URL("../config/config.yaml", import.meta.url).pathname },
+  http: { routes: routeMeta(routes) },
+  database: { poolMax: 10 },
+  events: ev.declaration,
+});
+
+// The service is ready once it listens and its database is reachable and migrated; /livez and /readyz exist from the start.
+const { config, logger, lifecycle, platformIndex } = await service.start();
+const db = openDb({ service: "sample-sink", settings: config.settings.db, password: readDbPassword(), lifecycle });
+const app = await http({
+  routes,
+  logger,
+  auth: { audience: "sample-sink", ...config.settings.auth },
+  lifecycle,
+  db: createIdempotencyStore(db),
+});
+// Subscriptions start in the background and Kafka shows in /readyz without ever failing it; with none, nothing connects.
+startEvents({ service: "sample-sink", db: forEvents(db), lifecycle, subscriptions: subscriptionsFor(platformIndex()) });
+await app.listen({ port: 8080, host: "0.0.0.0" });

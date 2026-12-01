@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
-import { buildKong } from '../kong.ts';
+import { buildKong, DuplicateRouteError } from '../kong.ts';
 import { loadDeclarations } from '../inputs.ts';
 
 const here = import.meta.dirname;
@@ -36,5 +36,28 @@ describe('a path that Kong cannot compile is refused at generation time', () => 
       return; // refused: right
     }
     expect(out).not.toMatch(/\(\?<id>[^)]*\)[^"]*\(\?<id>/);
+  });
+});
+
+describe('two services may not declare the same method and path', () => {
+  const two = (secondPath: string) => {
+    const a = structuredClone(base);
+    a.http.routes = [r('/v1/examples')];
+    const b = structuredClone(base);
+    b.service.name = 'sample-sink';
+    b.http.routes = [r(secondPath)];
+    return loadDeclarations([
+      { path: 'sample.json', text: JSON.stringify(a) },
+      { path: 'sample-sink.json', text: JSON.stringify(b) },
+    ]);
+  };
+
+  it('refuses duplicate method and path, naming both services', () => {
+    expect(() => buildKong(two('/v1/examples'))).toThrow(DuplicateRouteError);
+    expect(() => buildKong(two('/v1/examples'))).toThrow(/sample.*sample-sink|sample-sink.*sample/);
+  });
+
+  it('accepts the same method on different paths', () => {
+    expect(() => buildKong(two('/v1/sink/examples'))).not.toThrow();
   });
 });
