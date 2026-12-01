@@ -111,6 +111,36 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Problem
   /v1/examples/{id}:
+    delete:
+      operationId: deleteV1ExamplesById
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  id:
+                    type: string
+                  version:
+                    type: number
+                required:
+                  - id
+                  - version
+                type: object
+          description: Response 200
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Problem
     get:
       operationId: getV1ExamplesById
       parameters:
