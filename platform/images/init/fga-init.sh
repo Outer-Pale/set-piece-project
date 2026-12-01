@@ -47,9 +47,15 @@ auth_curl() {
   printf 'header = "Authorization: Bearer %s"\n' "$key" | curl -sS --fail-with-body --max-time 20 -K - "$@"
 }
 
-# The model in a form that compares equal however it was produced.
+# The model in a form that compares equal however it was produced. The real server returns every protobuf default
+# (condition "", module "", source_info null, object "", an empty metadata.relations) that the fga CLI's JSON and
+# fga/model.json leave out (plan 05-23, found against OpenFGA v1.23.0), so empty strings and nulls are dropped from both
+# sides, and so is an empty metadata.relations. Meaningful empty objects such as `this: {}` stay.
 normalise() {
-  jq -S '{schema_version, type_definitions: (.type_definitions | sort_by(.type)), conditions: (.conditions // {})}'
+  jq -S '
+    {schema_version, type_definitions: (.type_definitions | sort_by(.type)), conditions: (.conditions // {})}
+    | walk(if type == "object" then with_entries(select(.value != "" and .value != null)) else . end)
+    | .type_definitions |= map(if (.metadata.relations? == {}) then del(.metadata.relations) else . end)'
 }
 
 # 1. The store: find by exact name, or create. Two or more is a refusal.
@@ -112,6 +118,7 @@ else
   [ -z "$have_raw" ] || have=$(normalise <<<"$have_raw")
   if [ "$have" != "$want" ]; then
     echo "fga-init: the stored model differs from $model_json after the write; refusing" >&2
+    diff <(jq . <<<"$want") <(jq . <<<"$have") >&2 || true
     exit 4
   fi
 fi
