@@ -1,5 +1,42 @@
 {
-  "calls": [],
+  "authz": {
+    "model": "src/authz/model.fga",
+    "relations": [
+      {
+        "relation": "tenant",
+        "sensitive": false,
+        "type": "sample_example"
+      },
+      {
+        "relation": "owner",
+        "sensitive": false,
+        "type": "sample_example"
+      },
+      {
+        "relation": "viewer",
+        "sensitive": false,
+        "type": "sample_example"
+      },
+      {
+        "relation": "can_read",
+        "sensitive": false,
+        "type": "sample_example"
+      },
+      {
+        "relation": "can_change",
+        "sensitive": true,
+        "type": "sample_example"
+      },
+      {
+        "relation": "can_share",
+        "sensitive": true,
+        "type": "sample_example"
+      }
+    ]
+  },
+  "calls": [
+    "permissions"
+  ],
   "database": {
     "poolMax": 10
   },
@@ -17,10 +54,16 @@
       {
         "major": 1,
         "rev": 1,
+        "type": "sample.audit.refusal.v1"
+      },
+      {
+        "major": 1,
+        "rev": 1,
         "type": "sample.audit.fixture.v1"
       }
     ],
     "commandTargets": [
+      "permissions",
       "sample-sink"
     ],
     "commands": [],
@@ -108,6 +151,24 @@
         "path": "/v1/examples/{id}",
         "public": false,
         "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "POST",
+        "path": "/v1/examples/{id}/viewers",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "DELETE",
+        "path": "/v1/examples/{id}/viewers/{user}",
+        "public": false,
+        "timeoutMs": 15000
       }
     ]
   },
@@ -117,5 +178,8 @@
     "chassisVersion": "0.1.7",
     "name": "sample"
   },
-  "uses": []
+  "uses": [
+    "edge-auth",
+    "permissions"
+  ]
 }

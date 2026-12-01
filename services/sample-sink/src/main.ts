@@ -3,7 +3,7 @@ import { createIdempotencyStore } from "@outer-pale/chassis-db";
 import { startEvents } from "@outer-pale/chassis-events";
 import { http, routeMeta } from "@outer-pale/chassis-http";
 import { Config } from "./config.ts";
-import { forEvents, openDb, readDbPassword } from "./db.ts";
+import { openDb, readDbPassword } from "./db.ts";
 import { ev } from "./events/example.ts";
 import { routes } from "./routes/index.ts";
 import { subscriptionsFor } from "./subscriptions.ts";
@@ -27,5 +27,5 @@ const app = await http({
   db: createIdempotencyStore(db),
 });
 // Subscriptions start in the background and Kafka shows in /readyz without ever failing it; with none, nothing connects.
-startEvents({ service: "sample-sink", db: forEvents(db), lifecycle, subscriptions: subscriptionsFor(platformIndex()) });
+startEvents({ service: "sample-sink", db, lifecycle, subscriptions: subscriptionsFor(platformIndex()) });
 await app.listen({ port: 8080, host: "0.0.0.0" });

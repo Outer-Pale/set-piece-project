@@ -39,7 +39,3 @@ export function readDbPassword(secretsRoot = "/run/secrets/chassis"): string {
   return readFileSync(join(secretsRoot, DB_PASSWORD_SECRET), "utf8");
 }
 
-/** chassis-events takes the untyped `Db`, and a `Db<DB>` is not assignable to it; it only runs transactions, so the cast is safe. */
-export function forEvents(database: Db<DB>): Db {
-  return database as unknown as Db;
-}

@@ -1,6 +1,6 @@
 import { migrateOptionsFromEnv } from "@outer-pale/chassis-db";
 import type { RedriveWiring } from "@outer-pale/chassis-events";
-import { forEvents, openDb } from "./db.ts";
+import { openDb } from "./db.ts";
 import { subscriptionsFor } from "./subscriptions.ts";
 
 /**
@@ -10,5 +10,5 @@ import { subscriptionsFor } from "./subscriptions.ts";
  */
 export function wiring(): RedriveWiring {
   const { settings, password } = migrateOptionsFromEnv({ service: "sample-sink", serviceDir: "." });
-  return { db: forEvents(openDb({ service: "sample-sink", settings, password })), handlers: subscriptionsFor().flatMap((s) => s.handlers) };
+  return { db: openDb({ service: "sample-sink", settings, password }), handlers: subscriptionsFor().flatMap((s) => s.handlers) };
 }

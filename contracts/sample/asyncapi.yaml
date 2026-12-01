@@ -40,6 +40,22 @@ channels:
           required:
             - exampleId
           type: object
+      sample.audit.refusal.v1:
+        name: sample.audit.refusal.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            action:
+              type: string
+            object:
+              type: string
+            reason:
+              type: string
+          required:
+            - action
+            - object
+            - reason
+          type: object
   ev.sample.example:
     address: ev.sample.example
     messages:
