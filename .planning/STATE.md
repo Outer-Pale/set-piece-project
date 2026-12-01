@@ -52,6 +52,7 @@ Decisions are logged in PROJECT.md Key Decisions. All 29 master ADRs are locked.
 
 ### Pending Todos
 
+None.
 
 ### Blockers/Concerns
 
