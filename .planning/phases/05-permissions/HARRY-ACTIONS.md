@@ -65,13 +65,25 @@ Phase 1 is not on this branch. When it merges, check these against its real file
       - ./generated:/generated         # writable by uid 65532
   ```
 
-  The stand-in's OpenFGA uses the memory datastore. The host's OpenFGA uses a Postgres datastore behind `openfga-migrate` (Phase 1); `fga-init` only needs its HTTP URL and the preshared key file, so nothing else changes. The OpenFGA healthcheck that worked in CI is `["CMD", "/usr/local/bin/grpc_health_probe", "-addr=localhost:8081"]`.
+  The stand-in's OpenFGA uses a Postgres datastore behind its own `openfga-migrate` since plan 05-29 (the memory datastore came back empty after a restart). The host's OpenFGA uses a Postgres datastore behind `openfga-migrate` (Phase 1); `fga-init` only needs its HTTP URL and the preshared key file, so nothing else changes. The OpenFGA healthcheck that worked in CI is `["CMD", "/usr/local/bin/grpc_health_probe", "-addr=localhost:8081"]`.
 - `fga/modules/<svc>.fga` are generated copies (plan 05-23): the real fga CLI refuses `../` in `fga.mod`, so the generator copies each service's model module there; `node platform/generate/main.ts --check` covers them.
 - `scripts/up` step 2 runs `fga-init` only when `fga/fga.mod` exists (D-01).
 - `secrets-init` creates an empty `generated/fga.env` (so `env_file` has a file on a first run) and calls `scripts/service-secrets.mjs` (plan 05-20).
 - The OpenFGA key file name `openfga-key` (RESEARCH A6): if Phase 1's secret has another name, change `FGA_KEY_FILE`'s default or the Compose entry's mount, not both.
 - `scripts/authz-check` (plan 05-30) assumes these host names; set the variable if Phase 1 differs. Kong's certificate `secrets/kong-tls.crt` (`EDGE_CACERT`), the test password `secrets/keycloak-test-password` (`EDGE_TEST_PASSWORD_FILE`), edge-auth's key file `secrets/edge_auth_signing_key` (`EDGE_AUTH_SIGNING_KEY_FILE`), the Postgres superuser secret `/run/secrets/postgres_password` in the postgres container (`PG_SUPERUSER_SECRET`), `generated/fga.env` (`FGA_ENV_FILE`), and the Compose service names `permissions`, `sample`, `sample-sink`, `edge-auth`, `postgres`, `fga-init`.
 - The host realm must be imported from the current `keycloak/realm.test.json`: plan 05-30 added the second dev-tenant user `test-dev-2` (same test password), which the host authz tests use as their second person.
+
+## Gaps found during the run (not in any plan)
+
+Each is recorded where it was found; none blocks the draft PR. They need a follow-up plan or your call.
+
+- **Final refusals outside the live consumer loop** (05-09, 05-11): the retry timer, `redrive` and outsideTransaction handlers still treat a `FINAL_REFUSAL` as an ordinary failure, so such a record would park instead of being marked handled. permissions' subscriber (05-27) refuses without throwing, so it is not affected today. Needs a small chassis plan.
+- **No conformance test for `permissions`** (05-24, 05-25): `conformance()` needs a read route with an ETag, and permissions has only `POST /v1/grants` and `POST /v1/revokes`. Either add a read route or a conformance mode for write-only services.
+- **`testcontainers` is not declared** (05-27, `deferred-items.md`): chassis-testing loads it lazily and no Setpiece service declares it, so the first `services` run after the D-13 grant may fail with "Cannot find package 'testcontainers'" in the Kafka and Postgres container tests.
+- **Test stubs accept any header** (OUT-328): the template's `authz-rig.ts.jinja` stub and `services/sample/test/authz-rig.ts` accept any token header, which is why the wrong-header bug reached 0.1.7. The template also still names 0.1.7 in `template-check.yml`, `pages.yml` and `declarations.json.jinja`. A template v6 change should fix both.
+- **`platform/e2e/edge-to-sample.test.ts` is stale** (05-28): run locally, sample exits at start-up; it was moved to the vitest project `local`, not fixed.
+- **Chain job flake** (05-29): Kafka died once mid-run in the CI stand-in and passed on one rerun. If it recurs, look at Kafka's 1 GB `mem_limit` in `platform/chain/ci/compose.chain.yaml`.
+- **Merged remote branches** on `Outer-Pale/chassis` (`claude/05-14-…`, `claude/05-15-…`, `claude/05-16-…`, `claude/05-17-…` and the OUT-328 branches): this session's proxy refuses branch deletion; delete them if you like.
 
 ## After the OUT-198 merge
 
