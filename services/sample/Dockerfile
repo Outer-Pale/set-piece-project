@@ -19,6 +19,7 @@ WORKDIR /app
 COPY --from=build /out/ /app/
 # sample's own event schemas: its subscription checks every record against them (src/subscriptions.ts).
 COPY --from=build /repo/contracts/sample/schemas /app/contracts/sample/schemas
+COPY --from=build /repo/contracts/sample-sink/schemas /app/contracts/sample-sink/schemas
 USER nonroot
 EXPOSE 8080
 HEALTHCHECK --interval=5s --timeout=3s --start-period=60s --retries=3 \

@@ -1,5 +1,6 @@
 import { defineEvent, events } from "@outer-pale/chassis-events";
 import Type from "typebox";
+import { fixtureAudit, SINK, sinkSchemasDir } from "./fixture.ts";
 
 const State = Type.Object({ id: Type.String(), name: Type.String(), version: Type.Number() });
 const Gone = Type.Object({ id: Type.String(), version: Type.Number() });
@@ -18,6 +19,8 @@ export const ev = events({
   service: "sample",
   schemaBase: "https://outer-pale.github.io/set-piece-project",
   aggregates: ["example"],
+  audits: [fixtureAudit],
+  commandTargets: { [SINK]: { schemasDir: sinkSchemasDir } },
   types: [exampleCreated, exampleChanged, exampleDeleted],
   subscriptions: [
     { subscriber: "sample.example", topic: "ev.sample.example", mode: "inTransaction", types: [exampleCreated.type, exampleChanged.type, exampleDeleted.type] },

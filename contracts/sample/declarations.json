@@ -13,9 +13,16 @@
         "major": 1,
         "rev": 1,
         "type": "sample.audit.discard.v1"
+      },
+      {
+        "major": 1,
+        "rev": 1,
+        "type": "sample.audit.fixture.v1"
       }
     ],
-    "commandTargets": [],
+    "commandTargets": [
+      "sample-sink"
+    ],
     "commands": [],
     "schemaBase": "https://outer-pale.github.io/set-piece-project",
     "subscriptions": [

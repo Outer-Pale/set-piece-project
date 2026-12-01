@@ -30,6 +30,16 @@ channels:
             - kafkaOffset
             - ceId
           type: object
+      sample.audit.fixture.v1:
+        name: sample.audit.fixture.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            exampleId:
+              type: string
+          required:
+            - exampleId
+          type: object
   ev.sample.example:
     address: ev.sample.example
     messages:

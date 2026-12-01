@@ -17,6 +17,7 @@
     "@outer-pale/chassis-db": "catalog:",
     "@outer-pale/chassis-events": "catalog:",
     "@outer-pale/chassis-http": "catalog:",
+    "@outer-pale/sample-sink-contract": "workspace:*",
     "kysely": "catalog:",
     "typebox": "catalog:"
   },
