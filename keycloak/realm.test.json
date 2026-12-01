@@ -201,8 +201,11 @@
           "value": "$(file:UTF-8:/run/secrets/keycloak-test-password)"
         }
       ],
+      "email": "test-dev@example.test",
       "emailVerified": true,
       "enabled": true,
+      "firstName": "Test",
+      "lastName": "test-dev",
       "username": "test-dev"
     },
     {
@@ -213,8 +216,11 @@
           "value": "$(file:UTF-8:/run/secrets/keycloak-test-password)"
         }
       ],
+      "email": "test-unknown@example.test",
       "emailVerified": true,
       "enabled": true,
+      "firstName": "Test",
+      "lastName": "test-unknown",
       "username": "test-unknown"
     },
     {
@@ -225,8 +231,11 @@
           "value": "$(file:UTF-8:/run/secrets/keycloak-test-password)"
         }
       ],
+      "email": "test-nil@example.test",
       "emailVerified": true,
       "enabled": true,
+      "firstName": "Test",
+      "lastName": "test-nil",
       "username": "test-nil"
     },
     {
@@ -237,8 +246,11 @@
           "value": "$(file:UTF-8:/run/secrets/keycloak-test-password)"
         }
       ],
+      "email": "test-two-ids@example.test",
       "emailVerified": true,
       "enabled": true,
+      "firstName": "Test",
+      "lastName": "test-two-ids",
       "username": "test-two-ids"
     },
     {
@@ -249,8 +261,11 @@
           "value": "$(file:UTF-8:/run/secrets/keycloak-test-password)"
         }
       ],
+      "email": "test-no-org@example.test",
       "emailVerified": true,
       "enabled": true,
+      "firstName": "Test",
+      "lastName": "test-no-org",
       "username": "test-no-org"
     },
     {
@@ -261,8 +276,11 @@
           "value": "$(file:UTF-8:/run/secrets/keycloak-test-password)"
         }
       ],
+      "email": "test-two-orgs@example.test",
       "emailVerified": true,
       "enabled": true,
+      "firstName": "Test",
+      "lastName": "test-two-orgs",
       "username": "test-two-orgs"
     }
   ]

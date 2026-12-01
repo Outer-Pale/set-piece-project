@@ -163,6 +163,10 @@ export function buildTestRealm(tenants: Tenants): Record<string, unknown> {
     username,
     enabled: true,
     emailVerified: true,
+    // Keycloak's user profile requires these; without them login fails with "Account is not fully set up".
+    firstName: 'Test',
+    lastName: username,
+    email: `${username}@example.test`,
     credentials: [{ type: 'password', value: TEST_PASSWORD_SUBSTITUTION, temporary: false }],
   }));
 
