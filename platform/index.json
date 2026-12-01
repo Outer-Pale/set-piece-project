@@ -1,6 +1,9 @@
 {
   "ownedTypes": {},
   "senders": {
+    "permissions": [
+      "sample"
+    ],
     "sample-sink": [
       "sample"
     ]

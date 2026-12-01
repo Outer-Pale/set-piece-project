@@ -18,6 +18,11 @@ acl() {
   "$KAFKA_BIN/kafka-acls.sh" --bootstrap-server "$BOOTSTRAP" --command-config "$ADMIN_CONFIG" --add "$@"
 }
 
+# permissions
+topic ev.permissions.relationship 3 retention.ms=-1,retention.bytes=-1
+topic audit.permissions 1 retention.ms=-1,retention.bytes=-1
+topic __debezium-heartbeat.cdc.permissions 1 retention.ms=3600000
+acl --allow-principal User:connect-producer --operation Write --operation Describe --topic __debezium-heartbeat.cdc.permissions
 # sample
 topic ev.sample.example 3 retention.ms=-1,retention.bytes=-1
 topic audit.sample 1 retention.ms=-1,retention.bytes=-1
@@ -30,6 +35,7 @@ topic __debezium-heartbeat.cdc.sample-sink 1 retention.ms=3600000
 acl --allow-principal User:connect-producer --operation Write --operation Describe --topic __debezium-heartbeat.cdc.sample-sink
 
 # commands
+topic cmd.permissions 1 retention.ms=2592000000
 topic cmd.sample-sink 1 retention.ms=2592000000
 
 # svc-sample
