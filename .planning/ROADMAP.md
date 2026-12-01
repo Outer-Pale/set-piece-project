@@ -158,7 +158,52 @@ Plans:
   3. A read returns an `ETag`; a change at a stale version gets 412 and a change without `If-Match` gets 428.
   4. A retried create with the same `Idempotency-Key` replays the stored response; a running twin gets 409 and a changed body gets 422.
   5. `sample`'s migrations run in their own container before it starts, and `sample` reports not ready while either migration track is behind.
-**Plans**: TBD
+**Plans**: 22 plans (11 waves; chassis and Setpiece tracks in parallel until the 0.1.4 release in wave 7; Harry's only stop is host availability in wave 10; the phase ships as one Setpiece PR in wave 11)
+
+Plans:
+**Wave 1**
+- [ ] 03-01-PLAN.md — (wave 1) chassis-db foundation: pool, db.tx with the tenant, and a Postgres 18 test fixture
+- [ ] 03-02-PLAN.md — (wave 1) Declarations gain the database field, and create or change routes must declare idempotency
+- [ ] 03-03-PLAN.md — (wave 1) Lint: no raw database path outside chassis-db
+- [ ] 03-04-PLAN.md — (wave 1) SCRAM verifiers and the database secrets for each service
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 03-05-PLAN.md — (wave 2) chassis migrate: two tracks, revokes, ahead, behind and diverged
+- [ ] 03-06-PLAN.md — (wave 2) ETag and If-Match in chassis-http, with the published precondition Problem codes
+- [ ] 03-07-PLAN.md — (wave 2) The generator writes the Postgres init SQL and the pg_hba allowlist, and checks the pool sum
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 03-08-PLAN.md — (wave 3) trx.change: one-statement version check, delete as a change, one aggregate per transaction, afterCommit
+- [ ] 03-09-PLAN.md — (wave 3) Migration file gates: squawk on the four rules, released files immutable, additive-only
+- [ ] 03-10-PLAN.md — (wave 3) pg-init-services proven on Postgres 18: idempotent, SCRAM only, roles fenced to their own database
+- [ ] 03-11-PLAN.md — (wave 3) Compose entries for pg-init-services and a migrate container per database service
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 03-12-PLAN.md — (wave 4) Idempotency, part 1: key scope, short read, replay with headers, 422 and 400
+- [ ] 03-13-PLAN.md — (wave 4) Reconcile with Phase 1's base stack: database secrets, connection caps and hash labels
+- [ ] 03-14-PLAN.md — (wave 4) The host check scripts: data-check and k6-check
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 03-15-PLAN.md — (wave 5) Idempotency, part 2: running twin 409, the 23505 replay, rollback frees the key, afterCommit order
+- [ ] 03-16-PLAN.md — (wave 5) conformance() grows the tenancy, ETag and route-declaration checks
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 03-17-PLAN.md — (wave 6) Readiness tracks the database and both migration tracks
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 03-18-PLAN.md — (wave 7) Release chassis 0.1.4 with the Phase 3 packages
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 03-19-PLAN.md — (wave 8) Service template v3: a migration, an aggregate, and the database checks in template CI
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 03-20-PLAN.md — (wave 9) sample on template v3 and chassis 0.1.4, with its database in the generated platform files
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 03-21-PLAN.md — (wave 10) Host run: tenant data on harry-msi-server, and the Phase 3 exit evidence
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 03-22-PLAN.md — (wave 11) Ship Phase 3: jit:run and the one PR for OUT-196
 
 ### Phase 4: Events through the outbox
 **Goal**: `sample` publishes an event only when its transaction commits, consumers handle duplicates, forgeries and poison messages without loss, and a lost replication slot can be recovered.
@@ -233,7 +278,7 @@ Plans:
 |-------|----------------|--------|-----------|
 | 1. Host and gateway proven | 0/TBD | Not started | - |
 | 2. A person reaches a chassis service through the edge | 0/31 | Not started | - |
-| 3. Tenant-scoped data | 0/TBD | Not started | - |
+| 3. Tenant-scoped data | 0/22 | Not started | - |
 | 4. Events through the outbox | 0/TBD | Not started | - |
 | 5. Permissions | 0/TBD | Not started | - |
 | 6. Failure behaviour and alerts | 0/TBD | Not started | - |
