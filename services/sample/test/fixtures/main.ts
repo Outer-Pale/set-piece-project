@@ -8,6 +8,7 @@ import { forEvents, openDb, readDbPassword } from "../../src/db.ts";
 import { ev } from "../../src/events/example.ts";
 import { routes as realRoutes } from "../../src/routes/index.ts";
 import { subscriptions } from "../../src/subscriptions.ts";
+import { configureFaults } from "../../src/testing/faults.ts";
 import { fixtureRoutes } from "./routes.ts";
 
 const routes = [...realRoutes, ...fixtureRoutes];
@@ -21,6 +22,7 @@ const service = defineService({
 });
 
 const { config, logger, lifecycle } = await service.start();
+configureFaults(config.settings.testing);
 const db = openDb({ service: "sample", settings: config.settings.db, password: readDbPassword(), lifecycle });
 const app = await http({
   routes,

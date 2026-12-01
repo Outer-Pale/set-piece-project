@@ -19,4 +19,7 @@ export const ev = events({
   schemaBase: "https://outer-pale.github.io/set-piece-project",
   aggregates: ["example"],
   types: [exampleCreated, exampleChanged, exampleDeleted],
+  subscriptions: [
+    { subscriber: "sample.example", topic: "ev.sample.example", mode: "inTransaction", types: [exampleCreated.type, exampleChanged.type, exampleDeleted.type] },
+  ],
 });

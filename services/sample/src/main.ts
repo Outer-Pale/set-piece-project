@@ -7,6 +7,7 @@ import { forEvents, openDb, readDbPassword } from "./db.ts";
 import { ev } from "./events/example.ts";
 import { routes } from "./routes/index.ts";
 import { subscriptions } from "./subscriptions.ts";
+import { configureFaults } from "./testing/faults.ts";
 
 const service = defineService({
   name: "sample",
@@ -18,6 +19,7 @@ const service = defineService({
 
 // The service is ready once it listens and its database is reachable and migrated; /livez and /readyz exist from the start.
 const { config, logger, lifecycle } = await service.start();
+configureFaults(config.settings.testing);
 const db = openDb({ service: "sample", settings: config.settings.db, password: readDbPassword(), lifecycle });
 const app = await http({
   routes,
