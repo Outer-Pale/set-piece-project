@@ -93,7 +93,8 @@ function connectorEntry(d: Declarations, readFile: (path: string) => string): Re
   dependsOn.connect = { condition: 'service_healthy' };
   return {
     image: '${IMAGE_INIT:?}',
-    command: ['connector-up.sh', `cdc-${name}`, `/${file}`],
+    // The init image's ENTRYPOINT is connector-up.sh, so the command is only its two arguments (found by the 04-26 chain job).
+    command: [`cdc-${name}`, `/${file}`],
     restart: quoted('no'),
     networks: ['data'],
     depends_on: dependsOn,

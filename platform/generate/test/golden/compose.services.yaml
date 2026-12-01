@@ -150,7 +150,6 @@ services:
   sample-connector:
     image: ${IMAGE_INIT:?}
     command:
-      - connector-up.sh
       - cdc-sample
       - /connect/sample.json
     restart: "no"

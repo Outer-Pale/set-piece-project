@@ -150,7 +150,6 @@ services:
   sample-connector:
     image: ${IMAGE_INIT:?}
     command:
-      - connector-up.sh
       - cdc-sample
       - /connect/sample.json
     restart: "no"
@@ -283,7 +282,6 @@ services:
   sample-sink-connector:
     image: ${IMAGE_INIT:?}
     command:
-      - connector-up.sh
       - cdc-sample-sink
       - /connect/sample-sink.json
     restart: "no"

@@ -40,7 +40,8 @@ describe('tracer: connector entry for sample (D-21, E7-G-7)', () => {
   });
   it('runs connector-up.sh from the pinned-or-required init image on the data network only', () => {
     expect(c.image).toBe('${IMAGE_INIT:?}');
-    expect(c.command).toEqual(['connector-up.sh', 'cdc-sample', '/connect/sample.json']);
+    // The image's ENTRYPOINT is connector-up.sh; a command that repeated it gave the script three arguments and a usage error.
+    expect(c.command).toEqual(['cdc-sample', '/connect/sample.json']);
     expect(c.networks).toEqual(['data']);
     expect(c.restart).toBe('no');
     expect(c.environment).toEqual({ CONNECT_URL: 'http://connect:8083', CONNECTOR_TIMEOUT_S: '120' });
