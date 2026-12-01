@@ -79,6 +79,13 @@ export function loadDeclarations(files: DeclarationsFile[]): Declarations[] {
         errors.push(`${file.path}/http/routes/${i}: public routes are refused (design-checkpoint 4.6)`);
       }
     });
+    d.http.routes.forEach((r, i) => {
+      if (r.acceptsOnBehalfOf !== undefined && d.service.name !== 'permissions') {
+        errors.push(
+          `${file.path}/http/routes/${i}: service "${d.service.name}" route ${r.method} ${r.path} sets acceptsOnBehalfOf; only permissions may (design-checkpoint 4.6)`,
+        );
+      }
+    });
     out.push(d);
   }
   const seen = new Set<string>();

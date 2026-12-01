@@ -3,7 +3,7 @@ import { join, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { buildClients } from '../clients.ts';
-import { loadDeclarations, readDeclarationFiles, servedRoutes, type Declarations } from '../inputs.ts';
+import { DeclarationsError, loadDeclarations, readDeclarationFiles, servedRoutes, type Declarations } from '../inputs.ts';
 import { buildKong } from '../kong.ts';
 import { routeConstants } from './lua-decode.ts';
 
@@ -78,5 +78,34 @@ describe('kong.yaml and clients.json cannot drift (REQ-5.17)', () => {
   });
   it('writes schemaVersion 1', () => {
     expect(JSON.parse(buildClients([])).schemaVersion).toBe(1);
+  });
+});
+
+describe('permissions declarations (D-18, D-23)', () => {
+  it('on-behalf-of-only-permissions: a sample route with acceptsOnBehalfOf makes loadDeclarations throw', () => {
+    const sample = fixture('sample.json');
+    const doc = JSON.parse(sample.text);
+    doc.http.routes[0].acceptsOnBehalfOf = true;
+    const text = JSON.stringify(doc);
+    expect(() => loadDeclarations([{ ...sample, text }])).toThrow(DeclarationsError);
+    expect(() => loadDeclarations([{ ...sample, text }])).toThrow(/service "sample" route GET \/v1\/examples\/\{id\}/);
+  });
+  it('on-behalf-of-permissions-allowed: the permissions fixture loads', () => {
+    const [d] = loadDeclarations([fixture('permissions.json')]);
+    expect(d!.http.routes.every((r) => r.acceptsOnBehalfOf === true)).toBe(true);
+  });
+  it('service-routes-not-served: permissions routes reach neither kong.yaml nor the routes part of clients.json', () => {
+    const d = loadDeclarations([fixture('sample.json'), fixture('permissions.json')]);
+    const kong = buildKong(d);
+    const clients = JSON.parse(buildClients(d));
+    for (const path of ['/v1/grants', '/v1/revokes']) {
+      expect(kong).not.toContain(path);
+      expect(Object.keys(clients.routes).some((k) => k.endsWith(` ${path}`))).toBe(false);
+    }
+  });
+  it('calls-unknown-service-refused: calls naming a service with no declarations throws, naming it', () => {
+    const sample = fixture('sample.json');
+    const text = sample.text.replace('"calls": []', '"calls": ["ghost"]');
+    expect(() => buildClients(loadDeclarations([{ ...sample, text }]))).toThrow(/"ghost"/);
   });
 });
