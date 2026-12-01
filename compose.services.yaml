@@ -56,7 +56,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: 5ba9d0b23c2b1ad5c334f94ccbaaf17c8420288633596c3f709cd7181665a87c
+      setpiece.config-hash: 236203db40d00a0b05461c27e357e5ab79dda288ebc703c7bee87f8433a5d239
   sample:
     image: ${IMAGE_SAMPLE:?}
     restart: unless-stopped
@@ -94,6 +94,8 @@ services:
         mode: non-blocking
         tag: sample
     depends_on:
+      sample-connector:
+        condition: service_completed_successfully
       sample-migrate:
         condition: service_completed_successfully
     secrets:
@@ -143,9 +145,52 @@ services:
     secrets:
       - source: sample_owner
         target: /run/secrets/chassis/db-password
+  sample-connector:
+    image: ${IMAGE_INIT:?}
+    command:
+      - connector-up.sh
+      - cdc-sample
+      - /connect/sample.json
+    restart: "no"
+    networks:
+      - data
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      sample-migrate:
+        condition: service_completed_successfully
+      connect:
+        condition: service_healthy
+    environment:
+      CONNECT_URL: http://connect:8083
+      CONNECTOR_TIMEOUT_S: "120"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 64m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
+        mode: non-blocking
+        tag: sample-connector
+    volumes:
+      - type: bind
+        source: ./connect/sample.json
+        target: /connect/sample.json
+        read_only: true
+    labels:
+      setpiece.config-hash: f2237f7f3656ab06156ba104ab638834b276244298583916dfd3a5e107cae929
   kong:
     labels:
-      setpiece.config-hash: 981a9e91b4f9b0cedbb7229c8b87f2b392f9890c132ba0a8a3435c896362831e
+      setpiece.config-hash: 08fbc6142efdcf093eb7570f81d326160efc317cc84f4eaeb1bf03cca2773128
   pg-init-services:
     image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     entrypoint:
@@ -191,6 +236,19 @@ services:
         read_only: true
     labels:
       setpiece.config-hash: e230a9dda05aab17842f6df7a89b8ad353b38c286a6f52af08be8c19e1f86ce9
+  kafka-init:
+    secrets: []
+    volumes:
+      - type: bind
+        source: ./kafka/init.sh
+        target: /kafka/init.sh
+        read_only: true
+    labels:
+      setpiece.config-hash: 20c16f98555962a78caf178d5f9445e5da9ad5ecf43b0802606b3d0316ef5ea1
+  connect:
+    secrets:
+      - source: sample_cdc
+        target: /run/secrets/sample_cdc
 secrets:
   sample_owner:
     file: ./secrets/sample_owner
@@ -202,3 +260,5 @@ secrets:
     file: ./secrets/sample_app.scram
   sample_cdc_scram:
     file: ./secrets/sample_cdc.scram
+  sample_cdc:
+    file: ./secrets/sample_cdc
