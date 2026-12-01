@@ -220,7 +220,7 @@ Plans:
   4. Editing a committed schema revision fails CI.
   5. A quiet database's slot keeps moving, and a slot invalidated on purpose is recovered by the runbook with no event lost.
 **Gate**: **G3 (go or no-go for Harry).**
-**Plans**: 37 plans (23 waves; chassis and Setpiece tracks in parallel until the 0.1.6 release in wave 12; plan numbers are not wave order (04-32 to 04-37 were split out of earlier plans); Harry's stops are host availability and the GHCR pull in wave 21, and Pages, D-13, D-19, D-24 and gate G3 in wave 22; the phase ships as one Setpiece PR in wave 23)
+**Plans**: 37 plans (23 waves; chassis and Setpiece tracks in parallel until the 0.1.6 release in wave 12; plan numbers are not wave order (04-32 to 04-37 were split out of earlier plans); Harry's stops are host availability and the GHCR pull in wave 21, and Pages, D-13, D-19, D-24 and gate G3 in wave 22; the phase ships as one Setpiece PR in wave 23; Linear sub-issues: plan 04-NN is OUT-(253+NN), OUT-254 to OUT-290)
 
 Plans:
 **Wave 1**
