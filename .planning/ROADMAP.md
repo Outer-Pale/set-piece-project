@@ -60,16 +60,31 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
 **Plans**: 11 plans (waves 1 to 8; each ends with a host run on `harry-msi-server`)
 
 Plans:
+**Wave 1**
 - [ ] 01-01-PLAN.md — Tracer: K-1 through Kong, the Lua sandbox and the stub edge-auth; secrets-init and the spike-check runner with its host-tools preflight (stop rule)
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 01-02-PLAN.md — Static tier (per-service K-6c), secrets, probe and overlay groups, `services.txt`; host probe
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 01-03-PLAN.md — K-2: Kong upstream active and passive health checks
 - [ ] 01-04-PLAN.md — Postgres, pg-init, OpenFGA, the config secret kind, and `scripts/up` with its order and Compose pin
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 01-05-PLAN.md — Kafka start and format, kafka-init with the §4.10 ACL set, Connect worker on `data`
+
+**Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 01-06-PLAN.md — K-3 to K-3d: hand-made outbox and connector in the test overlay, forged `ce_source` case
-- [ ] 01-07-PLAN.md — K-5 and K-5b: `@platformatic/kafka` read-only reader (after a package check), controller port closed
 - [ ] 01-08-PLAN.md — Keycloak on `idp` with the hand-written realm; K-4 token claims
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 01-07-PLAN.md — K-5 and K-5b: `@platformatic/kafka` read-only reader (after a package check), controller port closed
 - [ ] 01-09-PLAN.md — Telemetry: Collectors with health sidecars, otel-lgtm with 35-day metrics and 7-day logs and traces, fluentd driver on every container (I-1 to I-4)
+
+**Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 01-10-PLAN.md — Isolation and hardening: J-1, K-6 to K-6d with 8083 and 9093 from every source class, per-container secret sets B-4 to B-6
+
+**Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 01-11-PLAN.md — Clean-checkout `scripts/spike-check all` into `exit-evidence.md`, then gate G1
 
 ### Phase 2: A person reaches a chassis service through the edge
