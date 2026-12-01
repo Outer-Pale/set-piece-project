@@ -52,7 +52,7 @@ Decisions are logged in PROJECT.md Key Decisions. All 29 master ADRs are locked.
 
 ### Pending Todos
 
-- Linear: OUT-194 to OUT-200 are rewritten as Phases 1 to 7 (1 Dec 2026), but someone archived them at 00:46 UTC. Harry unarchives them in Linear, then the blocking chain 1 to 7 is reset (OUT-200's link to OUT-199 is missing).
+None.
 
 ### Blockers/Concerns
 
