@@ -1,16 +1,20 @@
 ---
 gsd_state_version: "1.0"
 milestone: v1.0
-milestone_name: Walking skeleton
+current_phase: 1
+current_phase_name: Host and gateway proven
 status: planning
-last_updated: "2026-12-01T12:00:00.000Z"
+stopped_at: Phase 2 context gathered
+last_updated: "2026-12-01T01:19:19.930Z"
 last_activity: 2026-12-01
+last_activity_desc: Roadmap derived from the v1.0 requirements (40 after adding PLAT-06) (replaces the one-phase-per-epic roadmap)
+state_head: c06779ae28592b0fb5227e169cd86d886e42d74d
 progress:
   total_phases: 7
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
-  percent: 0
+milestone_name: Walking skeleton
 ---
 
 # Project State
@@ -66,6 +70,6 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-12-01
-Stopped at: Roadmap derived from requirements; ready to plan Phase 1
-Resume file: None
+Last session: 2026-12-01T01:19:19.900Z
+Stopped at: Phase 2 context gathered
+Resume file: .planning/phases/02-a-person-reaches-a-chassis-service-through-the-edge/02-CONTEXT.md
