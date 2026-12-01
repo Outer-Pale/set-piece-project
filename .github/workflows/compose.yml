@@ -16,6 +16,7 @@ jobs:
       IMAGE_SAMPLE: example.invalid/sample:0
       IMAGE_EDGE_AUTH: example.invalid/edge-auth:0
       IMAGE_SAMPLE_PEER: example.invalid/sample-peer:0
+      IMAGE_SAMPLE_SINK: example.invalid/sample-sink:0
       IMAGE_INIT: example.invalid/setpiece-init@sha256:0000000000000000000000000000000000000000000000000000000000000000
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
