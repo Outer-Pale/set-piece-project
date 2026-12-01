@@ -54,6 +54,15 @@ jobs:
           platform/chain/ci/compose run --rm -T fga-init
           cp platform/chain/ci/.fga/generated/fga.env platform/chain/ci/.fga/fga.env.1
           echo "FGA-ENV-1 $(tr '\n' ' ' < platform/chain/ci/.fga/fga.env.1)"
+      - name: Diff the stored model against fga/model.json (on failure)
+        if: failure()
+        run: |
+          platform/chain/ci/compose run --rm -T --entrypoint bash fga-init -c '
+            k=$(cat /run/secrets/openfga-key); a="Authorization: Bearer $k"
+            s=$(curl -s -H "$a" http://openfga:8080/stores | jq -r ".stores[0].id")
+            curl -s -H "$a" "http://openfga:8080/stores/$s/authorization-models?page_size=1" | jq -S ".authorization_models[0] | {schema_version, type_definitions: (.type_definitions | sort_by(.type)), conditions: (.conditions // {})}" > /tmp/have.json
+            jq -S "{schema_version, type_definitions: (.type_definitions | sort_by(.type)), conditions: (.conditions // {})}" /w/fga/model.json > /tmp/want.json
+            diff /tmp/want.json /tmp/have.json || true'
       - name: Container logs
         if: failure()
         run: platform/chain/ci/compose logs --no-color --tail 200
