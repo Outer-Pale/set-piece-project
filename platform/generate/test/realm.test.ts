@@ -82,3 +82,19 @@ describe('REQ-5.2 realm.test.json', () => {
     expect(JSON.stringify(testRealm)).toContain('$(file:UTF-8:/run/secrets/');
   });
 });
+
+describe('REQ-5.4 shared edge scope', () => {
+  const edgeScope = 'setpiece-edge-claims';
+  // setpiece-other is the deliberate exception: its tokens must lack the edge audience.
+  const exceptions = ['setpiece-other'];
+
+  it.each([['realm.json', realm], ['realm.test.json', testRealm]])('%s: the scope carries the audience and client_id mappers', (_n, r: any) => {
+    const mappers = scopes(r)[edgeScope].protocolMappers.map((m: any) => m.protocolMapper);
+    expect(mappers).toEqual(expect.arrayContaining(['oidc-audience-mapper', 'oidc-usersessionmodel-note-mapper']));
+  });
+
+  it.each([['realm.json', realm], ['realm.test.json', testRealm]])('%s: every client lists the scope, so a new client cannot miss it', (_n, r: any) => {
+    const missing = r.clients.filter((c: any) => !exceptions.includes(c.clientId) && !c.defaultClientScopes.includes(edgeScope));
+    expect(missing.map((c: any) => c.clientId)).toEqual([]);
+  });
+});

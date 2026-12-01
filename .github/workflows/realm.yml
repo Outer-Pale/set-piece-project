@@ -61,6 +61,12 @@ jobs:
           export KEYCLOAK_ADMIN_PASSWORD_FILE="$SECRETS/keycloak-admin-password"
           bash keycloak/init/check-organizations.sh "$KEYCLOAK_URL" deploy/tenants.yaml
 
+      - name: Token shape assertions
+        run: |
+          bash keycloak/init/token-shape.sh \
+            "$KEYCLOAK_URL/realms/setpiece/protocol/openid-connect/token" \
+            setpiece-test test-dev "$SECRETS/keycloak-test-password"
+
       - name: A missing organization fails the check
         run: |
           export KEYCLOAK_ADMIN_PASSWORD_FILE="$SECRETS/keycloak-admin-password"
