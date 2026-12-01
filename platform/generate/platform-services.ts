@@ -7,3 +7,37 @@ export const EDGE_AUTH = {
 } as const;
 
 export const edgeAuthJwksUrl = (): string => `${EDGE_AUTH.issuer}${EDGE_AUTH.jwksPath}`;
+
+export type Mount = { source: string; target: string };
+
+/**
+ * What a service needs that a declaration cannot say (RESEARCH Pattern 3). Merged over the declared entry.
+ * `hashFiles` are repository-relative paths; their content decides the `setpiece.config-hash` label,
+ * so a changed file recreates the container (design-checkpoint 4.6, "Reloading configuration").
+ */
+export type PlatformService = {
+  /** No declaration exists: the entry is only the labels, merged over the base file's service. */
+  labelsOnly?: boolean;
+  networks?: string[];
+  dependsOn?: Record<string, { condition: 'service_started' | 'service_healthy' | 'service_completed_successfully' }>;
+  /** Read-only bind mounts. */
+  mounts?: Mount[];
+  secrets?: string[];
+  hashFiles: string[];
+};
+
+export const PLATFORM_SERVICES: Record<string, PlatformService> = {
+  // 4.12 networks, P-1 (the realm must exist first), 4.6 mounts, the signing key.
+  'edge-auth': {
+    networks: ['services', 'idp'],
+    dependsOn: { 'keycloak-init': { condition: 'service_completed_successfully' } },
+    mounts: [
+      { source: './deploy/tenants.yaml', target: '/etc/edge-auth/tenants.yaml' },
+      { source: './edge-auth/clients.json', target: '/etc/edge-auth/clients.json' },
+    ],
+    secrets: ['edge_auth_signing_key'],
+    hashFiles: ['deploy/tenants.yaml', 'edge-auth/clients.json'],
+  },
+  // Kong reads kong.yaml from the base file's mount; only the hash label is added here.
+  kong: { labelsOnly: true, hashFiles: ['kong/kong.yaml'] },
+};

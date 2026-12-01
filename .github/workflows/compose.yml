@@ -32,8 +32,8 @@ jobs:
           BASE=platform/generate/test/fixtures/compose.base.fixture.yaml
           F=platform/generate/test/golden/compose.services.yaml
           docker compose --project-directory . -f "$BASE" -f "$F" config --format json > .compose.json
-          # The services the generated file defines, read without the base.
-          names=$(grep -E '^  [a-z][a-z0-9-]*:$' "$F" | tr -d ' :')
+          # The services the generated file defines, read without the base. kong is a label-only override (no image), so it is skipped.
+          names=$(grep -E '^  [a-z][a-z0-9-]*:$' "$F" | tr -d ' :' | grep -vx kong)
           test -n "$names"
           for n in $names; do
             jq -e --arg n "$n" '

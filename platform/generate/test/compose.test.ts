@@ -10,17 +10,24 @@ const text = (n: string) => readFileSync(join(here, `fixtures/declarations/${n}.
 const sampleText = text('sample');
 const load = (...names: string[]) => loadDeclarations(names.map((n) => ({ path: `${n}.json`, text: text(n) })));
 const sample = () => load('sample');
+const fixedFiles: Record<string, string> = {
+  'deploy/tenants.yaml': 'tenants: []\n',
+  'edge-auth/clients.json': '{"routes":{}}\n',
+  'kong/kong.yaml': '_format_version: "3.0"\n',
+};
+const fixed = (p: string): string => fixedFiles[p]!;
 
 describe('golden', () => {
-  it('compose.services.yaml for the sample fixture matches the golden file', () => {
+  it('compose.services.yaml for the sample and edge-auth fixtures matches the golden file', () => {
     const golden = join(here, 'golden/compose.services.yaml');
-    if (process.env.UPDATE_GOLDEN) writeFileSync(golden, buildCompose(sample()));
-    expect(buildCompose(sample())).toBe(readFileSync(golden, 'utf8'));
+    const out = buildCompose(load('edge-auth', 'sample'), fixed);
+    if (process.env.UPDATE_GOLDEN) writeFileSync(golden, out);
+    expect(out).toBe(readFileSync(golden, 'utf8'));
   });
 });
 
 describe('the sample entry', () => {
-  const doc = parse(buildCompose(sample()));
+  const doc = parse(buildCompose(sample(), fixed));
   const s = doc.services.sample;
   it('takes its image from IMAGE_SAMPLE and sits on the services network', () => {
     expect(s.image).toBe('${IMAGE_SAMPLE:?}');
@@ -65,11 +72,70 @@ describe('uses and secrets', () => {
     d.secrets = ['sample_db_password'];
     return loadDeclarations([{ path: 'sample.json', text: JSON.stringify(d) }]);
   };
-  const s = parse(buildCompose(withExtras())).services.sample;
+  const s = parse(buildCompose(withExtras(), fixed)).services.sample;
   it('waits for each used service to be healthy', () => {
     expect(s.depends_on).toEqual({ kafka: { condition: 'service_healthy' }, postgres: { condition: 'service_healthy' } });
   });
   it('mounts each declared secret long form at /run/secrets/chassis/<name> (D-10)', () => {
     expect(s.secrets).toEqual([{ source: 'sample_db_password', target: '/run/secrets/chassis/sample_db_password' }]);
+  });
+});
+
+describe('edge-auth from the platform-services table', () => {
+  const read = (over: Record<string, string> = {}) => (p: string) => ({ ...fixedFiles, ...over })[p]!;
+  const build = (over: Record<string, string> = {}) => parse(buildCompose(load('edge-auth', 'sample'), read(over)));
+  const doc = build();
+  const edge = doc.services['edge-auth'];
+
+  it('sits on services and idp and waits for keycloak-init to complete', () => {
+    expect(edge.networks).toEqual(['services', 'idp']);
+    expect(edge.depends_on['keycloak-init'].condition).toBe('service_completed_successfully');
+  });
+  it('mounts tenants.yaml and clients.json read-only and the signing key as a secret file', () => {
+    expect(edge.volumes).toEqual([
+      { type: 'bind', source: './deploy/tenants.yaml', target: '/etc/edge-auth/tenants.yaml', read_only: true },
+      { type: 'bind', source: './edge-auth/clients.json', target: '/etc/edge-auth/clients.json', read_only: true },
+    ]);
+    expect(edge.secrets).toEqual([
+      { source: 'edge_auth_signing_key', target: '/run/secrets/chassis/edge_auth_signing_key' },
+    ]);
+  });
+  it('is still hardened like every other entry', () => {
+    expect(edge.read_only).toBe(true);
+    expect(edge.cap_drop).toEqual(['ALL']);
+    expect(edge.stop_grace_period).toBe('30s');
+  });
+  it('labels edge-auth with the sha256 of tenants.yaml plus clients.json', () => {
+    const label = edge.labels['setpiece.config-hash'];
+    expect(label).toMatch(/^[0-9a-f]{64}$/);
+    expect(build({ 'edge-auth/clients.json': '{"routes":{ }}\n' }).services['edge-auth'].labels['setpiece.config-hash']).not.toBe(label);
+    expect(build({ 'deploy/tenants.yaml': 'tenants: [ ]\n' }).services['edge-auth'].labels['setpiece.config-hash']).not.toBe(label);
+  });
+  it('gives sample no config-hash label (it mounts no generated file)', () => {
+    expect(doc.services.sample.labels).toBeUndefined();
+  });
+  it('adds a kong override that holds only the hash of kong.yaml', () => {
+    expect(Object.keys(doc.services.kong)).toEqual(['labels']);
+    const label = doc.services.kong.labels['setpiece.config-hash'];
+    expect(label).toMatch(/^[0-9a-f]{64}$/);
+    expect(build({ 'kong/kong.yaml': 'x: 1\n' }).services.kong.labels['setpiece.config-hash']).not.toBe(label);
+  });
+
+  it('gives sample and edge-auth one issuer from one constant, and a JWKS URL on the declared route (D-06)', () => {
+    const issuer = doc.services.sample.environment.AUTH__ISSUER;
+    expect(issuer).toBe(edge.environment.EDGE_AUTH_ISSUER);
+    const declared = load('edge-auth')[0].http.routes.map((r) => `${r.method} ${r.path}`);
+    const jwksPath = new URL(doc.services.sample.environment.AUTH__JWKS_URL).pathname;
+    expect(declared).toContain(`GET ${jwksPath}`);
+    expect(doc.services.sample.environment.AUTH__JWKS_URL).toBe(`${issuer}${jwksPath}`);
+  });
+  it('refuses an edge-auth that does not declare the JWKS route', () => {
+    const d = JSON.parse(text('edge-auth'));
+    d.http.routes = d.http.routes.filter((r: any) => r.path !== '/.well-known/jwks.json');
+    const decl = loadDeclarations([{ path: 'e.json', text: JSON.stringify(d) }]);
+    expect(() => buildCompose(decl, read())).toThrow(/jwks/);
+  });
+  it('does not invent a hash for a file it cannot read', () => {
+    expect(() => buildCompose(load('sample'), () => { throw new Error('unreadable'); })).toThrow('unreadable');
   });
 });

@@ -19,7 +19,13 @@ export function generate(inputs: Inputs): Map<string, string> {
   const declarations = loadDeclarations(inputs.declarations ?? []);
   files.set('kong/kong.yaml', buildKong(declarations));
   files.set('edge-auth/clients.json', buildClients(declarations));
-  files.set('compose.services.yaml', buildCompose(declarations));
+  const readFile = (path: string): string => {
+    if (path === 'deploy/tenants.yaml') return inputs.tenantsYaml;
+    const text = files.get(path);
+    if (text === undefined) throw new Error(`compose hash input ${path} is not a known file`);
+    return text;
+  };
+  files.set('compose.services.yaml', buildCompose(declarations, readFile));
   return files;
 }
 
