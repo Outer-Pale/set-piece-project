@@ -11,7 +11,7 @@ import { ev } from "./events/relationship.ts";
 import { usePlatformIndex } from "./ownership.ts";
 import { routes } from "./routes/index.ts";
 import { readStored } from "./store.ts";
-import { subscriptions } from "./subscriptions.ts";
+import { subscriptionsFor } from "./subscriptions.ts";
 
 const service = defineService({
   name: "permissions",
@@ -46,6 +46,7 @@ const app = await http({
   lifecycle,
   db: createIdempotencyStore(db),
 });
-// Subscriptions start in the background and Kafka shows in /readyz without ever failing it; with none, nothing connects.
-startEvents({ service: "permissions", db, lifecycle, subscriptions });
+// Subscriptions start in the background and Kafka shows in /readyz without ever failing it. permissions consumes its own
+// cmd.permissions (the outbox path of the grant, D-22) with the same store, apply and ownership check as the routes.
+startEvents({ service: "permissions", db, lifecycle, subscriptions: subscriptionsFor(index) });
 await app.listen({ port: 8080, host: "0.0.0.0" });

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { GRANT_COMMAND, PERMISSIONS_SCHEMAS_DIR } from "@outer-pale/chassis-authz";
+import { GRANT_COMMAND, PERMISSIONS_SCHEMAS_DIR, refusalAuditType } from "@outer-pale/chassis-authz";
 import { defineEvent, events } from "@outer-pale/chassis-events";
 import Type from "typebox";
 
@@ -44,6 +44,8 @@ export const COMMAND_SENDERS = ["sample"] as const;
  * The schema base is part of every event's permanent `ce_dataschema` URL, so it is written here from the Copier answer and
  * has no setting or environment variable: changing it is a deliberate edit, not a deployment option.
  * permissions declares no authz of its own: it checks nothing, and it is the only writer of relationships (AUTHZ-04).
+ * It consumes its own command topic as `permissions.commands`, outside a transaction (D-22; src/subscriptions.ts), and a
+ * grant on a type the sender does not own is committed with a `permissions.audit.refusal.v1` record (D-20).
  */
 export const ev = events({
   service: "permissions",
@@ -52,4 +54,6 @@ export const ev = events({
   types: [relationshipGranted, relationshipRevoked],
   commands: [grantCommand],
   acceptsCommandsFrom: [...COMMAND_SENDERS],
+  audits: [refusalAuditType("permissions")],
+  subscriptions: [{ subscriber: "permissions.commands", topic: "cmd.permissions", mode: "outsideTransaction", types: [GRANT_COMMAND] }],
 });

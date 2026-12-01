@@ -1,0 +1,149 @@
+import { fileURLToPath } from "node:url";
+import { GRANT_COMMAND } from "@outer-pale/chassis-authz";
+import { createChassisLogger, createOutbound, type Outbound, type PlatformIndex } from "@outer-pale/chassis-core";
+import { migrate, type Db } from "@outer-pale/chassis-db";
+import { subscribe, type RetryClock, type Subscription } from "@outer-pale/chassis-events";
+import {
+  readOutbox,
+  startFakeOpenFga,
+  startTestKafka,
+  startTestPostgres,
+  type FakeOpenFga,
+  type TestKafka,
+  type TestPostgres,
+} from "@outer-pale/chassis-testing";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { useApply } from "../src/apply.ts";
+import type { DB } from "../src/db-types.ts";
+import { openDb } from "../src/db.ts";
+import { usePlatformIndex } from "../src/ownership.ts";
+import { readStored } from "../src/store.ts";
+import { SUBSCRIBER, subscriptionsFor } from "../src/subscriptions.ts";
+import { grantEnvelope, produce } from "./kafka-producer.ts";
+
+const TENANT = "66666666-6666-4666-8666-666666666666";
+const PERSON = "77777777-7777-4777-8777-777777777777";
+const KEY = "test-openfga-key";
+const TOPIC = "cmd.permissions";
+const serviceDir = fileURLToPath(new URL("..", import.meta.url));
+
+/** sample owns sample_example; sample-sink is a declared sender here only so its foreign grant passes the sender check. */
+const INDEX: PlatformIndex = {
+  tenants: [TENANT],
+  senders: { permissions: ["sample", "sample-sink"] },
+  ownedTypes: { sample: ["sample_example"], "sample-sink": ["sample_sink_item"] },
+};
+
+/** The retry timer's clock, fired by hand, so a parked record is retried only when the test says so. */
+function manualClock(): RetryClock & { fire(): number } {
+  let timers: (() => void)[] = [];
+  return {
+    setTimer: (run) => {
+      timers.push(run);
+      return () => {
+        timers = timers.filter((t) => t !== run);
+      };
+    },
+    fire: () => {
+      const due = timers;
+      timers = [];
+      for (const run of due) run();
+      return due.length;
+    },
+  };
+}
+
+async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, what: string, timeoutMs = 30_000): Promise<T> {
+  const end = Date.now() + timeoutMs;
+  for (;;) {
+    const v = await read();
+    if (ok(v)) return v;
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what} (last: ${JSON.stringify(v)})`);
+    await new Promise((r) => setTimeout(r, 200));
+  }
+}
+
+// D-20, D-22, D-24: permissions consumes cmd.permissions as permissions.commands in outsideTransaction mode. The chassis
+// checks run first; then the same store and apply as POST /v1/grants, and only then commit(conn). Real Postgres and Kafka
+// (CI), and the chassis fake OpenFGA.
+describe("subscriber", () => {
+  let pg: TestPostgres;
+  let kafka: TestKafka;
+  let fake: FakeOpenFga;
+  let outbound: Outbound;
+  let db: Db<DB>;
+  let sub: Subscription;
+  const clock = manualClock();
+  const reports: string[] = [];
+  let n = 0;
+
+  const object = () => `sample_example:0c0c0c0c-0000-4000-8000-${String(++n).padStart(12, "0")}`;
+  const q = (sql: string) => pg.admin(sql, "permissions");
+  const inbox = (ceId: string) => q(`select count(*) from chassis_inbox where subscriber = '${SUBSCRIBER}' and id = '${ceId}'`);
+  const parked = (key: string) => q(`select count(*) from chassis_parked where subscriber = '${SUBSCRIBER}' and partition_key = '${key}'`);
+  const versions = (obj: string) => q(`select version || ':' || op from relationship_version where object = '${obj}'`);
+  const writes = (obj: string) => fake.requests().filter((r) => r.path.endsWith("/write") && JSON.stringify(r.body).includes(obj));
+  const events = async (obj: string) => (await readOutbox(pg, "permissions")).filter((r) => (r.payload as { object?: string }).object === obj);
+  const hasTuple = async (user: string, relation: string, obj: string) => {
+    const res = await fetch(`${fake.url}/stores/store-test/check`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${KEY}`, "content-type": "application/json" },
+      body: JSON.stringify({ tuple_key: { user, relation, object: obj } }),
+    });
+    return ((await res.json()) as { allowed: boolean }).allowed;
+  };
+  const send = async (source: string, obj: string, version: number) => {
+    const envelope = grantEnvelope({ source, tenant: TENANT, person: PERSON });
+    await produce(kafka, TOPIC, obj, envelope, { object: obj, relation: "owner", user: `user:${PERSON}`, version, actor: { type: "app_user", id: PERSON } });
+    return envelope.id;
+  };
+
+  beforeAll(async () => {
+    [pg, kafka] = await Promise.all([startTestPostgres({ services: ["permissions"] }), startTestKafka()]);
+    await kafka.createTopic(TOPIC, 1);
+    const settings = { host: pg.host, port: pg.port, poolMax: 5, connectTimeoutMs: 5000, idleInTransactionTimeoutMs: 20000, defaultStatementTimeoutMs: 10000 };
+    await migrate({ service: "permissions", settings, password: pg.password, serviceDir });
+    fake = await startFakeOpenFga({ storeId: "store-test", modelId: "model-test", presharedKey: KEY });
+    outbound = createOutbound({ targets: { openfga: { url: fake.url } }, report: () => undefined });
+    db = openDb({ service: "permissions", settings, password: pg.password });
+    usePlatformIndex(INDEX);
+    useApply({
+      readStored: (ctx, key) => readStored(db, ctx, key),
+      openfga: { outbound, settings: { url: fake.url, storeId: "store-test", modelId: "model-test" }, key: KEY },
+    });
+    const [subscription] = subscriptionsFor(INDEX);
+    if (subscription === undefined) throw new Error("permissions has no subscription");
+    sub = subscribe({
+      db,
+      subscriber: subscription.subscriber,
+      topics: subscription.topics,
+      handlers: subscription.handlers,
+      platformIndex: INDEX,
+      kafka: { brokers: [kafka.bootstrap] },
+      logger: { warn: () => undefined, error: () => undefined },
+      reportLogger: createChassisLogger({ service: "permissions", write: (line: string) => void reports.push(line) }),
+      retries: { clock, random: () => 0.5 },
+    });
+    await sub.start();
+  }, 240_000);
+  afterAll(async () => {
+    await sub?.stop();
+    await db?.destroy();
+    await outbound?.close();
+    await fake?.stop();
+    await kafka?.stop();
+    await pg?.stop();
+  }, 60_000);
+
+  it("subscriber: a sample grant command is stored, applied and committed", async () => {
+    const obj = object();
+    const ceId = await send("sample", obj, 1);
+    await until(() => inbox(ceId), (c) => c === "1", "the inbox row");
+    expect(await versions(obj)).toBe("1:grant");
+    expect(await events(obj)).toHaveLength(1);
+    expect(writes(obj)).toHaveLength(1);
+    expect(await hasTuple(`user:${PERSON}`, "owner", obj)).toBe(true);
+    expect(await parked(obj)).toBe("0");
+    expect(subscriptionsFor(INDEX)[0]?.handlers[0]).toMatchObject({ mode: "outsideTransaction", topic: TOPIC, type: GRANT_COMMAND });
+  });
+});
