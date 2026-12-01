@@ -91,7 +91,6 @@ call() {
   STATUS=$(curl_edge -sS -o "$tmp/body" -D "$tmp/head" -w '%{http_code}' "$@") || STATUS=000
 }
 # header <name>: the last value of a response header, without the line ending.
-# shellcheck disable=SC2317  # used by the subcommands added in task 2
 header() { awk -v n="$(tr '[:upper:]' '[:lower:]' <<<"$1"):" 'tolower($1) == n { sub(/^[^:]*:[[:space:]]*/, ""); v = $0 } END { sub(/\r$/, "", v); print v }' "$tmp/head"; }
 
 # The test-dev access token, fetched through Kong's public route exactly as scripts/edge-check does. The
@@ -113,8 +112,7 @@ psql_su() {
 new_uuid() { cat /proc/sys/kernel/random/uuid; }
 
 cmd_tenant() {
-  local access foreign_id mine
-  access=$(token)
+  local foreign_id mine
   foreign_id=$(new_uuid)
   cleanup_sql+=("delete from examples where tenant_id = '$other_tenant' and id = '$foreign_id'")
   psql_su -c "insert into examples (tenant_id, id, version, name) values ('$other_tenant', '$foreign_id', 1, 'other-tenant')" >/dev/null
@@ -142,11 +140,152 @@ cmd_tenant() {
   pass "tenant (another tenant's row 404, own row 200)"
 }
 
+# create_row <key> <name>: POST a row; sets STATUS and the body/headers; sets row_id on 201.
+create_row() {
+  call -X POST -H "Authorization: Bearer $access" -H "Idempotency-Key: $1" \
+    -H 'Content-Type: application/json' -d "{\"name\":\"$2\"}" "$base$examples"
+}
+# problem_code <want>: the Problem body names the stable code, as `code` or at the end of `type`.
+problem_code() { jq -e --arg c "$1" '(.code // "") == $c or ((.type // "") | endswith($c))' "$tmp/body" >/dev/null 2>&1; }
+
+cmd_etag() {
+  local id
+  create_row "$(new_uuid)" "data-check etag"
+  [ "$STATUS" = 201 ] || { fail etag "POST gave $STATUS, want 201"; return; }
+  id=$(jq -er .id "$tmp/body")
+  cleanup_sql+=("delete from examples where id = '$id'")
+  call -H "Authorization: Bearer $access" "$base$examples/$id"
+  if [ "$STATUS" != 200 ] || [ "$(header etag)" != '"1"' ]; then
+    fail etag "GET gave $STATUS with ETag '$(header etag)', want 200 and \"1\""
+    return
+  fi
+  patch() { # <extra curl args...>
+    call -X PATCH -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+      -d '{"name":"data-check renamed"}' "$@" "$base$examples/$id"
+  }
+  patch
+  if [ "$STATUS" != 428 ] || ! problem_code precondition-required; then
+    fail etag "PATCH without If-Match gave $STATUS, want 428 precondition-required"
+    return
+  fi
+  patch -H 'If-Match: "0"'
+  if [ "$STATUS" != 412 ] || ! problem_code precondition-failed; then
+    fail etag "PATCH with a stale If-Match gave $STATUS, want 412 precondition-failed"
+    return
+  fi
+  patch -H 'If-Match: "1"'
+  if [ "$STATUS" != 200 ] || [ "$(header etag)" != '"2"' ]; then
+    fail etag "PATCH with the current If-Match gave $STATUS with ETag '$(header etag)', want 200 and \"2\""
+    return
+  fi
+  pass 'etag (ETag "1"; 428, 412, then 200 with ETag "2")'
+}
+
+cmd_idempotency() {
+  local key first_status first_loc first_body
+  key=$(new_uuid)
+  create_row "$key" "data-check idempotent"
+  [ "$STATUS" = 201 ] || { fail idempotency "first POST gave $STATUS, want 201"; return; }
+  cleanup_sql+=("delete from examples where id = '$(jq -er .id "$tmp/body")'")
+  first_status=$STATUS
+  first_loc=$(header location)
+  first_body=$(jq -S -c . "$tmp/body")
+  create_row "$key" "data-check idempotent"
+  if [ "$STATUS" != "$first_status" ] || [ "$(header location)" != "$first_loc" ] || [ "$(jq -S -c . "$tmp/body")" != "$first_body" ]; then
+    fail idempotency "the retry did not replay: status $STATUS (first $first_status), Location '$(header location)' (first '$first_loc'), or the body differs"
+    return
+  fi
+  create_row "$key" "data-check changed body"
+  if [ "$STATUS" != 422 ] || ! problem_code idempotency-key-reused; then
+    fail idempotency "same key with a changed body gave $STATUS, want 422 idempotency-key-reused"
+    return
+  fi
+  call -X POST -H "Authorization: Bearer $access" -H 'Content-Type: application/json' \
+    -d '{"name":"data-check no key"}' "$base$examples"
+  if [ "$STATUS" != 400 ] || ! problem_code idempotency-key-required; then
+    fail idempotency "POST without a key gave $STATUS, want 400 idempotency-key-required"
+    return
+  fi
+  pass "idempotency (replay of status, Location and body; 422 on a changed body; 400 without a key)"
+}
+
+# container_id <service>: the project's container, running or exited.
+container_id() { "$compose" ps -a -q "$1" | head -n 1; }
+
+cmd_order() {
+  local mig svc exit_code finished started
+  mig=$(container_id "$db-migrate")
+  svc=$(container_id "$db")
+  if [ -z "$mig" ] || [ -z "$svc" ]; then
+    fail order "no container found for $db-migrate or $db"
+    return
+  fi
+  exit_code=$(docker inspect --format '{{.State.ExitCode}}' "$mig")
+  finished=$(docker inspect --format '{{.State.FinishedAt}}' "$mig")
+  started=$(docker inspect --format '{{.State.StartedAt}}' "$svc")
+  if [ "$exit_code" != 0 ]; then
+    fail order "$db-migrate exited $exit_code, want 0"
+  elif [[ ! "$finished" < "$started" ]]; then
+    fail order "$db-migrate finished $finished, not before $db started $started"
+  else
+    pass "order ($db-migrate exit 0 at $finished, before $db started at $started)"
+  fi
+}
+
+# readyz_status: the status sample's /readyz answers, asked from inside its own container (distroless: node only).
+readyz_status() {
+  "$compose" exec -T "$db" /nodejs/bin/node -e \
+    "fetch('http://127.0.0.1:8080/readyz').then(r=>console.log(r.status),()=>console.log(0))" 2>/dev/null || echo 0
+}
+# wait_readyz <status> <seconds>
+wait_readyz() {
+  local end=$((SECONDS + $2))
+  while [ "$SECONDS" -lt "$end" ]; do
+    [ "$(readyz_status)" = "$1" ] && return 0
+    sleep 1
+  done
+  return 1
+}
+
+cmd_readiness() {
+  local svc started row
+  svc=$(container_id "$db")
+  [ -n "$svc" ] || { fail readiness "no container found for $db"; return; }
+  started=$(docker inspect --format '{{.State.StartedAt}}' "$svc")
+  wait_readyz 200 30 || { fail readiness "/readyz is not 200 before the test starts"; return; }
+  # The last migration row, saved as id|name|run_on and put back on every exit path (T-03-53).
+  row=$(psql_su -F '|' -c "select id, name, run_on from pgmigrations order by id desc limit 1")
+  [ -n "$row" ] || { fail readiness "pgmigrations has no row"; return; }
+  # The names are file names from node-pg-migrate: no quote, pipe or backslash.
+  local rid rname rrun
+  IFS='|' read -r rid rname rrun <<<"$row"
+  cleanup_sql+=("insert into pgmigrations (id, name, run_on) values ($rid, '$rname', '$rrun') on conflict do nothing")
+  psql_su -c "delete from pgmigrations where id = $rid" >/dev/null
+  if ! wait_readyz 503 30; then
+    fail readiness "/readyz did not answer 503 within 30 s of removing the pgmigrations row $rname"
+    return
+  fi
+  psql_su -c "insert into pgmigrations (id, name, run_on) values ($rid, '$rname', '$rrun') on conflict do nothing" >/dev/null
+  if ! wait_readyz 200 30; then
+    fail readiness "/readyz did not return to 200 within 30 s of restoring the row"
+    return
+  fi
+  if [ "$(docker inspect --format '{{.State.StartedAt}}' "$svc")" != "$started" ]; then
+    fail readiness "$db restarted during the check"
+    return
+  fi
+  pass "readiness (503 while $rname was missing, 200 after restore, no restart)"
+}
+
+access=
+case "$sub" in
+  tenant | etag | idempotency) access=$(token) ;;
+esac
 case "$sub" in
   tenant) cmd_tenant ;;
-  *)
-    echo "FAIL $sub: not written yet (plan 03-14 task 2)" >&2
-    failed=1
-    ;;
+  etag) cmd_etag ;;
+  idempotency) cmd_idempotency ;;
+  order) cmd_order ;;
+  readiness) cmd_readiness ;;
 esac
 exit "$failed"

@@ -17,9 +17,12 @@ jobs:
           persist-credentials: false
       - name: shellcheck and bash -n
         run: |
-          shellcheck scripts/data-check
+          shellcheck scripts/data-check scripts/k6-check
           bash -n scripts/data-check
+          bash -n scripts/k6-check
       - name: --help lists the subcommands
         run: |
           n=$(scripts/data-check --help | grep -c -E '^\s*(tenant|etag|idempotency|order|readiness)\b')
           test "$n" = 5
+          n=$(scripts/k6-check --help | grep -c -E '^\s*(run|list)\b')
+          test "$n" = 2
