@@ -174,6 +174,22 @@ export function buildCompose(
   if (edge && !edge.http.routes.some((r) => routeKey(r) === EDGE_AUTH.jwksRoute)) {
     throw new Error(`edge-auth does not declare "${EDGE_AUTH.jwksRoute}", the route every service's JWKS URL points at`);
   }
+  // D-10: a declared secret may not share a generated database secret's name, or it would mount that password.
+  const reserved = new Set<string>([PG_SUPERUSER_SECRET]);
+  for (const d of declarations) {
+    if (!d.database) continue;
+    for (const r of DB_ROLES) {
+      reserved.add(passwordSecret(dbName(d.service.name), r));
+      reserved.add(verifierSecret(dbName(d.service.name), r));
+    }
+  }
+  for (const d of declarations) {
+    for (const s of d.secrets) {
+      if (reserved.has(s)) {
+        throw new Error(`${d.service.name} declares secret "${s}", which is a generated database secret name (D-10); rename it`);
+      }
+    }
+  }
   const services: Record<string, unknown> = {};
   for (const d of declarations) {
     services[d.service.name] = entry(d, table[d.service.name], readFile);

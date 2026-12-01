@@ -24,7 +24,7 @@ services:
     read_timeout: 16000
     write_timeout: 16000
     routes:
-      - name: sample-get-v1-examples-id
+      - name: sample-get-v1-examples-id-6e0ae83f
         methods:
           - GET
         paths:

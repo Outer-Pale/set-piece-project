@@ -24,7 +24,7 @@ services:
     read_timeout: 16000
     write_timeout: 16000
     routes:
-      - name: sample-get-v1-examples-id
+      - name: sample-get-v1-examples-id-6e0ae83f
         methods:
           - GET
         paths:
@@ -129,7 +129,7 @@ services:
           - name: opentelemetry
             config:
               traces_endpoint: http://otel-collector:4318/v1/traces
-      - name: sample-patch-v1-examples-id
+      - name: sample-patch-v1-examples-id-581df689
         methods:
           - PATCH
         paths:
@@ -234,7 +234,7 @@ services:
           - name: opentelemetry
             config:
               traces_endpoint: http://otel-collector:4318/v1/traces
-      - name: sample-get-v1-examples
+      - name: sample-get-v1-examples-82de2aae
         methods:
           - GET
         paths:
@@ -339,7 +339,7 @@ services:
           - name: opentelemetry
             config:
               traces_endpoint: http://otel-collector:4318/v1/traces
-      - name: sample-post-v1-examples
+      - name: sample-post-v1-examples-2712dca3
         methods:
           - POST
         paths:
