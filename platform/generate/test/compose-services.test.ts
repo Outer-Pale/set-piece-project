@@ -15,6 +15,7 @@ const files: Record<string, string> = {
   'pg/init.sql': 'select 1;\n',
   'kafka/init.sh': '#!/usr/bin/env bash\n',
   'connect/sample.json': '{"name":"cdc-sample"}\n',
+  'platform/index.json': '{}\n',
 };
 const read = (over: Record<string, string> = {}) => (p: string) => ({ ...files, ...over })[p]!;
 const build = (names: string[], over: Record<string, string> = {}) => parse(buildCompose(load(...names), read(over)));
@@ -139,8 +140,8 @@ describe('pg-init-services and the migrate containers', () => {
         expect(sources(doc.services[n])).not.toContain(`${db}_owner`);
       }
       expect(sources(doc.services[`${name}-migrate`])).toEqual([`${db}_owner`]);
-      expect(sources(doc.services[name])).toEqual([`${db}_app`]);
-      expect(doc.services[name].secrets[0].target).toBe('/run/secrets/chassis/db-password');
+      expect(sources(doc.services[name]).filter((x) => x.endsWith('_app'))).toEqual([`${db}_app`]);
+      expect(doc.services[name].secrets.find((x: { source: string }) => x.source === `${db}_app`).target).toBe('/run/secrets/chassis/db-password');
     }
   });
   it('mounts no verifier in any container built from a service image (PG-6)', () => {

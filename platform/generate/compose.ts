@@ -12,6 +12,7 @@ import {
   type PlatformService,
 } from './platform-services.ts';
 import { routeKey, type Declarations } from './inputs.ts';
+import { PLATFORM_INDEX_FILE, PLATFORM_INDEX_MOUNT } from './platform-index.ts';
 import { eventServices, kafkaUser, subscribingServices } from './kafka-init.ts';
 
 /** D-10: every declared secret is mounted here, long form. */
@@ -202,15 +203,19 @@ function entry(d: Declarations, extra: PlatformService | undefined, readFile: (p
     secrets.push({ source: `${dbName(name)}_app`, target: DB_PASSWORD_TARGET });
   }
   if (Object.keys(dependsOn).length > 0) out.depends_on = dependsOn;
-  if (secrets.length > 0) out.secrets = secrets;
-  if (extra) {
-    if (extra.networks) out.networks = extra.networks;
-    if (extra.dependsOn) out.depends_on = { ...(out.depends_on as object), ...extra.dependsOn };
-    if (extra.mounts) {
-      out.volumes = extra.mounts.map((m) => ({ type: 'bind', source: m.source, target: m.target, read_only: true }));
-    }
-    out.labels = { [HASH_LABEL]: configHash(extra.hashFiles, readFile) };
+  if (d.events && d.events.subscriptions.length > 0) {
+    // D-28: the service's own Kafka password, at the one path chassis-events reads.
+    secrets.push({ source: kafkaUser(name), target: `${SECRET_DIR}/kafka-password` });
   }
+  if (secrets.length > 0) out.secrets = secrets;
+  if (extra?.networks) out.networks = extra.networks;
+  if (extra?.dependsOn) out.depends_on = { ...(out.depends_on as object), ...extra.dependsOn };
+  // D-23, R12-R1: every service reads the platform index and is recreated when it changes, so it is always mounted and hashed.
+  out.volumes = [
+    ...(extra?.mounts ?? []).map((m) => ({ type: 'bind', source: m.source, target: m.target, read_only: true })),
+    { type: 'bind', source: `./${PLATFORM_INDEX_FILE}`, target: PLATFORM_INDEX_MOUNT, read_only: true },
+  ];
+  out.labels = { [HASH_LABEL]: configHash([...(extra?.hashFiles ?? []), PLATFORM_INDEX_FILE], readFile) };
   return out;
 }
 

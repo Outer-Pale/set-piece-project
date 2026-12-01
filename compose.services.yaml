@@ -51,8 +51,12 @@ services:
         source: ./edge-auth/clients.json
         target: /etc/edge-auth/clients.json
         read_only: true
+      - type: bind
+        source: ./platform/index.json
+        target: /etc/chassis/platform/index.json
+        read_only: true
     labels:
-      setpiece.config-hash: 6cab5357c2cde2cdb9a1849b754aa33de03479f892c6d54564c7d27227271d78
+      setpiece.config-hash: 5ba9d0b23c2b1ad5c334f94ccbaaf17c8420288633596c3f709cd7181665a87c
   sample:
     image: ${IMAGE_SAMPLE:?}
     restart: unless-stopped
@@ -95,6 +99,13 @@ services:
     secrets:
       - source: sample_app
         target: /run/secrets/chassis/db-password
+    volumes:
+      - type: bind
+        source: ./platform/index.json
+        target: /etc/chassis/platform/index.json
+        read_only: true
+    labels:
+      setpiece.config-hash: 433bea6d9c099451bc55bfb847e1c73ad07bf75bac21bc2a4fab6b7149392e75
   sample-migrate:
     image: ${IMAGE_SAMPLE:?}
     entrypoint:

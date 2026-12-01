@@ -1,6 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { eventsPair } from './events-pair.ts';
 import { generate } from '../main.ts';
 import { buildKafkaInit } from '../kafka-init.ts';
 import { loadDeclarations, type Declarations } from '../inputs.ts';
@@ -28,8 +29,8 @@ describe('tracer: golden: kafka init for sample', () => {
   });
   it('generate() writes kafka/init.sh before compose.services.yaml, and only when a service has events', () => {
     const yaml = readFileSync(join(here, '../../../deploy/tenants.yaml'), 'utf8');
-    const files = generate({ tenantsYaml: yaml, declarations: [fixture('sample')] });
-    expect(files.get('kafka/init.sh')).toBe(script('sample'));
+    const files = generate({ tenantsYaml: yaml, declarations: eventsPair() });
+    expect(files.get('kafka/init.sh')).toBe(buildKafkaInit(loadDeclarations(eventsPair())));
     expect([...files.keys()].indexOf('kafka/init.sh')).toBeLessThan([...files.keys()].indexOf('compose.services.yaml'));
   });
   it('no events, no script', () => {

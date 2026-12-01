@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { buildConnector, ReservedNameError } from '../connect.ts';
 import { emitJson } from '../emit.ts';
 import { generate } from '../main.ts';
+import { eventsPair } from './events-pair.ts';
 import { loadDeclarations, type Declarations } from '../inputs.ts';
 
 const here = import.meta.dirname;
@@ -27,7 +28,7 @@ describe('tracer: golden: connect for sample', () => {
     expect(out).toBe(golden('connect-sample.json', out));
   });
   it('generate() writes connect/sample.json for a service that declares events', () => {
-    const files = generate({ tenantsYaml: readFileSync(join(here, '../../../deploy/tenants.yaml'), 'utf8'), declarations: [fixture('sample')] });
+    const files = generate({ tenantsYaml: readFileSync(join(here, '../../../deploy/tenants.yaml'), 'utf8'), declarations: eventsPair() });
     expect(files.get('connect/sample.json')).toBe(emitJson(connector('sample')));
   });
 });

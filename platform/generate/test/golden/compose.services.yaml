@@ -51,8 +51,12 @@ services:
         source: ./edge-auth/clients.json
         target: /etc/edge-auth/clients.json
         read_only: true
+      - type: bind
+        source: ./platform/index.json
+        target: /etc/chassis/platform/index.json
+        read_only: true
     labels:
-      setpiece.config-hash: 9f7773666e796291cdae806648730984f8f161e16915a7153f5a9f9e1b20eb8f
+      setpiece.config-hash: 3408b46f251c34878018d61f4777fd49e7d958fc9beecbe0403aafaf82294f54
   sample:
     image: ${IMAGE_SAMPLE:?}
     restart: unless-stopped
@@ -97,6 +101,15 @@ services:
     secrets:
       - source: sample_app
         target: /run/secrets/chassis/db-password
+      - source: svc-sample
+        target: /run/secrets/chassis/kafka-password
+    volumes:
+      - type: bind
+        source: ./platform/index.json
+        target: /etc/chassis/platform/index.json
+        read_only: true
+    labels:
+      setpiece.config-hash: d34d275bbca5aab322786b537cf0fac855b3277de28de32ff7fd0695074eb608
   sample-migrate:
     image: ${IMAGE_SAMPLE:?}
     entrypoint:
@@ -219,6 +232,13 @@ services:
     secrets:
       - source: sample_peer_app
         target: /run/secrets/chassis/db-password
+    volumes:
+      - type: bind
+        source: ./platform/index.json
+        target: /etc/chassis/platform/index.json
+        read_only: true
+    labels:
+      setpiece.config-hash: d34d275bbca5aab322786b537cf0fac855b3277de28de32ff7fd0695074eb608
   sample-peer-migrate:
     image: ${IMAGE_SAMPLE_PEER:?}
     entrypoint:

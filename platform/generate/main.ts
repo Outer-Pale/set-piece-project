@@ -8,6 +8,7 @@ import { buildConnector } from './connect.ts';
 import { buildKafkaInit, eventServices } from './kafka-init.ts';
 import { loadDeclarations, readDeclarationFiles, type DeclarationsFile } from './inputs.ts';
 import { buildKong } from './kong.ts';
+import { buildPlatformIndex, PLATFORM_INDEX_FILE } from './platform-index.ts';
 import { DEFAULT_MAX_CONNECTIONS } from './platform-services.ts';
 import { buildHba, buildInitSql, checkPoolSum } from './pg.ts';
 import { buildRealm, buildTestRealm } from './realm.ts';
@@ -31,6 +32,7 @@ export function generate(inputs: Inputs): Map<string, string> {
     if (text === undefined) throw new Error(`compose hash input ${path} is not a known file`);
     return text;
   };
+  files.set(PLATFORM_INDEX_FILE, buildPlatformIndex(declarations, tenants));
   files.set('pg/init.sql', buildInitSql(declarations));
   files.set('pg/hba.d/services.conf', buildHba(declarations));
   for (const d of declarations) {

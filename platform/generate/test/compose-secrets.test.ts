@@ -14,6 +14,7 @@ const files: Record<string, string> = {
   'pg/init.sql': 'select 1;\n',
   'kafka/init.sh': '#!/usr/bin/env bash\n',
   'connect/sample.json': '{"name":"cdc-sample"}\n',
+  'platform/index.json': '{}\n',
 };
 const read = (p: string) => files[p]!;
 
@@ -85,5 +86,20 @@ describe('kafka-init and connect extensions (D-18)', () => {
     const none = parse(buildCompose(loadDeclarations([{ path: 'sample-peer.json', text: text('sample-peer') }]), read));
     expect(none.services['kafka-init']).toBeUndefined();
     expect(none.services.connect).toBeUndefined();
+  });
+});
+
+describe('the service Kafka password (D-28)', () => {
+  const doc = (names: string[]) =>
+    parse(buildCompose(loadDeclarations(names.map((n) => ({ path: `${n}.json`, text: text(n) }))), read));
+  it('gives a subscribing service svc-<name> at /run/secrets/chassis/kafka-password', () => {
+    expect(doc(['sample']).services.sample.secrets).toContainEqual({ source: 'svc-sample', target: '/run/secrets/chassis/kafka-password' });
+  });
+  it('gives a service without subscriptions, or without events, no Kafka secret and no connector', () => {
+    const d = doc(['edge-auth', 'sample-peer']);
+    for (const n of ['edge-auth', 'sample-peer']) {
+      expect(JSON.stringify(d.services[n].secrets ?? [])).not.toContain('kafka-password');
+      expect(d.services[`${n}-connector`]).toBeUndefined();
+    }
   });
 });
