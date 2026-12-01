@@ -77,36 +77,71 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
 **Plans**: 31 plans (18 waves; chassis and Setpiece tracks in parallel; plan numbers are not wave order; Harry's only stops are the D-13 grant in wave 15, host availability in wave 16 and gate G2 in wave 17; the phase ships as one Setpiece PR in wave 18)
 
 Plans:
+**Wave 1**
 - [ ] 02-01-PLAN.md — (wave 1) Chassis repo scaffold with one package checked in CI
 - [ ] 02-02-PLAN.md — (wave 1) The platform generator, from tenant list to Keycloak realm
 - [ ] 02-29-PLAN.md — (wave 1) Setpiece repository hygiene: Renovate, Scorecard, .dockerignore and repo checks
+
+**Wave 2** *(blocked on Wave 1 completion)*
 - [ ] 02-04-PLAN.md — (wave 2) Declarations schema v1 and the chassis config loader
 - [ ] 02-26-PLAN.md — (wave 2) The other seven chassis packages, published at 0.1.0 with provenance
 - [ ] 02-27-PLAN.md — (wave 2) The test realm and the tenant and realm test tables
+
+**Wave 3** *(blocked on Wave 2 completion)*
 - [ ] 02-03-PLAN.md — (wave 3) Reusable release workflow and the distroless base image
 - [ ] 02-05-PLAN.md — (wave 3) Realm import proven in CI with the token shape
 - [ ] 02-06-PLAN.md — (wave 3) Chassis logs, exception reports and telemetry
 - [ ] 02-07-PLAN.md — (wave 3) Kong config and edge-auth route table generated from declarations
+
+**Wave 4** *(blocked on Wave 3 completion)*
 - [ ] 02-09-PLAN.md — (wave 4) Service lifecycle, drain, defineService and declarations export
 - [ ] 02-28-PLAN.md — (wave 4) Safe route strings, Keycloak's routes and the Kong/clients consistency test
+
+**Wave 5** *(blocked on Wave 4 completion)*
 - [ ] 02-08-PLAN.md — (wave 5) Compose service entries generated from declarations
 - [ ] 02-10-PLAN.md — (wave 5) Fastify preset with health routes and a real-route drain
+
+**Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 02-11-PLAN.md — (wave 6) Problem Details and one report per handler failure
+
+**Wave 7** *(blocked on Wave 6 completion)*
 - [ ] 02-12-PLAN.md — (wave 7) Internal-token verification and the test token minter
+
+**Wave 8** *(blocked on Wave 7 completion)*
 - [ ] 02-13-PLAN.md — (wave 8) Request deadline and signed pagination
+
+**Wave 9** *(blocked on Wave 8 completion)*
 - [ ] 02-14-PLAN.md — (wave 9) OpenAPI gates and the conformance suite, chassis 0.1.2
+
+**Wave 10** *(blocked on Wave 9 completion)*
 - [ ] 02-15-PLAN.md — (wave 10) Service template v1 and v2
 - [ ] 02-16-PLAN.md — (wave 10) The none-internal route kind and Keycloak-like test tokens, chassis 0.1.3
+
+**Wave 11** *(blocked on Wave 10 completion)*
 - [ ] 02-17-PLAN.md — (wave 11) sample generated from the template, with its contract and conformance suite
+
+**Wave 12** *(blocked on Wave 11 completion)*
 - [ ] 02-18-PLAN.md — (wave 12) edge-auth's token exchange, as a pure function
+
+**Wave 13** *(blocked on Wave 12 completion)*
 - [ ] 02-19-PLAN.md — (wave 13) edge-auth's HTTP routes, JWKS, keys and issue log
+
+**Wave 14** *(blocked on Wave 13 completion)*
 - [ ] 02-21-PLAN.md — (wave 14) Reconcile with Phase 1's base stack: keycloak-init in, stub edge-auth out
 - [ ] 02-23-PLAN.md — (wave 14) The host edge check script
 - [ ] 02-30-PLAN.md — (wave 14) edge-auth to sample, two processes, no Kong
+
+**Wave 15** *(blocked on Wave 14 completion)*
 - [ ] 02-20-PLAN.md — (wave 15) Setpiece CI installs the chassis with GITHUB_TOKEN and runs each service's suite
 - [ ] 02-22-PLAN.md — (wave 15) Local image builds, the dev overlay rule, and Phase 1's spike routes kept
+
+**Wave 16** *(blocked on Wave 15 completion)*
 - [ ] 02-24-PLAN.md — (wave 16) Host run: sample on harry-msi-server
+
+**Wave 17** *(blocked on Wave 16 completion)*
 - [ ] 02-25-PLAN.md — (wave 17) Host run: S1's identity half through Kong, and gate G2
+
+**Wave 18** *(blocked on Wave 17 completion)*
 - [ ] 02-31-PLAN.md — (wave 18) Ship Phase 2: propose the CLAUDE.md change and open the one PR
 
 ### Phase 3: Tenant-scoped data
