@@ -100,3 +100,72 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
     })),
   };
 }
+
+export const TEST_CLIENT_ID = 'setpiece-test';
+export const OTHER_CLIENT_ID = 'setpiece-other';
+/** The test users' shared password comes from a mounted secret file through keycloak-config-cli
+ * variable substitution; it is never written into the file. The exact syntax and secret name are
+ * confirmed by plan 02-05's realm job. */
+export const TEST_PASSWORD_SUBSTITUTION = '$(file:UTF-8:/run/secrets/keycloak-test-password)';
+
+const NIL_TENANT_ID = '00000000-0000-0000-0000-000000000000';
+
+type Json = Record<string, any>;
+
+/**
+ * The test realm: one full realm, everything in buildRealm plus test clients, the negative-case
+ * organizations and the test users. Never a layer on top of realm.json (RESEARCH Pitfall 3);
+ * additions are appended so every realm.json path keeps its value.
+ */
+export function buildTestRealm(tenants: Tenants): Record<string, unknown> {
+  const realm = buildRealm(tenants) as Json;
+  const baseClient = realm.clients[0] as Json;
+  const devAlias = tenants.tenants[0]!.alias;
+
+  const testClient = {
+    ...baseClient,
+    clientId: TEST_CLIENT_ID,
+    name: TEST_CLIENT_ID,
+    directAccessGrantsEnabled: true,
+    attributes: { ...baseClient.attributes, 'access.token.lifespan': '30' },
+  };
+  // No edge audience scope: its tokens carry the wrong aud (and no client_id claim).
+  const otherClient = {
+    ...baseClient,
+    clientId: OTHER_CLIENT_ID,
+    name: OTHER_CLIENT_ID,
+    directAccessGrantsEnabled: true,
+    defaultClientScopes: [ORGANIZATION_SCOPE_NAME],
+  };
+
+  const negativeOrgs = [
+    { alias: 'unknown-tenant', name: 'Not in tenants.yaml', enabled: true, attributes: { tenant_id: ['1b2c3d4e-5f60-4718-8293-a4b5c6d7e8f9'] } },
+    { alias: 'nil-tenant', name: 'Nil tenant id', enabled: true, attributes: { tenant_id: [NIL_TENANT_ID] } },
+    {
+      alias: 'two-tenant-ids',
+      name: 'Two tenant ids',
+      enabled: true,
+      attributes: { tenant_id: ['2c3d4e5f-6071-4829-93a4-b5c6d7e8f9a0', '3d4e5f60-7182-493a-a4b5-c6d7e8f9a0b1'] },
+    },
+  ];
+  const members: Record<string, string[]> = {
+    [devAlias]: ['test-dev', 'test-two-orgs'],
+    'unknown-tenant': ['test-unknown', 'test-two-orgs'],
+    'nil-tenant': ['test-nil'],
+    'two-tenant-ids': ['test-two-ids'],
+  };
+  const organizations = [...realm.organizations, ...negativeOrgs].map((o: Json) => ({
+    ...o,
+    ...(members[o.alias] ? { members: members[o.alias]!.map((username) => ({ username })) } : {}),
+  }));
+
+  const userNames = ['test-dev', 'test-unknown', 'test-nil', 'test-two-ids', 'test-no-org', 'test-two-orgs'];
+  const users = userNames.map((username) => ({
+    username,
+    enabled: true,
+    emailVerified: true,
+    credentials: [{ type: 'password', value: TEST_PASSWORD_SUBSTITUTION, temporary: false }],
+  }));
+
+  return { ...realm, clients: [...realm.clients, testClient, otherClient], organizations, users };
+}

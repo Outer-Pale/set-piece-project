@@ -1,0 +1,272 @@
+{
+  "clientScopes": [
+    {
+      "attributes": {
+        "display.on.consent.screen": "false",
+        "include.in.token.scope": "false"
+      },
+      "name": "setpiece-edge-claims",
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "included.client.audience": "setpiece-edge",
+            "introspection.token.claim": "true"
+          },
+          "name": "edge-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper"
+        },
+        {
+          "config": {
+            "access.token.claim": "true",
+            "claim.name": "client_id",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "jsonType.label": "String",
+            "user.session.note": "clientId"
+          },
+          "name": "client-id-claim",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usersessionmodel-note-mapper"
+        }
+      ]
+    },
+    {
+      "attributes": {
+        "display.on.consent.screen": "false",
+        "include.in.token.scope": "true"
+      },
+      "name": "organization",
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "config": {
+            "access.token.claim": "true",
+            "addOrganizationAttributes": "true",
+            "addOrganizationId": "false",
+            "id.token.claim": "true",
+            "introspection.token.claim": "true"
+          },
+          "name": "organization",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-organization-membership-mapper"
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "attributes": {
+        "access.token.header.type.rfc9068": "true",
+        "access.token.signed.response.alg": "RS256",
+        "pkce.code.challenge.method": "S256"
+      },
+      "clientId": "setpiece-edge",
+      "defaultClientScopes": [
+        "organization",
+        "setpiece-edge-claims"
+      ],
+      "directAccessGrantsEnabled": false,
+      "enabled": true,
+      "name": "setpiece-edge",
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "redirectUris": [],
+      "serviceAccountsEnabled": false,
+      "standardFlowEnabled": true
+    },
+    {
+      "attributes": {
+        "access.token.header.type.rfc9068": "true",
+        "access.token.lifespan": "30",
+        "access.token.signed.response.alg": "RS256",
+        "pkce.code.challenge.method": "S256"
+      },
+      "clientId": "setpiece-test",
+      "defaultClientScopes": [
+        "organization",
+        "setpiece-edge-claims"
+      ],
+      "directAccessGrantsEnabled": true,
+      "enabled": true,
+      "name": "setpiece-test",
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "redirectUris": [],
+      "serviceAccountsEnabled": false,
+      "standardFlowEnabled": true
+    },
+    {
+      "attributes": {
+        "access.token.header.type.rfc9068": "true",
+        "access.token.signed.response.alg": "RS256",
+        "pkce.code.challenge.method": "S256"
+      },
+      "clientId": "setpiece-other",
+      "defaultClientScopes": [
+        "organization"
+      ],
+      "directAccessGrantsEnabled": true,
+      "enabled": true,
+      "name": "setpiece-other",
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "redirectUris": [],
+      "serviceAccountsEnabled": false,
+      "standardFlowEnabled": true
+    }
+  ],
+  "defaultDefaultClientScopes": [
+    "organization"
+  ],
+  "defaultSignatureAlgorithm": "RS256",
+  "enabled": true,
+  "organizations": [
+    {
+      "alias": "dev",
+      "attributes": {
+        "tenant_id": [
+          "6f0f3c52-5c1e-4b7a-9d3e-2a8b1c4d7e90"
+        ]
+      },
+      "enabled": true,
+      "members": [
+        {
+          "username": "test-dev"
+        },
+        {
+          "username": "test-two-orgs"
+        }
+      ],
+      "name": "Development"
+    },
+    {
+      "alias": "unknown-tenant",
+      "attributes": {
+        "tenant_id": [
+          "1b2c3d4e-5f60-4718-8293-a4b5c6d7e8f9"
+        ]
+      },
+      "enabled": true,
+      "members": [
+        {
+          "username": "test-unknown"
+        },
+        {
+          "username": "test-two-orgs"
+        }
+      ],
+      "name": "Not in tenants.yaml"
+    },
+    {
+      "alias": "nil-tenant",
+      "attributes": {
+        "tenant_id": [
+          "00000000-0000-0000-0000-000000000000"
+        ]
+      },
+      "enabled": true,
+      "members": [
+        {
+          "username": "test-nil"
+        }
+      ],
+      "name": "Nil tenant id"
+    },
+    {
+      "alias": "two-tenant-ids",
+      "attributes": {
+        "tenant_id": [
+          "2c3d4e5f-6071-4829-93a4-b5c6d7e8f9a0",
+          "3d4e5f60-7182-493a-a4b5-c6d7e8f9a0b1"
+        ]
+      },
+      "enabled": true,
+      "members": [
+        {
+          "username": "test-two-ids"
+        }
+      ],
+      "name": "Two tenant ids"
+    }
+  ],
+  "organizationsEnabled": true,
+  "realm": "setpiece",
+  "users": [
+    {
+      "credentials": [
+        {
+          "temporary": false,
+          "type": "password",
+          "value": "$(file:UTF-8:/run/secrets/keycloak-test-password)"
+        }
+      ],
+      "emailVerified": true,
+      "enabled": true,
+      "username": "test-dev"
+    },
+    {
+      "credentials": [
+        {
+          "temporary": false,
+          "type": "password",
+          "value": "$(file:UTF-8:/run/secrets/keycloak-test-password)"
+        }
+      ],
+      "emailVerified": true,
+      "enabled": true,
+      "username": "test-unknown"
+    },
+    {
+      "credentials": [
+        {
+          "temporary": false,
+          "type": "password",
+          "value": "$(file:UTF-8:/run/secrets/keycloak-test-password)"
+        }
+      ],
+      "emailVerified": true,
+      "enabled": true,
+      "username": "test-nil"
+    },
+    {
+      "credentials": [
+        {
+          "temporary": false,
+          "type": "password",
+          "value": "$(file:UTF-8:/run/secrets/keycloak-test-password)"
+        }
+      ],
+      "emailVerified": true,
+      "enabled": true,
+      "username": "test-two-ids"
+    },
+    {
+      "credentials": [
+        {
+          "temporary": false,
+          "type": "password",
+          "value": "$(file:UTF-8:/run/secrets/keycloak-test-password)"
+        }
+      ],
+      "emailVerified": true,
+      "enabled": true,
+      "username": "test-no-org"
+    },
+    {
+      "credentials": [
+        {
+          "temporary": false,
+          "type": "password",
+          "value": "$(file:UTF-8:/run/secrets/keycloak-test-password)"
+        }
+      ],
+      "emailVerified": true,
+      "enabled": true,
+      "username": "test-two-orgs"
+    }
+  ]
+}
