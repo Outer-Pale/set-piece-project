@@ -5,6 +5,7 @@ import { emitJson } from './emit.ts';
 import { buildClients } from './clients.ts';
 import { buildCompose } from './compose.ts';
 import { buildConnector } from './connect.ts';
+import { buildFga, FGA_MOD_FILE, FGA_MODEL_FILE } from './fga.ts';
 import { buildKafkaInit, eventServices } from './kafka-init.ts';
 import { loadDeclarations, readDeclarationFiles, type DeclarationsFile } from './inputs.ts';
 import { buildKong } from './kong.ts';
@@ -14,7 +15,13 @@ import { buildHba, buildInitSql, checkPoolSum } from './pg.ts';
 import { buildRealm, buildTestRealm } from './realm.ts';
 import { loadTenants } from './tenants.ts';
 
-export type Inputs = { tenantsYaml: string; declarations?: DeclarationsFile[]; maxConnections?: number };
+export type Inputs = {
+  tenantsYaml: string;
+  declarations?: DeclarationsFile[];
+  maxConnections?: number;
+  /** Reads a repository-relative file (the fga base module and each service's model module). */
+  readFile?: (path: string) => string;
+};
 
 /** Pure: inputs in, a map of repository-relative path to file content out. */
 export function generate(inputs: Inputs): Map<string, string> {
@@ -26,6 +33,11 @@ export function generate(inputs: Inputs): Map<string, string> {
   checkPoolSum(declarations, inputs.maxConnections ?? DEFAULT_MAX_CONNECTIONS);
   files.set('kong/kong.yaml', buildKong(declarations));
   files.set('edge-auth/clients.json', buildClients(declarations));
+  const fga = buildFga(declarations, inputs.readFile ?? (() => { throw new Error('no readFile given'); }));
+  if (fga !== undefined) {
+    files.set(FGA_MOD_FILE, fga.mod);
+    files.set(FGA_MODEL_FILE, fga.modelJson);
+  }
   const readFile = (path: string): string => {
     if (path === 'deploy/tenants.yaml') return inputs.tenantsYaml;
     const text = files.get(path);
@@ -62,6 +74,7 @@ export function readInputs(root: string): Inputs {
     tenantsYaml: readFileSync(join(root, 'deploy/tenants.yaml'), 'utf8'),
     declarations: readDeclarationFiles(root),
     maxConnections: readMaxConnections(root),
+    readFile: (path) => readFileSync(join(root, path), 'utf8'),
   };
 }
 
