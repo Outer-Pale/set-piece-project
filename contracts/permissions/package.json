@@ -5,7 +5,9 @@
   "description": "The contract of permissions: its declarations, generated and committed.",
   "type": "module",
   "files": [
-    "declarations.json"
+    "declarations.json",
+    "schemas",
+    "bodies"
   ],
   "publishConfig": {
     "registry": "https://npm.pkg.github.com"
