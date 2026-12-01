@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { buildClients } from '../clients.ts';
 import { DeclarationsError, loadDeclarations } from '../inputs.ts';
 import { buildKong, kongPath } from '../kong.ts';
+import { routeConstants } from './lua-decode.ts';
 import { run } from '../main.ts';
 
 const here = import.meta.dirname;
@@ -16,6 +17,7 @@ const withRoutes = (routes: object[]) => {
   d.http.routes = routes;
   return JSON.stringify(d);
 };
+const edgeAuthText = readFileSync(join(here, 'fixtures/declarations/edge-auth.json'), 'utf8');
 const route = (over: object) => ({
   method: 'GET', path: '/v1/x', timeoutMs: 15000, auth: 'internal', callers: 'person', public: false, idempotent: true, ...over,
 });
@@ -60,13 +62,13 @@ describe('the sample route', () => {
     expect(r.plugins[1].config.policy).toBe('local');
   });
   it('writes the route string into the post-function Lua, equal to the clients.json key', () => {
-    expect(post).toContain('local ROUTE = "GET /v1/examples/{id}"');
+    expect(routeConstants(post)).toEqual(['GET /v1/examples/{id}']);
     expect(post).not.toContain('__ROUTE__');
     expect(post).toContain('http://edge-auth:8080/v1/authorize');
     expect(post).toContain('set_timeout(2000)');
     const keys = Object.keys(JSON.parse(buildClients(sample())).routes);
     expect(keys).toEqual(['GET /v1/examples/{id}']);
-    expect(/local ROUTE = "([^"]*)"/.exec(post)![1]).toBe(keys[0]);
+    expect(routeConstants(post)[0]).toBe(keys[0]);
   });
   it('strips Authorization, Cookie and x-chassis-* in pre-function', () => {
     expect(pre).toContain('["authorization"] = true');
@@ -91,14 +93,16 @@ describe('route selection and grouping', () => {
   it('makes one Kong Service per distinct timeout', () => {
     const d = loadDeclarations([{ path: 's.json', text: withRoutes([route({ path: '/v1/a' }), route({ path: '/v1/b', timeoutMs: 5000 })]) }]);
     const doc = parse(buildKong(d));
-    expect(doc.services.map((s: any) => [s.name, s.read_timeout])).toEqual([['sample-t5000', 6000], ['sample-t15000', 16000]]);
+    expect(doc.services.filter((s: any) => s.name !== 'keycloak').map((s: any) => [s.name, s.read_timeout])).toEqual([['sample-t5000', 6000], ['sample-t15000', 16000]]);
   });
   it('turns templates into anchored regex paths', () => {
     expect(kongPath('/v1/a.b/{x}/c')).toBe('~/v1/a\\.b/(?<x>[^/]+)/c$');
     expect(kongPath('/')).toBe('~/$');
   });
-  it('writes a bare file for no declarations', () => {
-    expect(parse(buildKong([]))).toEqual({ _format_version: '3.0' });
+  it('writes only the Keycloak routes for no declarations', () => {
+    const doc = parse(buildKong([]));
+    expect(Object.keys(doc)).toEqual(['_format_version', 'services']);
+    expect(doc.services.map((x: any) => x.name)).toEqual(['keycloak']);
     expect(JSON.parse(buildClients([]))).toEqual({ routes: {}, schemaVersion: 1 });
   });
   it('refuses two services declaring the same route', () => {
@@ -138,5 +142,74 @@ describe('generate from contracts/', () => {
     expect(run(root, ['--check'], (l) => lines.push(l))).toBe(1);
     expect(lines.join('\n')).toContain('kong/kong.yaml (differs)');
     expect(lines.join('\n')).toContain('edge-auth/clients.json (differs)');
+  });
+});
+
+describe('which routes reach kong.yaml', () => {
+  it('omits edge-auth none-internal routes, /livez, /readyz and service-only routes', () => {
+    const d = loadDeclarations([
+      { path: 'edge-auth.json', text: edgeAuthText },
+      { path: 'sample.json', text: withRoutes([
+        route({ path: '/livez', auth: 'internal', callers: 'both' }),
+        route({ path: '/readyz', auth: 'internal', callers: 'both' }),
+        route({ path: '/v1/svc', callers: 'service' }),
+        route({ path: '/v1/ok' }),
+      ]) },
+    ]);
+    const doc = parse(buildKong(d));
+    const paths = doc.services.flatMap((x: any) => x.routes.flatMap((r: any) => r.paths));
+    expect(paths.filter((p: string) => !p.startsWith('/realms/') && p !== '/resources/')).toEqual(['~/v1/ok$']);
+    expect(doc.upstreams.map((u: any) => u.name)).toEqual(['sample']);
+    expect(Object.keys(JSON.parse(buildClients(d)).routes)).toEqual(['GET /v1/ok']);
+  });
+  it('fails the run for a public route', () => {
+    expect(() => loadDeclarations([{ path: 'p.json', text: withRoutes([route({ public: true })]) }])).toThrow(/http\/routes\/0\/public/);
+  });
+});
+
+describe('hostile route templates', () => {
+  const hostile = (path: string): any => {
+    const d = sample()[0]!;
+    return [{ ...d, http: { ...d.http, routes: [{ ...d.http.routes[0]!, path }] } }];
+  };
+  it.each(['/x"..os.exit()..', '/x\\y', '/x y', '/a.b'])('refuses %j with a named error', (path) => {
+    expect(() => buildKong(hostile(path))).toThrow(/outside the allowed set/);
+  });
+  it('emits only \\ddd escapes and alphanumerics inside the ROUTE constant', () => {
+    const post = parse(buildKong(sample())).services[0].routes[0].plugins.find((p: any) => p.name === 'post-function').config.access[0] as string;
+    expect(/local ROUTE = "((?:[A-Za-z0-9]|\\\d{3})*)"/.test(post)).toBe(true);
+  });
+});
+
+describe("Keycloak's routes (design-checkpoint 4.6)", () => {
+  const kc = parse(buildKong(sample())).services.find((x: any) => x.name === 'keycloak');
+  const routes = kc.routes as any[];
+  it('has exactly the three scoped prefixes', () => {
+    expect(routes.flatMap((r) => r.paths).sort()).toEqual([
+      '/realms/setpiece/login-actions/',
+      '/realms/setpiece/protocol/openid-connect/',
+      '/resources/',
+    ]);
+  });
+  it('has rate-limiting and neither pre-function nor post-function', () => {
+    for (const r of routes) {
+      expect(r.plugins.map((p: any) => p.name)).toEqual(['rate-limiting']);
+      expect(r.plugins[0].config.policy).toBe('local');
+      expect(r.strip_path).toBe(false);
+    }
+    expect(kc.host).toBe('keycloak');
+    expect(kc.retries).toBe(0);
+  });
+  it('routes no admin, master realm or client registration path', () => {
+    const matches = (url: string) =>
+      routes.some((r) => (r.paths as string[]).some((p) => url.startsWith(p)));
+    expect(matches('/realms/setpiece/protocol/openid-connect/token')).toBe(true);
+    for (const url of ['/admin/realms', '/admin', '/realms/master/protocol/openid-connect/token',
+      '/realms/setpiece/clients-registrations/default', '/realms/setpiece', '/realms/setpiecex/login-actions/x']) {
+      expect(matches(url)).toBe(false);
+    }
+    expect(buildKong(sample())).not.toContain('/admin');
+    expect(buildKong(sample())).not.toContain('/realms/master');
+    expect(buildKong(sample())).not.toContain('clients-registrations');
   });
 });

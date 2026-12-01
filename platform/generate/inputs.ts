@@ -87,9 +87,10 @@ export function readDeclarationFiles(root: string): DeclarationsFile[] {
   return files;
 }
 
-/** The routes Kong serves: internal auth, callable by a person. */
+/** The routes Kong serves: internal auth, callable by a person; never the health routes. */
 export function servedRoutes(d: Declarations): Route[] {
   return d.http.routes
+    .filter((r) => r.path !== '/livez' && r.path !== '/readyz')
     .filter((r) => r.auth === 'internal' && (r.callers === 'person' || r.callers === 'both'))
     .sort((a, b) => (a.path + a.method < b.path + b.method ? -1 : a.path + a.method > b.path + b.method ? 1 : 0));
 }

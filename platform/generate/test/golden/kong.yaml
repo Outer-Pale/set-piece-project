@@ -78,7 +78,7 @@ services:
                   -- Runs after rate-limiting (priority -1000), so a flood of bad tokens is limited before it
                   -- reaches edge-auth. ROUTE is the declared route template; edge-auth looks the route up in
                   -- its clients.json by this exact string.
-                  local ROUTE = "GET /v1/examples/{id}"
+                  local ROUTE = "GET\032\047v1\047examples\047\123id\125"
                   local http = require("resty.http")
 
                   local function jstr(s)
@@ -129,3 +129,35 @@ services:
           - name: opentelemetry
             config:
               traces_endpoint: http://otel-collector:4318/v1/traces
+  - name: keycloak
+    host: keycloak
+    port: 8080
+    retries: 0
+    routes:
+      - name: keycloak-realms-setpiece-protocol-openid-connect
+        paths:
+          - /realms/setpiece/protocol/openid-connect/
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config:
+              policy: local
+              minute: 600
+      - name: keycloak-realms-setpiece-login-actions
+        paths:
+          - /realms/setpiece/login-actions/
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config:
+              policy: local
+              minute: 600
+      - name: keycloak-resources
+        paths:
+          - /resources/
+        strip_path: false
+        plugins:
+          - name: rate-limiting
+            config:
+              policy: local
+              minute: 600
