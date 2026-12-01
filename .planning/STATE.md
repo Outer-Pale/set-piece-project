@@ -1,14 +1,14 @@
 ---
 gsd_state_version: "1.0"
 milestone: v1.0
-current_phase: 4
-current_phase_name: Events through the outbox
+current_phase: 5
+current_phase_name: Permissions
 status: executing
 stopped_at: Phase 5 context gathered
-last_updated: "2026-12-01T12:05:43.169Z"
+last_updated: "2026-12-01T13:09:00.470Z"
 last_activity: 2026-12-01
 last_activity_desc: Phase 3 execution started
-state_head: a034ab0936c78e81b402ae29c29c62d66bb115a1
+state_head: 1742cf2a367a689690b46b57305248900ab174b4
 progress:
   total_phases: 7
   completed_phases: 0
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 ## Current Position
 
-Phase: 4 (Events through the outbox) — READY TO EXECUTE
+Phase: 5 (Permissions) — READY TO EXECUTE
 Plan: 1 of 22
 Status: Ready to execute
 Last activity: 2026-12-01 — Phase 3 execution started
