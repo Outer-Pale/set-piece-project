@@ -32,6 +32,7 @@ const password = (role: string) => readFileSync(join(secretsDir, role), 'utf8');
 async function startPostgres(names: string[], scramRoles: string[]): Promise<StartedTestContainer> {
   const files = generated(names);
   const copy = (content: string | Buffer, target: string) => ({ content, target, mode: 0o644 });
+  let startLog = '';
   const c = await new GenericContainer('postgres:18')
     .withEnvironment({ POSTGRES_PASSWORD: 'superuser-test-only' })
     .withCommand(['postgres', '-c', 'hba_file=/etc/pg/pg_hba.conf', '-c', 'log_statement=all'])
@@ -42,8 +43,12 @@ async function startPostgres(names: string[], scramRoles: string[]): Promise<Sta
       copy(files.get('pg/init.sql')!, '/pg/init.sql'),
       ...scramRoles.map((r) => copy(readFileSync(join(secretsDir, `${r}.scram`)), `/run/secrets/pg-init/${r}.scram`)),
     ])
+    .withLogConsumer((stream) => stream.on('data', (l) => (startLog += l.toString())))
     .withWaitStrategy(Wait.forLogMessage(/database system is ready to accept connections/, 2))
-    .start();
+    .start()
+    .catch((e: Error) => {
+      throw new Error(`${e.message}\n--- container log ---\n${startLog}`);
+    });
   started.push(c);
   return c;
 }
