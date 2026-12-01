@@ -1,8 +1,9 @@
 import type { PlatformIndex } from "@outer-pale/chassis-core";
-import { GRANT_COMMAND, PERMISSIONS_SCHEMAS_DIR } from "@outer-pale/chassis-authz";
+import { GRANT_COMMAND, PERMISSIONS_SCHEMAS_DIR, REFUSAL_ACTION } from "@outer-pale/chassis-authz";
 import { messageContext, type EventsSubscription, type OutsideHandler } from "@outer-pale/chassis-events";
 import { applyDeps, applyStored } from "./apply.ts";
 import { db } from "./db.ts";
+import { ownsType, platformIndex } from "./ownership.ts";
 import { storeRelationship } from "./store.ts";
 
 /**
@@ -26,7 +27,10 @@ interface GrantCommand {
  * The outbox path of a grant (D-20, D-22; design-checkpoint 4.2 "outsideTransaction mode"). It runs with no transaction
  * open, after the chassis checks (sender, type, schema, inbox) and under the key's session lock.
  *
- * - The same store and apply as `POST /v1/grants` (src/store.ts, src/apply.ts): the version-guarded store in
+ * - A sender that does not own the object's type (by the stamped `ce_source`, an exact `ownedTypes` lookup) is refused:
+ *   the record is committed with a `permissions.audit.refusal.v1` record and nothing is stored or applied. A refusal is not
+ *   a failure, so it is neither parked nor reported, and no final-refusal marker is needed (nothing is thrown).
+ * - Otherwise the same store and apply as `POST /v1/grants` (src/store.ts, src/apply.ts): the version-guarded store in
  *   one transaction with the record's actor (the person, with claims `{"via": ce_source}`, D-23), then the stored op
  *   applied to OpenFGA, and only then `commit(connection)`. A failed apply throws before `commit`, so no inbox row is
  *   written and the record is parked; the retry timer and redrive run it again through the same handler (D-24).
@@ -34,6 +38,15 @@ interface GrantCommand {
 export const handleGrant: OutsideHandler = async ({ message, connection, commit }) => {
   const { envelope } = message;
   const command = message.data as GrantCommand;
+  if (!ownsType(platformIndex(), envelope.source, command.object)) {
+    await commit(connection, {
+      audit: {
+        action: REFUSAL_ACTION,
+        payload: { action: "grant", object: command.object, reason: `type not owned by ${envelope.source}` },
+      },
+    });
+    return;
+  }
   const ctx = messageContext(envelope);
   const key = { object: command.object, relation: command.relation, subject: command.user };
   await storeRelationship(db(), ctx, { ...key, version: command.version, op: "grant" });
