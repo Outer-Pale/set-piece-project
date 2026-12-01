@@ -14,6 +14,7 @@ const files: Record<string, string> = {
   'kong/kong.yaml': '_format_version: "3.0"\n',
   'pg/init.sql': 'select 1;\n',
   'kafka/init.sh': '#!/usr/bin/env bash\n',
+  'connect/sample.json': '{"name":"cdc-sample"}\n',
 };
 const read = (over: Record<string, string> = {}) => (p: string) => ({ ...files, ...over })[p]!;
 const build = (names: string[], over: Record<string, string> = {}) => parse(buildCompose(load(...names), read(over)));
@@ -27,6 +28,51 @@ describe('tracer: a database service gets its migrate container and waits for it
     expect(doc.services['sample-migrate'].secrets).toEqual([
       { source: 'sample_owner', target: '/run/secrets/chassis/db-password' },
     ]);
+  });
+});
+
+describe('tracer: connector entry for sample (D-21, E7-G-7)', () => {
+  const doc = build(['sample']);
+  const c = doc.services['sample-connector'];
+  it('makes sample wait for its connector to complete', () => {
+    expect(doc.services.sample.depends_on['sample-connector'].condition).toBe('service_completed_successfully');
+  });
+  it('runs connector-up.sh from the pinned-or-required init image on the data network only', () => {
+    expect(c.image).toBe('${IMAGE_INIT:?}');
+    expect(c.command).toEqual(['connector-up.sh', 'cdc-sample', '/connect/sample.json']);
+    expect(c.networks).toEqual(['data']);
+    expect(c.restart).toBe('no');
+    expect(c.environment).toEqual({ CONNECT_URL: 'http://connect:8083', CONNECTOR_TIMEOUT_S: '120' });
+  });
+  it('waits for kafka-init and sample-migrate to complete and for connect to be healthy', () => {
+    expect(c.depends_on).toEqual({
+      'kafka-init': { condition: 'service_completed_successfully' },
+      'sample-migrate': { condition: 'service_completed_successfully' },
+      connect: { condition: 'service_healthy' },
+    });
+  });
+  it('mounts connect/sample.json read-only, with a hash label over it and no secret', () => {
+    expect(c.volumes).toEqual([{ type: 'bind', source: './connect/sample.json', target: '/connect/sample.json', read_only: true }]);
+    const label = c.labels['setpiece.config-hash'];
+    expect(label).toMatch(/^[0-9a-f]{64}$/);
+    expect(build(['sample'], { 'connect/sample.json': '{"name":"x"}\n' }).services['sample-connector'].labels['setpiece.config-hash']).not.toBe(label);
+    expect(c.secrets).toBeUndefined();
+  });
+  it('carries every 4.12b hardening key, no health check, and the connector log tag', () => {
+    expect(c.cap_drop).toEqual(['ALL']);
+    expect(c.security_opt).toEqual(['no-new-privileges:true']);
+    expect(c.user).toBe('65532:65532');
+    expect(c.read_only).toBe(true);
+    expect(c.tmpfs).toEqual(['/tmp']);
+    expect(c.mem_limit).toBe('64m');
+    expect(c.pids_limit).toBeGreaterThan(0);
+    expect(c.healthcheck).toBeUndefined();
+    expect(c.logging.options.tag).toBe('sample-connector');
+  });
+  it('makes no connector for a service without events', () => {
+    const d = build(['edge-auth', 'sample-peer']);
+    expect(Object.keys(d.services).filter((n) => n.endsWith('-connector'))).toEqual([]);
+    expect(d.services['sample-peer'].depends_on?.['sample-peer-connector']).toBeUndefined();
   });
 });
 
@@ -81,7 +127,10 @@ describe('pg-init-services and the migrate containers', () => {
     expect(m.depends_on).toEqual({ 'pg-init-services': { condition: 'service_completed_successfully' } });
   });
   it('keeps every generated container off the data network and defines no base service (CP-1)', () => {
-    for (const s of Object.values<{ networks?: string[] }>(doc.services)) expect(s.networks ?? []).not.toContain('data');
+    // Only the one-shot <svc>-connector joins data (D-21, T-04-41).
+    for (const [n, s] of Object.entries<{ networks?: string[] }>(doc.services)) {
+      if (!n.endsWith('-connector')) expect(s.networks ?? []).not.toContain('data');
+    }
     for (const n of ['postgres', 'openfga', 'pg-init']) expect(names).not.toContain(n);
   });
   it('mounts the owner password only in <svc>-migrate and the app password only in the service (PG-6)', () => {

@@ -79,6 +79,31 @@ function migrateEntry(d: Declarations): Record<string, unknown> {
   };
 }
 
+/**
+ * `<svc>-connector` (D-21, E7-G-7): the platform init image puts connect/<svc>.json into Connect and waits until it runs.
+ * It is the only generated container on `data`, where Connect's unauthenticated REST API lives (K-6, 4.12), and it
+ * mounts no secret: the connector's own passwords are read by Connect itself.
+ */
+function connectorEntry(d: Declarations, readFile: (path: string) => string): Record<string, unknown> {
+  const name = d.service.name;
+  const file = `connect/${name}.json`;
+  const dependsOn: Record<string, unknown> = { 'kafka-init': { condition: 'service_completed_successfully' } };
+  if (d.database) dependsOn[`${name}-migrate`] = { condition: 'service_completed_successfully' };
+  dependsOn.connect = { condition: 'service_healthy' };
+  return {
+    image: '${IMAGE_INIT:?}',
+    command: ['connector-up.sh', `cdc-${name}`, `/${file}`],
+    restart: quoted('no'),
+    networks: ['data'],
+    depends_on: dependsOn,
+    environment: { CONNECT_URL: 'http://connect:8083', CONNECTOR_TIMEOUT_S: '120' },
+    ...hardening('64m'),
+    logging: logging(`${name}-connector`),
+    volumes: [{ type: 'bind', source: `./${file}`, target: `/${file}`, read_only: true }],
+    labels: { [HASH_LABEL]: configHash([file], readFile) },
+  };
+}
+
 const DB_ROLES = ['owner', 'app', 'cdc'] as const;
 const INIT_SQL = 'pg/init.sql';
 const KAFKA_INIT = 'kafka/init.sh';
@@ -170,6 +195,7 @@ function entry(d: Declarations, extra: PlatformService | undefined, readFile: (p
   const secrets: { source: string; target: string }[] = [...new Set([...d.secrets, ...(extra?.secrets ?? [])])]
     .sort()
     .map((s) => ({ source: s, target: `${SECRET_DIR}/${s}` }));
+  if (d.events) dependsOn[`${name}-connector`] = { condition: 'service_completed_successfully' };
   if (d.database) {
     // D-06, D-09: the service waits for its migrations and holds only `<db>_app`'s password.
     dependsOn[`${name}-migrate`] = { condition: 'service_completed_successfully' };
@@ -219,6 +245,7 @@ export function buildCompose(
   for (const d of declarations) {
     services[d.service.name] = entry(d, table[d.service.name], readFile);
     if (d.database) services[`${d.service.name}-migrate`] = migrateEntry(d);
+    if (d.events) services[`${d.service.name}-connector`] = connectorEntry(d, readFile);
   }
   for (const [name, extra] of Object.entries(table)) {
     if (extra.labelsOnly) services[name] = { labels: { [HASH_LABEL]: configHash(extra.hashFiles, readFile) } };

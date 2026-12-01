@@ -90,6 +90,8 @@ services:
         mode: non-blocking
         tag: sample
     depends_on:
+      sample-connector:
+        condition: service_completed_successfully
       sample-migrate:
         condition: service_completed_successfully
     secrets:
@@ -132,6 +134,49 @@ services:
     secrets:
       - source: sample_owner
         target: /run/secrets/chassis/db-password
+  sample-connector:
+    image: ${IMAGE_INIT:?}
+    command:
+      - connector-up.sh
+      - cdc-sample
+      - /connect/sample.json
+    restart: "no"
+    networks:
+      - data
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      sample-migrate:
+        condition: service_completed_successfully
+      connect:
+        condition: service_healthy
+    environment:
+      CONNECT_URL: http://connect:8083
+      CONNECTOR_TIMEOUT_S: "120"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 64m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
+        mode: non-blocking
+        tag: sample-connector
+    volumes:
+      - type: bind
+        source: ./connect/sample.json
+        target: /connect/sample.json
+        read_only: true
+    labels:
+      setpiece.config-hash: b8254e15ef0b9b1f86a3831b3d6164edbdd6504d155260ba790d8994cfee5744
   sample-peer:
     image: ${IMAGE_SAMPLE_PEER:?}
     restart: unless-stopped

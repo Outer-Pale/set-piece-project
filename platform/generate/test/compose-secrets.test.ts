@@ -13,6 +13,7 @@ const files: Record<string, string> = {
   'kong/kong.yaml': '_format_version: "3.0"\n',
   'pg/init.sql': 'select 1;\n',
   'kafka/init.sh': '#!/usr/bin/env bash\n',
+  'connect/sample.json': '{"name":"cdc-sample"}\n',
 };
 const read = (p: string) => files[p]!;
 
