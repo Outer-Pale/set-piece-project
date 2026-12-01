@@ -19,6 +19,7 @@ Pages, schema URL, retention and the gate (plan 04-30):
 To be filled by plans 04-21 (chassis 0.1.6 and its tag) and 04-22 (template v4). This session cannot create tags, so each entry will carry the tag name and the exact commit SHA to tag.
 
 - Chassis 0.1.6 (plan 04-21), on `Outer-Pale/chassis`: `git tag v0.1.6 7f48c714a74993a8da08652cd5012e6488f4176b && git push origin v0.1.6`
+- Template v4 (plan 04-35, part 2 of the template; 04-22 was part 1), on `Outer-Pale/chassis`: `git tag template-v4 d19ee71d5551eae085f1dc7f8e83cd85c985d95d && git push origin template-v4`
 
 ## For review (one-way)
 
