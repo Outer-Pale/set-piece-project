@@ -509,19 +509,27 @@ The migration file must follow the Phase 3 file rules: the first line `-- chassi
 | A11 | The `GenericContainer` env set for `apache/kafka:4.4.0` and `-c wal_level=logical` on the Postgres container work first time | Pitfall 3, Code Examples | An extra fixture iteration in CI |
 | A12 | `@asyncapi/diff` classifies AsyncAPI-level changes only | Alternatives | None; not recommended either way |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **OQ-4: more than one event per change.**
    - What we know: E7-W-12 and D-09 require consecutive versions; the unique index refuses a repeated version; `trx.change` bumps once.
    - What's unclear: whether the row version should advance per extra event (Pitfall 4).
    - Recommendation: advance the row version in the same transaction; record as a one-way decision in the seam plan; note for Harry at G3.
+   - Resolved: plan 04-05 (Task 2, `advanceVersion`), used by 04-10. A second `trx.publish` for the same result advances the row's version in the same transaction; a delete result cannot take a second event. Rating: one-way (published event versions are permanent, M0025). Listed for Harry in HARRY-ACTIONS.
 2. **OQ-5: `trx.create` shape.** Phase 3's template creates rows through a Kysely insert (03-19 summary, `POST` route). D-10 adds `trx.create(aggregate, row)` returning `{ version: 1, row }`. Recommendation: `insert ... returning *` with `version` defaulting to 1 from the table, and `claim` the aggregate as `change` does; adapt template v4's POST route to it.
+   - Resolved: plan 04-05 (Task 2). `trx.create(agg, row)` is one insert returning the row, version 1 from the table default, tenant from `chassis.tenant_id`, claiming the aggregate; template v4's POST uses it (04-22). Rating: costly (template and every service call it).
 3. **OQ-6: Connect offset reset on Debezium.** Proven only by the host plan K-3. Recommendation: the CI chain job is the first automated run; if it answers 400, stop the plan and record the fallback.
+   - Resolved: plan 04-37 (CI chain test `slot-recovery-runbook`) is the first automated run; `scripts/slot-recovery` (04-17) exits 3 on a non-2xx reset and the plan stops and reports; the fallback is documented, unproven, in `docs/runbooks/slot-recovery.md`. Rating: reversible.
 4. **OQ-7: CI chain job size.** Phase 1's `docker stats` memory table decides. Recommendation: start with Postgres, Kafka, Connect only; add `kafka-init` and the connector script; no Keycloak or Kong.
+   - Resolved: plan 04-26. The CI job starts only Postgres, Kafka, the base and generated kafka-init, Connect and the connector one-shot (no Keycloak or Kong) and records `docker stats`. Rating: reversible.
 5. **OQ-8: Debezium image tag and digest.** `3.7.1.Final` was pushed 1 Dec 2026. Recommendation: whatever digest Phase 1 pinned; do not bump in this phase.
+   - Resolved: plan 04-26. The CI stand-in pins `quay.io/debezium/connect:3.7` and `apache/kafka:4.4.0` by digest read at run time; no bump beyond Phase 1's pin, whose digest wins on the host. Rating: reversible.
 6. **OQ-9: partition count and consumer concurrency.** `ev.*` has 3 partitions; one serial consumer reads all three. Recommendation: one consumer instance, serial, in the skeleton; revisit with load.
+   - Resolved: plan 04-13. One serial consumer instance per subscriber reading all three partitions. Rating: reversible.
 7. **OQ-10: parked metric API.** `chassis-core` configures OTLP metrics through `@opentelemetry/sdk-node` ("sends traces and metrics over OTLP", `telemetry/register.ts:6`) but exports no meter helper. Recommendation: `chassis-events` calls `metrics.getMeter('@outer-pale/chassis-events')` from `@opentelemetry/api` and registers an observable gauge `chassis.events.parked` read from `select count(*) from chassis_parked group by subscriber`; naming is for Phase 6 to adopt.
+   - Resolved: plan 04-34. Observable gauge `chassis.events.parked` from `metrics.getMeter("@outer-pale/chassis-events")`, attribute `subscriber`; Phase 6 adopts or renames it. Rating: reversible.
 8. **OQ-11: `kind` values.** CONTEXT D-14 and the spec say `kind`; ADR 0025 gives "notification" and "state". Recommendation: those two literals.
+   - Resolved: plan 04-02. `kind` is `"notification" | "state"` in the declarations schema and required by `defineEvent`'s type (04-10). Rating: costly (part of every declared event type).
 
 ## Environment Availability
 
