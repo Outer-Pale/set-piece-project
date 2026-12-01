@@ -49,7 +49,8 @@ function entry(d: Declarations, extra: PlatformService | undefined, readFile: (p
     networks: ['services'],
     environment,
     healthcheck: {
-      test: ['CMD', 'node', HEALTH_BIN],
+      // The distroless image has no node on PATH, so the health check names it in full (02-15 deviation 5).
+      test: ['CMD', '/nodejs/bin/node', HEALTH_BIN],
       interval: '5s',
       retries: 3,
       start_period: '60s',

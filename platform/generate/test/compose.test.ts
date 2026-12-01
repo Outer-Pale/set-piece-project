@@ -35,7 +35,7 @@ describe('the sample entry', () => {
   });
   it('has the exec-form health check and the 30 s drain grace (REQ-3.12, REQ-3.13)', () => {
     expect(s.healthcheck).toEqual({
-      test: ['CMD', 'node', '/app/node_modules/@outer-pale/chassis-core/bin/health.js'],
+      test: ['CMD', '/nodejs/bin/node', '/app/node_modules/@outer-pale/chassis-core/bin/health.js'],
       interval: '5s',
       retries: 3,
       start_period: '60s',
