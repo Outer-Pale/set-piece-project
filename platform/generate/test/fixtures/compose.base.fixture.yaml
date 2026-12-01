@@ -10,8 +10,16 @@ networks:
 secrets:
   edge_auth_signing_key:
     file: ./secrets/edge_auth_signing_key
+  # Defined by Phase 1's base file; plan 03-13 reconciles the name.
+  postgres_password:
+    file: ./secrets/postgres_password
 
 services:
+  postgres:
+    image: postgres-standin
+    networks: [data]
+    healthcheck:
+      test: ["CMD", "true"]
   keycloak:
     image: keycloak-standin
     networks: [edge, idp]

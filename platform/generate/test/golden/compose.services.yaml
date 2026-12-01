@@ -89,6 +89,200 @@ services:
         fluentd-async: "true"
         mode: non-blocking
         tag: sample
+    depends_on:
+      sample-migrate:
+        condition: service_completed_successfully
+    secrets:
+      - source: sample_app
+        target: /run/secrets/chassis/db-password
+  sample-migrate:
+    image: ${IMAGE_SAMPLE:?}
+    entrypoint:
+      - /nodejs/bin/node
+    command:
+      - /app/node_modules/@outer-pale/chassis-core/bin/chassis.js
+      - migrate
+      - --service
+      - /app/src/main.ts
+      - --dir
+      - /app
+    restart: "no"
+    networks:
+      - services
+    depends_on:
+      pg-init-services:
+        condition: service_completed_successfully
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
+        mode: non-blocking
+        tag: sample-migrate
+    secrets:
+      - source: sample_owner
+        target: /run/secrets/chassis/db-password
+  sample-peer:
+    image: ${IMAGE_SAMPLE_PEER:?}
+    restart: unless-stopped
+    networks:
+      - services
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SERVICE_NAME: sample-peer
+      AUTH__ISSUER: http://edge-auth:8080
+      AUTH__JWKS_URL: http://edge-auth:8080/.well-known/jwks.json
+    healthcheck:
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - /app/node_modules/@outer-pale/chassis-core/bin/health.js
+      interval: 5s
+      retries: 3
+      start_period: 60s
+    stop_grace_period: 30s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
+        mode: non-blocking
+        tag: sample-peer
+    depends_on:
+      sample-peer-migrate:
+        condition: service_completed_successfully
+    secrets:
+      - source: sample_peer_app
+        target: /run/secrets/chassis/db-password
+  sample-peer-migrate:
+    image: ${IMAGE_SAMPLE_PEER:?}
+    entrypoint:
+      - /nodejs/bin/node
+    command:
+      - /app/node_modules/@outer-pale/chassis-core/bin/chassis.js
+      - migrate
+      - --service
+      - /app/src/main.ts
+      - --dir
+      - /app
+    restart: "no"
+    networks:
+      - services
+    depends_on:
+      pg-init-services:
+        condition: service_completed_successfully
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
+        mode: non-blocking
+        tag: sample-peer-migrate
+    secrets:
+      - source: sample_peer_owner
+        target: /run/secrets/chassis/db-password
   kong:
     labels:
       setpiece.config-hash: c8d75a97d8d3815b246ec1c177fee61b8f16f80e0cbc7ee7cbaea52ec83f6a37
+  pg-init-services:
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    entrypoint:
+      - sh
+      - -c
+    command:
+      - PGPASSWORD="$$(cat /run/secrets/postgres_password)" exec psql -v ON_ERROR_STOP=1 -h postgres -U postgres -f /pg/init.sql
+    restart: "no"
+    networks:
+      - services
+    depends_on:
+      postgres:
+        condition: service_healthy
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 128m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
+        mode: non-blocking
+        tag: pg-init-services
+    secrets:
+      - postgres_password
+      - source: sample_owner_scram
+        target: /run/secrets/pg-init/sample_owner.scram
+      - source: sample_app_scram
+        target: /run/secrets/pg-init/sample_app.scram
+      - source: sample_cdc_scram
+        target: /run/secrets/pg-init/sample_cdc.scram
+      - source: sample_peer_owner_scram
+        target: /run/secrets/pg-init/sample_peer_owner.scram
+      - source: sample_peer_app_scram
+        target: /run/secrets/pg-init/sample_peer_app.scram
+      - source: sample_peer_cdc_scram
+        target: /run/secrets/pg-init/sample_peer_cdc.scram
+    volumes:
+      - type: bind
+        source: ./pg/init.sql
+        target: /pg/init.sql
+        read_only: true
+    labels:
+      setpiece.config-hash: 9ce4504434fdcac1f78e56da03a99c4415b65805865b76bcc465415088a0509e
+secrets:
+  sample_owner:
+    file: ./secrets/sample_owner
+  sample_owner_scram:
+    file: ./secrets/sample_owner.scram
+  sample_app:
+    file: ./secrets/sample_app
+  sample_app_scram:
+    file: ./secrets/sample_app.scram
+  sample_cdc_scram:
+    file: ./secrets/sample_cdc.scram
+  sample_peer_owner:
+    file: ./secrets/sample_peer_owner
+  sample_peer_owner_scram:
+    file: ./secrets/sample_peer_owner.scram
+  sample_peer_app:
+    file: ./secrets/sample_peer_app
+  sample_peer_app_scram:
+    file: ./secrets/sample_peer_app.scram
+  sample_peer_cdc_scram:
+    file: ./secrets/sample_peer_cdc.scram

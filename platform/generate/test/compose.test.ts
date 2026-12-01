@@ -9,18 +9,21 @@ const here = import.meta.dirname;
 const text = (n: string) => readFileSync(join(here, `fixtures/declarations/${n}.json`), 'utf8');
 const sampleText = text('sample');
 const load = (...names: string[]) => loadDeclarations(names.map((n) => ({ path: `${n}.json`, text: text(n) })));
+const loadDb = (...names: string[]) =>
+  loadDeclarations(names.map((n) => ({ path: `${n}.json`, text: readFileSync(join(here, `fixtures/compose-db/${n}.json`), 'utf8') })));
 const sample = () => load('sample');
 const fixedFiles: Record<string, string> = {
   'deploy/tenants.yaml': 'tenants: []\n',
   'edge-auth/clients.json': '{"routes":{}}\n',
   'kong/kong.yaml': '_format_version: "3.0"\n',
+  'pg/init.sql': 'select 1;\n',
 };
 const fixed = (p: string): string => fixedFiles[p]!;
 
 describe('golden', () => {
-  it('compose.services.yaml for the sample and edge-auth fixtures matches the golden file', () => {
+  it('compose.services.yaml for the edge-auth, sample and sample-peer fixtures matches the golden file', () => {
     const golden = join(here, 'golden/compose.services.yaml');
-    const out = buildCompose(load('edge-auth', 'sample'), fixed);
+    const out = buildCompose(loadDb('edge-auth', 'sample', 'sample-peer'), fixed);
     if (process.env.UPDATE_GOLDEN) writeFileSync(golden, out);
     expect(out).toBe(readFileSync(golden, 'utf8'));
   });
@@ -60,7 +63,7 @@ describe('the sample entry', () => {
     expect(s.environment.OTEL_SERVICE_NAME).toBe('sample');
     expect(s.environment.OTEL_EXPORTER_OTLP_ENDPOINT).toMatch(/^http:\/\//);
   });
-  it('has no migrate or connector entries yet', () => {
+  it('has no migrate or connector entries without a database declaration', () => {
     expect(Object.keys(doc.services).filter((n) => /-(migrate|connector)$/.test(n))).toEqual([]);
   });
 });

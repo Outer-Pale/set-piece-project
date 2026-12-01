@@ -63,3 +63,8 @@ export const PG_INIT_SECRETS_DIR = '/run/secrets/pg-init';
 
 /** The one-shot that runs `pg/init.sql` (design-checkpoint 4.3, "Two pg-init containers"). */
 export const PG_INIT_SERVICES = 'pg-init-services';
+
+/** postgres:18 (multi-arch index) as resolved from Docker Hub on 1 Dec 2026. Plan 03-13 makes it equal to compose.base.yaml's. */
+export const POSTGRES_IMAGE = 'postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328';
+/** The superuser password secret, defined by the base file. Plan 03-13 reconciles the name with Phase 1's compose.base.yaml. */
+export const PG_SUPERUSER_SECRET = 'postgres_password';
