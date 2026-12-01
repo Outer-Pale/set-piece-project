@@ -41,3 +41,22 @@ export const PLATFORM_SERVICES: Record<string, PlatformService> = {
   // Kong reads kong.yaml from the base file's mount; only the hash label is added here.
   kong: { labelsOnly: true, hashFiles: ['kong/kong.yaml'] },
 };
+
+/** Postgres's default `max_connections`, used when `compose.base.yaml` sets none (RESEARCH A7). */
+export const DEFAULT_MAX_CONNECTIONS = 100;
+
+/**
+ * Connections the platform's own users may hold (D-13). Plan 03-13 writes the same pool caps into
+ * `compose.base.yaml`: Keycloak's own default of 100 would leave nothing (RESEARCH Pitfall 4).
+ */
+export const POSTGRES_RESERVED = {
+  keycloak: 20,
+  openfga: 10,
+  pgInit: 2,
+  pgInitServices: 2,
+  monitor: 3,
+  superuser: 3,
+} as const;
+
+/** Where `pg-init-services` mounts the `.scram` verifier files (plan 03-11 mounts there). */
+export const PG_INIT_SECRETS_DIR = '/run/secrets/pg-init';
