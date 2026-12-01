@@ -70,6 +70,26 @@ jobs:
               | jq "[.stores[] | select(.name == \"setpiece\")] | length"')
           test "$n" = 1
           echo "FGA-ONE-STORE ok"
+      # D-29, D-30: each service's model test against the platform's composed model (the real fga/fga.mod, base.fga and every
+      # module), with the pinned fga CLI from the init image. The CLI refuses `..` and absolute paths in an fga.mod, so the
+      # real fga/ tree is copied, unchanged, into one fresh directory next to the test file, whose model_file is set to it.
+      - name: fga model test for each service against fga/fga.mod
+        run: |
+          set -euo pipefail
+          set -a; . platform/images/init/pin.env; set +a
+          n=0
+          for t in services/*/src/authz/model.test.fga.yaml; do
+            svc=$(basename "$(dirname "$(dirname "$(dirname "$t")")")")
+            work=$(mktemp -d)
+            cp fga/fga.mod fga/base.fga "$work/"
+            cp -r fga/modules "$work/modules"
+            sed 's|^model_file:.*$|model_file: fga.mod|' "$t" > "$work/model.test.fga.yaml"
+            chmod -R a+rX "$work"
+            docker run --rm --entrypoint fga -v "$work:/t:ro" -w /t "$IMAGE_INIT" model test --tests /t/model.test.fga.yaml
+            echo "FGA-MODEL-TEST-OK $svc"
+            n=$((n + 1))
+          done
+          test "$n" -gt 0
       - name: Diff the stored model against fga/model.json (on failure)
         if: failure()
         run: |
