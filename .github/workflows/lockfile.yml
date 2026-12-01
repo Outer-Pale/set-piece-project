@@ -3,8 +3,13 @@ name: lockfile
 # Resolves the workspace lockfile from GitHub Packages and commits it back to the dispatching branch
 # (plan 02-20, D-15: the executor has no registry token, so the registry-resolved lockfile is made here).
 
+# workflow_dispatch only works once this file is on the default branch, so on a feature branch the run is
+# started by pushing a change to this file (the push trigger below; the commit it makes does not retrigger it).
 on:
   workflow_dispatch:
+  push:
+    branches-ignore: [main]
+    paths: [.github/workflows/lockfile.yml]
 
 permissions:
   contents: read
