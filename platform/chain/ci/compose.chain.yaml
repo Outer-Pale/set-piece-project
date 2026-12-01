@@ -111,6 +111,7 @@ services:
       kafka-init-base:
         condition: service_completed_successfully
     secrets:
+      - svc-permissions
       - svc-sample
       - svc-sample-sink
     volumes:
@@ -233,6 +234,7 @@ secrets:
   sample_sink_app_scram: { file: ./.secrets/sample_sink_app.scram }
   sample_sink_cdc: { file: ./.secrets/sample_sink_cdc }
   sample_sink_cdc_scram: { file: ./.secrets/sample_sink_cdc.scram }
+  svc-permissions: { file: ./.secrets/svc-permissions }
   svc-sample: { file: ./.secrets/svc-sample }
   svc-sample-sink: { file: ./.secrets/svc-sample-sink }
   openfga-key: { file: ./.secrets/openfga-key }
