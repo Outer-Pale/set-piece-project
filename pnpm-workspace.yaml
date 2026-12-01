@@ -19,14 +19,14 @@ allowBuilds:
 
 # The catalog the service template needs (chassis:template/copier.yml).
 catalog:
-  "@outer-pale/chassis-authz": 0.1.7
-  "@outer-pale/chassis-core": 0.1.7
-  "@outer-pale/chassis-db": 0.1.7
-  "@outer-pale/chassis-events": 0.1.7
-  "@outer-pale/chassis-http": 0.1.7
-  "@outer-pale/chassis-testing": 0.1.7
-  "@outer-pale/chassis-tsconfig": 0.1.7
-  "@outer-pale/chassis-eslint-config": 0.1.7
+  "@outer-pale/chassis-authz": 0.1.8
+  "@outer-pale/chassis-core": 0.1.8
+  "@outer-pale/chassis-db": 0.1.8
+  "@outer-pale/chassis-events": 0.1.8
+  "@outer-pale/chassis-http": 0.1.8
+  "@outer-pale/chassis-testing": 0.1.8
+  "@outer-pale/chassis-tsconfig": 0.1.8
+  "@outer-pale/chassis-eslint-config": 0.1.8
   "@types/node": ^26.0.0
   eslint: ^10.16.0
   jose: ^6.2.16
