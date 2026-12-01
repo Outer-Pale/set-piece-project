@@ -119,3 +119,95 @@ test('fga-init: creates the store, writes the model and fga.env', async () => {
     assert.equal(readFileSync(f.out, 'utf8'), 'AUTHZ__STORE_ID=01STORE1\nAUTHZ__MODEL_ID=01MODEL1\n');
   });
 });
+
+test('fga-init-twice-same: a second run makes no store create, no model write, and the same fga.env', async () => {
+  await withStub({}, async (stub, f) => {
+    const first = await run(stub, f);
+    assert.equal(first.code, 0, first.out);
+    const env1 = readFileSync(f.out);
+    // The model.json is written in another key order than the store holds it: still equal.
+    writeModel(f, MODEL_A_SHUFFLED, MODEL_A);
+    const second = await run(stub, f);
+    assert.equal(second.code, 0, second.out);
+    assert.equal(stub.seen.storeCreates, 1);
+    assert.equal(stub.seen.modelWrites, 1);
+    assert.equal(stub.stores.length, 1);
+    assert.deepEqual(readFileSync(f.out), env1);
+  });
+});
+
+test('fga-init-changed-model: a changed model.json writes once and fga.env names the new model id', async () => {
+  await withStub({}, async (stub, f) => {
+    assert.equal((await run(stub, f)).code, 0);
+    writeModel(f, MODEL_B);
+    const r = await run(stub, f);
+    assert.equal(r.code, 0, r.out);
+    assert.equal(stub.seen.modelWrites, 2);
+    assert.equal(stub.seen.storeCreates, 1);
+    assert.equal(readFileSync(f.out, 'utf8'), 'AUTHZ__STORE_ID=01STORE1\nAUTHZ__MODEL_ID=01MODEL2\n');
+  });
+});
+
+test('fga-init-two-stores-refused: two stores named setpiece exit 3 and fga.env is not written', async () => {
+  const stores = [
+    { id: 'S1', name: 'setpiece' },
+    { id: 'S2', name: 'other' },
+    { id: 'S3', name: 'setpiece' },
+  ];
+  // pageSize 1 puts the two matches on different pages: the continuation token is followed.
+  await withStub({ stores, pageSize: 1 }, async (stub, f) => {
+    const r = await run(stub, f);
+    assert.equal(r.code, 3, r.out);
+    assert.match(r.out, /2 or more stores named setpiece; refusing/);
+    assert.equal(existsSync(f.out), false);
+    assert.equal(stub.seen.storeCreates, 0);
+    assert.equal(stub.seen.modelWrites, 0);
+  });
+});
+
+test('fga-init-drift-refused: a written model that differs from model.json exits 4 and fga.env is not written', async () => {
+  await withStub({}, async (stub, f) => {
+    writeModel(f, MODEL_A, MODEL_B); // the fake CLI "composes" something else than the generator did
+    const r = await run(stub, f);
+    assert.equal(r.code, 4, r.out);
+    assert.match(r.out, /differs from/);
+    assert.equal(existsSync(f.out), false);
+  });
+});
+
+test('fga-init-clean-dir: fga runs in an empty directory outside the repository with explicit flags', async () => {
+  await withStub({}, async (stub, f) => {
+    const r = await run(stub, f);
+    assert.equal(r.code, 0, r.out);
+    const [c] = calls(f);
+    assert.ok(c, 'fga was not called');
+    assert.ok(c.cwd.startsWith(f.tmp + '/'), `cwd ${c.cwd} is not under the temporary directory`);
+    assert.ok(!c.cwd.startsWith(repoRoot), 'cwd is inside the repository');
+    assert.deepEqual(c.entries, []);
+    assert.deepEqual(c.args.slice(0, 2), ['model', 'write']);
+    const flags = Object.fromEntries(c.args.slice(2).reduce((acc, v, i, a) => (i % 2 ? acc : [...acc, [v, a[i + 1]]]), []));
+    assert.equal(flags['--api-url'], stub.url);
+    assert.equal(flags['--api-token'], KEY);
+    assert.equal(flags['--store-id'], '01STORE1');
+    assert.equal(flags['--file'], f.mod);
+    assert.equal(existsSync(c.cwd), false, 'the temporary directory was not removed');
+  });
+});
+
+test('fga-init-no-key-in-output: the key never appears in stdout or stderr, also on a refusal', async () => {
+  await withStub({}, async (stub, f) => {
+    const ok = await run(stub, f);
+    assert.equal(ok.code, 0, ok.out);
+    assert.ok(!ok.out.includes(KEY), ok.out);
+    const bad = await run(stub, f, { FGA_KEY_FILE: f.key, FGA_API_URL: 'http://127.0.0.1:1' });
+    assert.notEqual(bad.code, 0);
+    assert.ok(!bad.out.includes(KEY), bad.out);
+  });
+  // A wrong key: the API answers 401 and the script fails without printing the key.
+  await withStub({ key: 'another-key' }, async (stub, f) => {
+    const r = await run(stub, f);
+    assert.notEqual(r.code, 0);
+    assert.ok(!r.out.includes(KEY), r.out);
+    assert.ok(stub.seen.authFailures >= 1);
+  });
+});
