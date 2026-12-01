@@ -12,6 +12,8 @@ The phases are derived from the 40 v1 requirements in `REQUIREMENTS.md` (Harry, 
 
 **Shape: risk spike, then one thin end-to-end slice, then deepening.** Phase 1 retires the host and gateway risks before any chassis code is written, because ruling R-0's fallback (option B, a gateway such as Caddy with `forward_auth`) would change the generator and the edge in every later phase. Phase 2 is the thinnest vertical slice through every layer: chassis packages, a service built from the template, CI, the real `edge-auth`, Keycloak and Kong, with a person's token reaching `sample`. Phases 3 to 5 each deepen that same path by one capability (tenant data, events, permissions), checked end to end through Kong rather than built as separate layers. Phase 6 proves the failure behaviour and alerts over the finished stack, and Phase 7 proves release, deploy and upgrade on a fresh host.
 
+**Linear:** project [Setpiece v1.0 · Walking skeleton](https://linear.app/outer-pale/project/setpiece-v10-walking-skeleton-f73a57f2f014) (P-OUT-22). Phase N's parent issue is OUT-193+N (OUT-194 to OUT-200), each blocked by the one before; each GSD plan becomes a sub-issue. The old epic projects E01 to E09 were deleted on 1 Dec 2026, so the Linear links in `epics/*/index.md` no longer resolve.
+
 **Chassis work is in scope** (Harry, 1 Dec 2026): each phase plans the `Outer-Pale/chassis` capabilities it needs, named under "Chassis capabilities". Platform work in this repository is named under "Platform work".
 
 **Where checks run:** every phase needs Docker, which the cloud dev environment lacks. Success criteria are checked on `harry-msi-server` (stacks in `/opt/stacks`); Phase 7's fresh-host deploy needs a second, clean host.
