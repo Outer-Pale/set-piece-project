@@ -7,6 +7,10 @@
     "node": ">=26 <27"
   },
   "scripts": {
-    "platform:generate": "node platform/generate/main.ts"
+    "platform:generate": "node platform/generate/main.ts",
+    "test": "turbo run test"
+  },
+  "devDependencies": {
+    "turbo": "2.11.13"
   }
 }
