@@ -16,7 +16,15 @@ That starts `base-image.yml`, which builds, signs and attests the chassis base i
 git tag v0.1.2 486c36ae93a1978fcc6a4a198db818d625923b3d && git push origin v0.1.2
 ```
 
-(chassis 0.1.2, plan 02-14; callers pin `release.yml@v0.1.2`). `v0.1.3` (plan 02-16) will be added here with its commit.
+(chassis 0.1.2, plan 02-14; callers pin `release.yml@v0.1.2`). Template tags (plan 02-15):
+
+```bash
+git tag template-v1 2fdc8264b66fb55eff58e01cc6e39a52a56cb160 && git tag template-v2 11544be2eab2290bfb5572cf4df098ce2702a406 && git push origin template-v1 template-v2
+```
+
+Once `v0.1.0` has built the chassis-base image, replace the `TODO(02-15)` upstream digest in `template/` and the `TODO` in `fixtures/svc/Dockerfile` with `ghcr.io/outer-pale/chassis-base@<digest>`. A small chassis PR, which Claude can do once the digest exists.
+
+`v0.1.3` (plan 02-16) will be added here with its commit.
 
 Alternatively, allow tag pushes for Claude sessions in the environment's GitHub settings. Afterwards, resume plan 02-03 from its "Awaiting" list in the run log: base-image digest, cosign and imagetools checks, then Task 2 (fixture release, lint-workflows).
 
