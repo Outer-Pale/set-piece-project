@@ -1,0 +1,27 @@
+# Stand-in for Phase 1's compose.base.yaml, written to the design-checkpoint 4.12 network and service names (A2).
+# Plan 02-21 switches the compose-config job to the real base file.
+networks:
+  edge: {}
+  idp: {}
+  services: {}
+  data: {}
+  ops: {}
+
+secrets:
+  edge_auth_signing_key:
+    file: ./secrets/edge_auth_signing_key
+
+services:
+  keycloak:
+    image: keycloak-standin
+    networks: [edge, idp]
+  keycloak-init:
+    image: keycloak-init-standin
+    networks: [idp]
+    restart: "no"
+  kong:
+    image: kong-standin
+    networks: [edge, services]
+  otel-collector:
+    image: otel-collector-standin
+    networks: [services, ops]

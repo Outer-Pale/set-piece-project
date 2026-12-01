@@ -1,0 +1,233 @@
+#!/usr/bin/env bash
+# Host edge check (plan 02-23; REQ-5.4 host half, REQ-5.20, REQ-5.21; IDN-01, IDN-02).
+# Runs on harry-msi-server against the real Kong, Keycloak, edge-auth and sample. Plan 02-25 runs it.
+# It prints PASS or FAIL per case, claim values only, never a raw token (T-02-68), and exits non-zero on any FAIL.
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/edge-check <subcommand>
+
+Subcommands:
+  s1           A person's token through Kong reaches sample as a 60 s internal token (REQ-5.20)
+  refusals     Every bad identity is refused at the edge; forged headers are replaced (REQ-5.21)
+  expired      An expired token is refused (waits about a minute, so it is separate)
+  token-shape  keycloak/init/token-shape.sh against Kong's public token route (REQ-5.4)
+
+Environment (defaults in brackets):
+  EDGE_BASE_URL           Kong's public base URL [https://localhost]
+  EDGE_CACERT             Kong's self-signed certificate, verified on every request [secrets/kong-tls.crt]
+  EDGE_TEST_PASSWORD_FILE the test users' password file [secrets/keycloak-test-password]
+  TENANTS_FILE            the tenant list [deploy/tenants.yaml]
+  EDGE_AUTH_CONTAINER     [edge-auth]    SAMPLE_CONTAINER [sample]
+EOF
+}
+
+case "${1:-}" in
+  -h | --help | help | "")
+    usage
+    exit 0
+    ;;
+  s1 | refusals | expired | token-shape) ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac
+sub=$1
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+base=${EDGE_BASE_URL:-https://localhost}
+# ASSUMPTION: Phase 1 is not merged. Design-checkpoint 4.10 says scripts/secrets-init writes a self-signed
+# certificate for Kong under ./secrets/ and 4.12 publishes Kong on 443. The file name below is a guess;
+# plan 02-21/02-25 reconcile it with Phase 1's real path (set EDGE_CACERT until then).
+cacert=${EDGE_CACERT:-$root/secrets/kong-tls.crt}
+pwfile=${EDGE_TEST_PASSWORD_FILE:-$root/secrets/keycloak-test-password}
+tenants=${TENANTS_FILE:-$root/deploy/tenants.yaml}
+edge_auth_c=${EDGE_AUTH_CONTAINER:-edge-auth}
+sample_c=${SAMPLE_CONTAINER:-sample}
+realm_url=$base/realms/setpiece/protocol/openid-connect
+token_url=$realm_url/token
+test_client=setpiece-test
+other_client=setpiece-other
+dev_user=test-dev
+
+for tool in curl jq docker openssl; do
+  command -v "$tool" >/dev/null || { echo "FAIL setup: $tool is required" >&2; exit 2; }
+done
+[ -r "$cacert" ] || { echo "FAIL setup: cannot read the Kong certificate $cacert (set EDGE_CACERT)" >&2; exit 2; }
+[ -r "$pwfile" ] || { echo "FAIL setup: cannot read the test password file $pwfile (set EDGE_TEST_PASSWORD_FILE)" >&2; exit 2; }
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+failed=0
+
+pass() { echo "PASS $1"; }
+fail() { echo "FAIL $1: $2" >&2; failed=1; }
+now() { date -u +%Y-%m-%dT%H:%M:%S.%NZ; }
+
+# Every request verifies TLS against Kong's own certificate; never -k (I-6).
+curl_edge() { curl --cacert "$cacert" "$@"; }
+
+# call <curl args...>: sets STATUS and CTYPE; the body is in $tmp/body.
+call() {
+  rm -f "$tmp/head" "$tmp/body"
+  STATUS=$(curl_edge -sS -o "$tmp/body" -D "$tmp/head" -w '%{http_code}' "$@") || STATUS=000
+  CTYPE=$(awk 'tolower($1) == "content-type:" { print tolower($2) }' "$tmp/head" 2>/dev/null | tr -d '\r;' | tail -1)
+}
+
+# login <client> <user>: the token response JSON, fetched through Kong's public route so `iss` is the
+# public URL that edge-auth matches exactly (Pitfall 11).
+login() {
+  curl_edge -fsS --data-urlencode "client_id=$1" --data-urlencode "username=$2" \
+    --data-urlencode "password@$pwfile" -d grant_type=password -d "scope=openid organization" "$token_url"
+}
+access_for() { login "$1" "$2" | jq -er .access_token; }
+
+# Log windows: containers are read from a timestamp, so each case sees only its own lines.
+edge_auth_lines() { sleep 1; docker logs --since "$1" "$edge_auth_c" 2>&1 || true; }
+# sample lines other than health probes.
+sample_lines() { sleep 1; { docker logs --since "$1" "$sample_c" 2>&1 || true; } | grep -v -E '/(livez|readyz)' || true; }
+
+read -r dev_alias dev_id < <(awk '
+  /^[[:space:]]*-?[[:space:]]*alias:/ { sub(/^[^:]*:[[:space:]]*/, ""); alias = $0 }
+  /^[[:space:]]*id:/ { sub(/^[^:]*:[[:space:]]*/, ""); print alias, $0; exit }
+' "$tenants")
+
+# expect_refused <name> <status> <curl args...>: the REQ-5.6 status, a Problem body, and no sample line.
+expect_refused() {
+  local name=$1 want=$2 since
+  shift 2
+  since=$(now)
+  call "$@"
+  if [ "$STATUS" != "$want" ]; then
+    fail "$name" "status $STATUS, want $want"
+    return
+  fi
+  if [ "$want" != 404 ] && [ "$CTYPE" != application/problem+json ]; then
+    fail "$name" "content-type '$CTYPE', want application/problem+json"
+    return
+  fi
+  if [ "$want" != 404 ] && ! jq -e 'type == "object" and has("status")' "$tmp/body" >/dev/null 2>&1; then
+    fail "$name" "body is not a Problem object"
+    return
+  fi
+  local seen
+  seen=$(sample_lines "$since" | grep -c . || true)
+  if [ "$seen" != 0 ]; then
+    fail "$name" "sample logged $seen request line(s) for a refused request"
+    return
+  fi
+  pass "$name"
+}
+
+# A signed token's payload (second segment) with a new header, signed HS256 with the realm's public key
+# as the secret: the classic algorithm-confusion token. The key comes from the realm's own JWKS.
+b64() { openssl base64 -A | tr '+/' '-_' | tr -d '='; }
+hs256_token() { # <valid access token>
+  local pem hdr pay sig
+  pem=$(curl_edge -fsS "$realm_url/certs" | jq -er '[.keys[] | select(.alg == "RS256" and .use == "sig")][0].x5c[0]' \
+    | { echo "-----BEGIN CERTIFICATE-----"; fold -w 64; echo "-----END CERTIFICATE-----"; } \
+    | openssl x509 -pubkey -noout)
+  hdr=$(printf '%s' '{"alg":"HS256","typ":"at+jwt"}' | b64)
+  pay=$(cut -d. -f2 <<<"$1")
+  sig=$(printf '%s.%s' "$hdr" "$pay" | openssl dgst -sha256 -hmac "$pem" -binary | b64)
+  printf '%s.%s.%s' "$hdr" "$pay" "$sig"
+}
+
+cmd_s1() {
+  local access since issued n cid seen
+  access=$(access_for "$test_client" "$dev_user")
+  since=$(now)
+  call -H "Authorization: Bearer $access" "$base/v1/examples/42"
+  if [ "$STATUS" != 200 ]; then
+    fail s1 "GET /v1/examples/42 through Kong gave $STATUS, want 200"
+    return
+  fi
+  issued=$(edge_auth_lines "$since" | jq -cR 'fromjson? | select(.event == "token.issued")')
+  n=$(grep -c . <<<"$issued" || true)
+  if [ "$n" != 1 ]; then
+    fail s1 "$n token.issued lines on $edge_auth_c since the call, want exactly 1"
+    return
+  fi
+  if ! jq -e --arg t "$dev_id" '([.aud] | flatten) == ["sample"] and .tenant == $t and .lifetime_s == 60' <<<"$issued" >/dev/null; then
+    fail s1 "issue line claims: $(jq -c '{aud, tenant, lifetime_s}' <<<"$issued"), want aud sample, tenant $dev_id, lifetime 60"
+    return
+  fi
+  seen=$(sample_lines "$since")
+  cid=$(jq -r '.correlation_id // empty' <<<"$issued")
+  if [ -n "$cid" ]; then
+    # Open Question 4: the log route. The correlation id ties edge-auth's line to sample's request line.
+    if ! grep -qF "$cid" <<<"$seen"; then
+      fail s1 "no sample request line carries correlation id $cid"
+      return
+    fi
+  elif ! grep -qF "/v1/examples/42" <<<"$seen"; then
+    # ASSUMPTION: the issue line may not carry correlation_id (edge-auth generates it after the line's
+    # context is set); then the proof is the time window plus the request path in sample's own log.
+    fail s1 "no sample request line for /v1/examples/42 since the call"
+    return
+  fi
+  pass "s1 (200, one token.issued: aud sample, tenant $dev_alias, lifetime 60, sample saw the request)"
+}
+
+cmd_refusals() {
+  local good idtok bad
+  good=$(access_for "$test_client" "$dev_user")
+  idtok=$(login "$test_client" "$dev_user" | jq -er .id_token)
+  local url=$base/v1/examples/42
+
+  expect_refused no-token 401 "$url"
+  expect_refused malformed-token 401 -H "Authorization: Bearer not.a.jwt" "$url"
+  expect_refused id-token 401 -H "Authorization: Bearer $idtok" "$url"
+  expect_refused other-client 401 -H "Authorization: Bearer $(access_for "$other_client" "$dev_user")" "$url"
+  bad=$(hs256_token "$good")
+  expect_refused hs256-token 401 -H "Authorization: Bearer $bad" "$url"
+  expect_refused unknown-tenant 403 -H "Authorization: Bearer $(access_for "$test_client" test-unknown)" "$url"
+  expect_refused nil-tenant 403 -H "Authorization: Bearer $(access_for "$test_client" test-nil)" "$url"
+  expect_refused no-organization 403 -H "Authorization: Bearer $(access_for "$test_client" test-no-org)" "$url"
+  expect_refused two-organizations 403 -H "Authorization: Bearer $(access_for "$test_client" test-two-orgs)" "$url"
+  expect_refused two-tenant-ids 403 -H "Authorization: Bearer $(access_for "$test_client" test-two-ids)" "$url"
+  # Pitfall 5: a trailing segment must not match the {id} route. Kong's own 404 is not a Problem.
+  expect_refused trailing-segment 404 -H "Authorization: Bearer $good" "$url/extra"
+
+  # A valid token plus every forged header: still 200, and the forged values never reach sample.
+  local since seen
+  since=$(now)
+  call -H "Authorization: Bearer $good" \
+    -H "x-user-id: forged" -H "X-Forwarded-User: forged" -H "Cookie: session=forged" \
+    -H "x-chassis-internal-token: forged" -H "x-chassis-correlation-id: forged" -H "x-chassis-budget-ms: 0" \
+    "$url"
+  seen=$(sample_lines "$since")
+  if [ "$STATUS" != 200 ]; then
+    fail forged-headers "status $STATUS, want 200 (a forged budget header that reached sample would give 504)"
+  elif grep -qF forged <<<"$seen"; then
+    fail forged-headers "a forged value appears in sample's log"
+  else
+    pass forged-headers
+  fi
+}
+
+cmd_expired() {
+  local access start took
+  access=$(access_for "$test_client" "$dev_user")
+  start=$SECONDS
+  # setpiece-test tokens live 30 s in the test realm; edge-auth allows 30 s of clock tolerance.
+  sleep 65
+  expect_refused expired-token 401 -H "Authorization: Bearer $access" "$base/v1/examples/42"
+  took=$((SECONDS - start))
+  echo "expired: ${took} s elapsed between getting the token and the refusal"
+}
+
+cmd_token_shape() {
+  TENANTS_FILE=$tenants CURL_CA_BUNDLE=$cacert \
+    "$root/keycloak/init/token-shape.sh" "$token_url" "$test_client" "$dev_user" "$pwfile" || failed=1
+}
+
+case "$sub" in
+  s1) cmd_s1 ;;
+  refusals) cmd_refusals ;;
+  expired) cmd_expired ;;
+  token-shape) cmd_token_shape ;;
+esac
+exit "$failed"

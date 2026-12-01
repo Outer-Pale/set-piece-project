@@ -25,7 +25,7 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
 | Gate | After | Risk retired | What Harry decides |
 |------|-------|--------------|--------------------|
 | G0 | Before Phase 1 | Design rulings | Met: `node scripts/adr-check.mjs` passes and the 14 "Superseded by" blocks exist |
-| G1 | Phase 1 | Host capacity; Kong 3.9 open source can do the edge (K-1, K-2; ruling R-0); the Debezium, Kafka and Keycloak-token assumptions (K-3 to K-5) | Go, or switch to R-0 option B before Phase 2. Stop rule (§6 step 1): if the host cannot carry the containers, or K-1 fails, stop and bring it to Harry |
+| G1 | Phase 1 | Host capacity; Kong 3.9 open source can do the edge (K-1, K-2; ruling R-0); the Debezium, Kafka and Keycloak-token assumptions (K-3 to K-5) | Go, or switch to R-0 option B. Stop rule (§6 step 1): if the host cannot carry the containers, or K-1 fails, stop and bring it to Harry. Does not block Phase 2, which runs in parallel (Harry, 1 Dec 2026) |
 | G2 | Phase 2 | The chassis delivery model (packages, template, reusable workflow) and the identity chain work end to end | Go on building every later capability on this slice |
 | G3 | Phase 4 | Transactional outbox through Debezium: no loss, no forgery, slot recovery | Go on events as the backbone for grants and audit |
 | G4 | Phase 7 | Release, deploy, rollback and upgrade on a fresh host | Milestone close: S1, S2, S5, S6 (to the alert firing) and S7 pass |
@@ -61,7 +61,7 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
 
 ### Phase 2: A person reaches a chassis service through the edge
 **Goal**: A person holding a Keycloak access token can call `sample`, a service built from the chassis template, through Kong, and every bad identity is refused. This is the first thin slice through every layer of the platform.
-**Depends on**: Phase 1 (G1 go)
+**Depends on**: Nothing that blocks it. Runs in parallel with Phase 1; gate G1 does not block Phase 2 development (Harry, 1 Dec 2026). If K-1 fails and Harry chooses R-0 option B, Phase 2's edge and generator are reworked.
 **Requirements**: SVC-01, SVC-02, SVC-03, SVC-04, IDN-01, IDN-02, IDN-04, PLAT-03
 **Why this boundary**: it does not match §6, which splits this work over steps 2 to 5. It is one phase because none of steps 2 to 4 gives Harry an end-to-end outcome on its own; together they prove S1's identity half, the first point where the chassis model and the edge are shown to work as one.
 **Chassis capabilities**: the chassis repository's shared configs, reusable workflow and distroless base image; packages published to GitHub Packages with Actions read access for this repository; `chassis-core` (config with validated overrides and `config describe`, fixed-field logs, telemetry, `/livez` and `/readyz`, drain, `declarations export`); `chassis-http` (Problem responses, time budget and 504, internal-token verification); `chassis-testing` (token minter, conformance identity checks); template v1 and v2.
@@ -74,7 +74,75 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
   4. A person's Keycloak access token sent to Kong reaches `sample` as a 60 s internal token addressed to `sample`.
   5. Forged identity headers, an ID token, a wrong `aud`, HS256, and an unknown or reserved tenant are all refused, and a request whose time budget is spent gets 504 without an onward call.
 **Gate**: **G2 (go or no-go for Harry).**
-**Plans**: TBD
+**Plans**: 31 plans (18 waves; chassis and Setpiece tracks in parallel; plan numbers are not wave order; Harry's only stops are the D-13 grant in wave 15, host availability in wave 16 and gate G2 in wave 17; the phase ships as one Setpiece PR in wave 18)
+
+Plans:
+**Wave 1**
+- [ ] 02-01-PLAN.md — (wave 1) Chassis repo scaffold with one package checked in CI
+- [ ] 02-02-PLAN.md — (wave 1) The platform generator, from tenant list to Keycloak realm
+- [ ] 02-29-PLAN.md — (wave 1) Setpiece repository hygiene: Renovate, Scorecard, .dockerignore and repo checks
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 02-04-PLAN.md — (wave 2) Declarations schema v1 and the chassis config loader
+- [ ] 02-26-PLAN.md — (wave 2) The other seven chassis packages, published at 0.1.0 with provenance
+- [ ] 02-27-PLAN.md — (wave 2) The test realm and the tenant and realm test tables
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 02-03-PLAN.md — (wave 3) Reusable release workflow and the distroless base image
+- [ ] 02-05-PLAN.md — (wave 3) Realm import proven in CI with the token shape
+- [ ] 02-06-PLAN.md — (wave 3) Chassis logs, exception reports and telemetry
+- [ ] 02-07-PLAN.md — (wave 3) Kong config and edge-auth route table generated from declarations
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 02-09-PLAN.md — (wave 4) Service lifecycle, drain, defineService and declarations export
+- [ ] 02-28-PLAN.md — (wave 4) Safe route strings, Keycloak's routes and the Kong/clients consistency test
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 02-08-PLAN.md — (wave 5) Compose service entries generated from declarations
+- [ ] 02-10-PLAN.md — (wave 5) Fastify preset with health routes and a real-route drain
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 02-11-PLAN.md — (wave 6) Problem Details and one report per handler failure
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 02-12-PLAN.md — (wave 7) Internal-token verification and the test token minter
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 02-13-PLAN.md — (wave 8) Request deadline and signed pagination
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 02-14-PLAN.md — (wave 9) OpenAPI gates and the conformance suite, chassis 0.1.2
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 02-15-PLAN.md — (wave 10) Service template v1 and v2
+- [ ] 02-16-PLAN.md — (wave 10) The none-internal route kind and Keycloak-like test tokens, chassis 0.1.3
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 02-17-PLAN.md — (wave 11) sample generated from the template, with its contract and conformance suite
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 02-18-PLAN.md — (wave 12) edge-auth's token exchange, as a pure function
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 02-19-PLAN.md — (wave 13) edge-auth's HTTP routes, JWKS, keys and issue log
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [ ] 02-21-PLAN.md — (wave 14) Reconcile with Phase 1's base stack: keycloak-init in, stub edge-auth out
+- [ ] 02-23-PLAN.md — (wave 14) The host edge check script
+- [ ] 02-30-PLAN.md — (wave 14) edge-auth to sample, two processes, no Kong
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [ ] 02-20-PLAN.md — (wave 15) Setpiece CI installs the chassis with GITHUB_TOKEN and runs each service's suite
+- [ ] 02-22-PLAN.md — (wave 15) Local image builds, the dev overlay rule, and Phase 1's spike routes kept
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [ ] 02-24-PLAN.md — (wave 16) Host run: sample on harry-msi-server
+
+**Wave 17** *(blocked on Wave 16 completion)*
+- [ ] 02-25-PLAN.md — (wave 17) Host run: S1's identity half through Kong, and gate G2
+
+**Wave 18** *(blocked on Wave 17 completion)*
+- [ ] 02-31-PLAN.md — (wave 18) Ship Phase 2: propose the CLAUDE.md change and open the one PR
 
 ### Phase 3: Tenant-scoped data
 **Goal**: `sample` keeps its data in its own database, every request sees only its own tenant's rows, and changes are versioned and safe to retry.
@@ -90,7 +158,52 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
   3. A read returns an `ETag`; a change at a stale version gets 412 and a change without `If-Match` gets 428.
   4. A retried create with the same `Idempotency-Key` replays the stored response; a running twin gets 409 and a changed body gets 422.
   5. `sample`'s migrations run in their own container before it starts, and `sample` reports not ready while either migration track is behind.
-**Plans**: TBD
+**Plans**: 22 plans (11 waves; chassis and Setpiece tracks in parallel until the 0.1.4 release in wave 7; Harry's only stop is host availability in wave 10; the phase ships as one Setpiece PR in wave 11)
+
+Plans:
+**Wave 1**
+- [ ] 03-01-PLAN.md — (wave 1) chassis-db foundation: pool, db.tx with the tenant, and a Postgres 18 test fixture
+- [ ] 03-02-PLAN.md — (wave 1) Declarations gain the database field, and create or change routes must declare idempotency
+- [ ] 03-03-PLAN.md — (wave 1) Lint: no raw database path outside chassis-db
+- [ ] 03-04-PLAN.md — (wave 1) SCRAM verifiers and the database secrets for each service
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 03-05-PLAN.md — (wave 2) chassis migrate: two tracks, revokes, ahead, behind and diverged
+- [ ] 03-06-PLAN.md — (wave 2) ETag and If-Match in chassis-http, with the published precondition Problem codes
+- [ ] 03-07-PLAN.md — (wave 2) The generator writes the Postgres init SQL and the pg_hba allowlist, and checks the pool sum
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 03-08-PLAN.md — (wave 3) trx.change: one-statement version check, delete as a change, one aggregate per transaction, afterCommit
+- [ ] 03-09-PLAN.md — (wave 3) Migration file gates: squawk on the four rules, released files immutable, additive-only
+- [ ] 03-10-PLAN.md — (wave 3) pg-init-services proven on Postgres 18: idempotent, SCRAM only, roles fenced to their own database
+- [ ] 03-11-PLAN.md — (wave 3) Compose entries for pg-init-services and a migrate container per database service
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 03-12-PLAN.md — (wave 4) Idempotency, part 1: key scope, short read, replay with headers, 422 and 400
+- [ ] 03-13-PLAN.md — (wave 4) Reconcile with Phase 1's base stack: database secrets, connection caps and hash labels
+- [ ] 03-14-PLAN.md — (wave 4) The host check scripts: data-check and k6-check
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 03-15-PLAN.md — (wave 5) Idempotency, part 2: running twin 409, the 23505 replay, rollback frees the key, afterCommit order
+- [ ] 03-16-PLAN.md — (wave 5) conformance() grows the tenancy, ETag and route-declaration checks
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 03-17-PLAN.md — (wave 6) Readiness tracks the database and both migration tracks
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 03-18-PLAN.md — (wave 7) Release chassis 0.1.4 with the Phase 3 packages
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 03-19-PLAN.md — (wave 8) Service template v3: a migration, an aggregate, and the database checks in template CI
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 03-20-PLAN.md — (wave 9) sample on template v3 and chassis 0.1.4, with its database in the generated platform files
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 03-21-PLAN.md — (wave 10) Host run: tenant data on harry-msi-server, and the Phase 3 exit evidence
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 03-22-PLAN.md — (wave 11) Ship Phase 3: jit:run and the one PR for OUT-196
 
 ### Phase 4: Events through the outbox
 **Goal**: `sample` publishes an event only when its transaction commits, consumers handle duplicates, forgeries and poison messages without loss, and a lost replication slot can be recovered.
@@ -164,8 +277,8 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Host and gateway proven | 0/TBD | Not started | - |
-| 2. A person reaches a chassis service through the edge | 0/TBD | Not started | - |
-| 3. Tenant-scoped data | 0/TBD | Not started | - |
+| 2. A person reaches a chassis service through the edge | 0/31 | Not started | - |
+| 3. Tenant-scoped data | 0/22 | Not started | - |
 | 4. Events through the outbox | 0/TBD | Not started | - |
 | 5. Permissions | 0/TBD | Not started | - |
 | 6. Failure behaviour and alerts | 0/TBD | Not started | - |

@@ -1,0 +1,4 @@
+# Settings of edge-auth. Every setting has a default in src/config.ts; an environment variable
+# overrides a setting (edgeAuthIssuer is EDGE_AUTH_ISSUER, auth.jwksUrl is AUTH__JWKS_URL).
+# Secrets are never written here: the signing key is the file /run/secrets/chassis/edge_auth_signing_key.
+{}

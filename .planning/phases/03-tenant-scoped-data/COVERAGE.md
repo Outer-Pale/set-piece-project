@@ -1,0 +1,1 @@
+No external API integration: Phase 3 adds a Postgres database per service through the chassis's own packages (pg driver, Kysely, node-pg-migrate) and the platform generator; the "API" matches are the chassis's own package API reports and route declarations, not a third-party service.

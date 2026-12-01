@@ -1,0 +1,123 @@
+components:
+  schemas:
+    Problem:
+      properties:
+        code:
+          type: string
+        detail:
+          type: string
+        errors:
+          items:
+            properties:
+              detail:
+                type: string
+              pointer:
+                type: string
+            required:
+              - pointer
+              - detail
+            type: object
+          type: array
+        instance:
+          type: string
+        retryable:
+          type: boolean
+        status:
+          type: integer
+        title:
+          type: string
+        type:
+          format: uri
+          pattern: ^https:\/\/outer-pale\.github\.io\/set-piece-project\/problems\/
+          type: string
+      required:
+        - type
+        - title
+        - status
+        - code
+        - retryable
+      type: object
+info:
+  title: edge-auth
+  version: 1.0.0
+openapi: 3.1.0
+paths:
+  /.well-known/jwks.json:
+    get:
+      operationId: get.well-knownJwks.json
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  keys:
+                    items:
+                      properties:
+                        alg:
+                          type: string
+                        crv:
+                          type: string
+                        kid:
+                          type: string
+                        kty:
+                          type: string
+                        use:
+                          type: string
+                        x:
+                          type: string
+                      required:
+                        - kty
+                        - crv
+                        - x
+                        - kid
+                        - alg
+                        - use
+                      type: object
+                    type: array
+                required:
+                  - keys
+                type: object
+          description: Response 200
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Problem
+  /v1/authorize:
+    post:
+      operationId: postV1Authorize
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              properties:
+                authorization:
+                  type: string
+                method:
+                  type: string
+                path:
+                  type: string
+                route:
+                  type: string
+              required:
+                - route
+                - method
+                - path
+              type: object
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: "null"
+          description: Response 200
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Problem
