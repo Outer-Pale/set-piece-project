@@ -1,0 +1,20 @@
+# TEST-ONLY override (plan 04-17; CONTEXT D-31). It caps the WAL a replication slot may retain at 64MB so the
+# chain test can invalidate a slot on purpose (wal_status lost). The chain tests (04-26 in Actions, 04-28 on the
+# host) apply it with `-f`; scripts/up never does, and production keeps max_slot_wal_keep_size=10GB.
+#
+# It restates the base Postgres command with that one flag changed, because Compose replaces a command list
+# whole. Phase 1's compose.base.yaml is not on this branch, so the flags come from design-checkpoint 4.3
+# (wal_level=logical, max_replication_slots=16, max_wal_senders=16). The chain test (04-26) asserts this command
+# equals the base command with only max_slot_wal_keep_size changed; fix this file there if they differ.
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=16
+      - -c
+      - max_wal_senders=16
+      - -c
+      - max_slot_wal_keep_size=64MB
