@@ -4,7 +4,9 @@ Written during the unattended run of 1 to 2 Dec 2026.
 
 ## Needs Harry
 - Host runs (plan 03-21): `harry-msi-server` with Phase 1's stack and Phase 2's host plans done.
-- Tags: `v0.1.4` and `template-v3`, which plans 03-18 and 03-19 will list with commits.
+- Tags on `Outer-Pale/chassis`:
+  - `git tag v0.1.4 7846be5d097bbf7657396dc394da399c34e421bf && git push origin v0.1.4`
+  - `template-v3` will be listed here by plan 03-19.
 
 ## For review
 - **One-way decisions taken under the unattended rule:**
