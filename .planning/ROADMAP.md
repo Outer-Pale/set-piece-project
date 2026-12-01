@@ -57,7 +57,19 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
   4. A stand-in container on `services` or `ops`, and Keycloak, cannot reach Connect's REST API (8083) or Kafka's admin listener (9093); no Collector can reach the Docker socket, container log files or `./secrets`, or holds an added capability; every base image is pinned by digest (K-6).
   5. Risk probes, before any chassis code (Harry, 1 Dec 2026): a hand-made outbox table, publication and connector deliver a row to Kafka with every `ce_*` header and the stamped `ce_source`, and a row naming another service's topic is dropped (K-3); a Keycloak token from the hand-written realm carries `typ: at+jwt`, the edge client in `aud`, `client_id` and `tenant_id` (K-4); `@platformatic/kafka` on Node 26 reads as a read-only principal that cannot produce (K-5).
 **Gate**: **G1 (go or no-go for Harry).** Stop rule applies. If K-1 fails, Harry chooses R-0 option B before Phase 2 is planned.
-**Plans**: TBD
+**Plans**: 10 plans (waves 1 to 7; each ends with a host run on `harry-msi-server`)
+
+Plans:
+- [ ] 01-01-PLAN.md — Tracer: K-1 through Kong, the Lua sandbox and the stub edge-auth; spike-check runner, static tier, secrets-init, host probe (stop rule)
+- [ ] 01-02-PLAN.md — K-2: Kong upstream active and passive health checks
+- [ ] 01-03-PLAN.md — Postgres, pg-init, OpenFGA, the config secret kind, and `scripts/up` with its order and Compose pin
+- [ ] 01-04-PLAN.md — Kafka start and format, kafka-init with the §4.10 ACL set, Connect worker on `data`
+- [ ] 01-05-PLAN.md — K-3 to K-3d: hand-made outbox and connector in the test overlay
+- [ ] 01-06-PLAN.md — K-5 and K-5b: `@platformatic/kafka` read-only reader (after a package check), controller port closed
+- [ ] 01-07-PLAN.md — Keycloak on `idp` with the hand-written realm; K-4 token claims
+- [ ] 01-08-PLAN.md — Telemetry: Collectors with health sidecars, otel-lgtm, fluentd driver on every container (I-1 to I-4)
+- [ ] 01-09-PLAN.md — Isolation and hardening: J-1, K-6 to K-6d, secrets B-4 to B-6 on the host
+- [ ] 01-10-PLAN.md — Clean-checkout `scripts/spike-check all` into `exit-evidence.md`, then gate G1
 
 ### Phase 2: A person reaches a chassis service through the edge
 **Goal**: A person holding a Keycloak access token can call `sample`, a service built from the chassis template, through Kong, and every bad identity is refused. This is the first thin slice through every layer of the platform.
@@ -163,7 +175,7 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Host and gateway proven | 0/TBD | Not started | - |
+| 1. Host and gateway proven | 0/10 | Not started | - |
 | 2. A person reaches a chassis service through the edge | 0/TBD | Not started | - |
 | 3. Tenant-scoped data | 0/TBD | Not started | - |
 | 4. Events through the outbox | 0/TBD | Not started | - |
