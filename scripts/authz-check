@@ -1,0 +1,197 @@
+#!/usr/bin/env bash
+# Host authz check (plan 05-30; AUTHZ-01 to AUTHZ-04, RES-04; CONTEXT D-04, D-12, D-24, D-30). Plan 05-31 runs it on
+# harry-msi-server against the stack scripts/up started. Three steps:
+#   1. the CI authz job's tests (platform/e2e/authz) with AUTHZ_TARGET=host: through Kong, with real Keycloak tokens for the
+#      dev tenant's test users; the tests that stop OpenFGA are skipped by name (Phase 6 drill, D-12), as is the cross-tenant
+#      test (one tenant per deployment);
+#   2. fga-init twice, printing the store id each time (D-30: a second run reuses the store);
+#   3. the D-24 host test (a parked sample-sink record redrives), through scripts/chain-check with CHAIN_TESTS.
+# It prints PASS, FAIL or SKIP per test and never a token or a password: the tests read them from files. An EXIT trap starts
+# permissions again if a test left it stopped and deletes the examples this run created, on every path.
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/authz-check [--list | --dry-run]
+
+  (no option)  run the authz tests through Kong, fga-init twice, and the D-24 redrive test; clean up
+  --list       print the names of the host tests and exit (needs no running stack and no node_modules)
+  --dry-run    print each step that a run would take and exit without touching Compose
+
+Environment (defaults in brackets):
+  COMPOSE                     the Compose wrapper [scripts/compose]
+  EDGE_BASE_URL               Kong's public base URL [https://localhost]
+  EDGE_CACERT                 Kong's self-signed certificate, verified on every request [secrets/kong-tls.crt]
+  EDGE_TEST_PASSWORD_FILE     the test users' password file [secrets/keycloak-test-password]
+  AUTHZ_HOST_USERS            two test users of the dev tenant ["test-dev test-dev-2"]
+  EDGE_AUTH_SIGNING_KEY_FILE  edge-auth's signing key, for the foreign-type token [secrets/edge_auth_signing_key]
+  AUTHZ_SAMPLE_DB             sample's database [sample]
+  AUTHZ_PERMISSIONS_DB        permissions' database [permissions]
+  FGA_ENV_FILE                what fga-init writes [generated/fga.env]
+  PG_SUPERUSER, PG_SUPERUSER_SECRET, and scripts/chain-check's variables for step 3
+EOF
+}
+
+mode=run
+case "${1:-}" in
+  -h | --help | help)
+    usage
+    exit 0
+    ;;
+  --list) mode=list ;;
+  --dry-run) mode=dry ;;
+  "") ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+e2e=$root/platform/e2e
+target_ts=$e2e/authz/target.ts
+redrive_test=test/host/outside-redrive.test.ts
+vitest=$e2e/node_modules/.bin/vitest
+compose=${COMPOSE:-$root/scripts/compose}
+sample_db=${AUTHZ_SAMPLE_DB:-sample}
+permissions_db=${AUTHZ_PERMISSIONS_DB:-permissions}
+fga_env=${FGA_ENV_FILE:-$root/generated/fga.env}
+su=${PG_SUPERUSER:-postgres}
+su_secret=${PG_SUPERUSER_SECRET:-/run/secrets/postgres_password}
+
+# The host skips, one "<name>\t<reason>" per line, from target.ts HOST_SKIPS (the vitest config's name filter reads the same).
+host_skips() { sed -n -E 's/^  "([a-z0-9-]+)": "(.*)",$/\1\t\2/p' "$target_ts"; }
+skip_reason() { host_skips | awk -F '\t' -v n="$1" '$1 == n { print $2 }'; }
+
+# list: every test name, in file order; a skipped one carries its reason after it.
+if [ "$mode" = list ]; then
+  grep -h -o -E '^\s*it\(\s*"[a-z0-9-]+:' "$e2e"/authz/*.test.ts | sed -E 's/^\s*it\(\s*"//; s/:$//' | while read -r name; do
+    reason=$(skip_reason "$name")
+    if [ -n "$reason" ]; then echo "$name (skipped on the host: $reason)"; else echo "$name"; fi
+  done
+  echo fga-init-second-run
+  grep -h -o -E "^\s*it\(\s*'[a-z0-9-]+'" "$root/platform/chain/$redrive_test" | sed -E "s/^\s*it\(\s*'//; s/'$//"
+  exit 0
+fi
+
+run_id=$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
+dry=0
+[ "$mode" = dry ] && dry=1
+step() { echo "STEP $*"; }
+
+if [ "$dry" = 0 ]; then
+  for tool in node jq docker; do
+    command -v "$tool" >/dev/null || { echo "FAIL setup: $tool is required" >&2; exit 2; }
+  done
+  [ -x "$compose" ] || { echo "FAIL setup: $compose is not executable (set COMPOSE)" >&2; exit 2; }
+  [ -x "$vitest" ] || { echo "FAIL setup: $vitest is missing; install the workspace first" >&2; exit 2; }
+fi
+
+tmp=$(mktemp -d)
+authz_ran=0
+
+# psql_su <db>: SQL on stdin, as the superuser over TCP inside the postgres container (the password never leaves it).
+# shellcheck disable=SC2016,SC2317  # the quoted script runs in the container ($0, $1, $2 are its arguments); called from the trap
+psql_su() {
+  "$compose" exec -T postgres sh -c \
+    'PGPASSWORD=$(cat "$0") exec psql -X -q -t -A -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$1" -d "$2"' \
+    "$su_secret" "$su" "$1"
+}
+
+# shellcheck disable=SC2317,SC2329  # called through the EXIT trap
+cleanup() {
+  local code=$?
+  trap - EXIT
+  set +e
+  if [ "$authz_ran" = 1 ]; then
+    # The tests stop permissions to make it unreachable; whatever happened, it runs again.
+    echo "STEP make sure permissions is running"
+    if ! "$compose" up -d --no-deps --no-recreate --wait permissions >/dev/null 2>&1; then
+      echo "FAIL cleanup: permissions is not healthy; run: $compose up -d --no-deps --wait permissions" >&2
+      code=1
+    fi
+    echo "STEP delete the examples this run created (tag $run_id) and their relationships"
+    ids=$(echo "select id from examples where name like 'authz-${run_id}-%';" | psql_su "$sample_db" 2>/dev/null)
+    if [ -n "$ids" ]; then
+      objects=
+      while read -r id; do objects+="${objects:+,}'sample_example:$id'"; done <<<"$ids"
+      echo "delete from relationship_version where object in ($objects);" | psql_su "$permissions_db" >/dev/null 2>&1 ||
+        echo "WARN cleanup: relationships of run $run_id may remain in $permissions_db" >&2
+      echo "delete from examples where name like 'authz-${run_id}-%';" | psql_su "$sample_db" >/dev/null 2>&1 ||
+        echo "WARN cleanup: examples tagged $run_id may remain in $sample_db" >&2
+    fi
+  fi
+  rm -rf "$tmp"
+  exit "$code"
+}
+trap cleanup EXIT
+
+status=0
+echo "authz-check run $run_id"
+
+# 1. The authz tests through Kong.
+step "run the authz tests (AUTHZ_TARGET=host, through Kong)"
+if [ "$dry" = 1 ]; then
+  echo "  would run: vitest run --project authz --reporter=json in platform/e2e (AUTHZ_TARGET=host AUTHZ_RUN_ID=$run_id)"
+  host_skips | while IFS=$'\t' read -r name reason; do echo "  would skip: $name ($reason)"; done
+else
+  authz_ran=1
+  (
+    cd "$e2e"
+    AUTHZ_TARGET=host AUTHZ_RUN_ID=$run_id COMPOSE=$compose \
+      "$vitest" run --project authz --reporter=json --outputFile="$tmp/authz.json" >"$tmp/authz.out" 2>&1
+  ) || status=1
+  if [ -s "$tmp/authz.json" ]; then
+    jq -r '.testResults[].assertionResults[] | "\(if .status == "passed" then "PASS" elif .status == "failed" then "FAIL" else "SKIP" end) \(.title)"' "$tmp/authz.json" |
+      while read -r verdict title; do
+        reason=$(skip_reason "${title%%:*}")
+        if [ "$verdict" = SKIP ] && [ -n "$reason" ]; then echo "SKIP $title (skipped on the host: $reason)"; else echo "$verdict $title"; fi
+      done
+    jq -r '.testResults[].assertionResults[] | select(.status == "failed") | "  \(.title): \((.failureMessages[0] // "") | split("\n")[0] | .[0:300])"' "$tmp/authz.json" >&2
+  else
+    echo "FAIL authz: vitest wrote no result file" >&2
+    tail -n 20 "$tmp/authz.out" >&2
+    status=1
+  fi
+fi
+
+# 2. fga-init twice: one store, the same ids (D-30). Ids are not secrets; nothing else from the file is printed.
+step "run fga-init twice and compare the store and model ids"
+if [ "$dry" = 1 ]; then
+  echo "  would run: $compose run --rm fga-init (twice), reading AUTHZ__STORE_ID and AUTHZ__MODEL_ID from $fga_env"
+else
+  value() { sed -n -E "s/^$1=([0-9A-Za-z]+)\$/\1/p" "$fga_env" 2>/dev/null; }
+  before_store=$(value AUTHZ__STORE_ID)
+  stores=()
+  models=()
+  fga_ok=1
+  for n in 1 2; do
+    if "$compose" run --rm fga-init >"$tmp/fga-$n.out" 2>&1; then
+      stores+=("$(value AUTHZ__STORE_ID)")
+      models+=("$(value AUTHZ__MODEL_ID)")
+      echo "FGA-STORE ${stores[-1]}"
+      echo "FGA-MODEL ${models[-1]}"
+    else
+      echo "  fga-init run $n failed:" >&2
+      tail -n 5 "$tmp/fga-$n.out" >&2
+      fga_ok=0
+    fi
+  done
+  if [ "$fga_ok" = 1 ] && [ -n "${stores[0]}" ] && [ "${stores[0]}" = "${stores[1]}" ] && [ -n "${models[0]}" ] &&
+    [ "${models[0]}" = "${models[1]}" ] && { [ -z "$before_store" ] || [ "$before_store" = "${stores[0]}" ]; }; then
+    echo "PASS fga-init-second-run: one store, the same model, and the store the services already use"
+  else
+    echo "FAIL fga-init-second-run: the runs failed or gave different ids (before: ${before_store:-none})"
+    status=1
+  fi
+fi
+
+# 3. The D-24 host test, with chain-check's faults override and its EXIT trap.
+step "run $redrive_test through scripts/chain-check"
+if [ "$dry" = 1 ]; then
+  echo "  would run: CHAIN_TESTS=$redrive_test $root/scripts/chain-check"
+else
+  CHAIN_TESTS=$redrive_test COMPOSE=$compose "$root/scripts/chain-check" || status=1
+fi
+
+exit "$status"

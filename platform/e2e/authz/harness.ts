@@ -1,11 +1,13 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { generateKeyPairSync, type KeyObject, randomUUID, sign } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, type KeyObject, randomUUID, sign } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer, type Server } from "node:http";
+import { request as httpsRequest } from "node:https";
 import { createServer as createTcpServer, connect, type Server as TcpServer, type Socket } from "node:net";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
 import { mintAccessToken, startTestJwks, type TestJwks } from "@outer-pale/chassis-testing";
+import { COMPOSE, HOST, ON_HOST, RUN } from "./target.ts";
 
 // The CI authz job's harness (plan 05-28; CONTEXT D-04; RESEARCH Pattern 8). The infrastructure is the test-only stand-in
 // platform/chain/ci/compose.chain.yaml (Postgres, Kafka, Connect with sample's and permissions' connectors, OpenFGA with
@@ -13,6 +15,8 @@ import { mintAccessToken, startTestJwks, type TestJwks } from "@outer-pale/chass
 // runner, started from their own entry files (ADR 0002), with no Kong: a person's token goes through edge-auth's
 // /v1/authorize as Kong's pre-function would send it (the 02-30 pattern). Failures are injected here, never in product code:
 // sample reaches permissions through a TCP proxy the tests can make refuse, and OpenFGA through a recorder.
+// With AUTHZ_TARGET=host (plan 05-30, scripts/authz-check) the same tests run against the real stack instead: see
+// startHostStack below and target.ts.
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 export const ROOT = here("../../../");
@@ -39,16 +43,28 @@ export interface Person {
 }
 
 /** A fresh person (new sub each call), so a test's refusals and grants never meet another test's. */
-export const person = (tenant: Person["tenant"]): Person => ({ sub: randomUUID(), tenant });
+/** On the host, a test user of the tenant instead (see hostPerson). */
+export const person = (tenant: Person["tenant"]): Person => (ON_HOST ? hostPerson(tenant) : { sub: randomUUID(), tenant });
 
 export function compose(args: string[], input?: string): { stdout: string; stderr: string; status: number | null } {
-  const r = spawnSync(`${CI}compose`, args, { input, encoding: "utf8", timeout: 300_000, maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnSync(COMPOSE, args, { input, encoding: "utf8", timeout: 300_000, maxBuffer: 64 * 1024 * 1024 });
   return { stdout: r.stdout ?? "", stderr: r.stderr ?? "", status: r.status };
 }
 
-/** Runs SQL as the superuser in the stand-in's Postgres (the local socket); one value per line, no headers. */
+/**
+ * Runs SQL as the superuser in Postgres; one value per line, no headers. In CI over the stand-in's local socket; on the host
+ * over TCP inside the postgres container, the password going from its secret file into PGPASSWORD there and never out here
+ * (as scripts/chain-check does).
+ */
 export function psql(db: string, sql: string): string {
-  const r = compose(["exec", "-T", "postgres", "psql", "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", db], sql);
+  const args = ON_HOST
+    ? [
+        "exec", "-T", "postgres", "sh", "-c",
+        'PGPASSWORD=$(cat "$0") exec psql -X -q -t -A -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$1" -d "$2"',
+        HOST.pgSuperuserSecret(), HOST.pgSuperuser(), db,
+      ]
+    : ["exec", "-T", "postgres", "psql", "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", db];
+  const r = compose(args, sql);
   if (r.status !== 0) throw new Error(`psql on ${db} failed (${r.status}): ${r.stderr}`);
   return r.stdout.trim();
 }
@@ -90,7 +106,8 @@ async function freePort(): Promise<number> {
 
 export interface Proc {
   name: string;
-  child: ChildProcess;
+  /** Absent on the host, where the service is a container and `output` is its Compose log since the stack started. */
+  child?: ChildProcess;
   port: number;
   output: string[];
 }
@@ -138,10 +155,11 @@ async function startService(dir: string, args: string[], env: Record<string, str
 
 /** SIGTERM, so the chassis drains and the Kafka consumer leaves its group; SIGKILL after 25 s. */
 async function stop(p: Proc | undefined): Promise<void> {
-  if (!p || p.child.exitCode !== null || p.child.signalCode !== null) return;
-  const done = new Promise((r) => p.child.once("exit", r));
-  p.child.kill("SIGTERM");
-  const timer = setTimeout(() => p.child.kill("SIGKILL"), 25_000);
+  const child = p?.child;
+  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  const done = new Promise((r) => child.once("exit", r));
+  child.kill("SIGTERM");
+  const timer = setTimeout(() => child.kill("SIGKILL"), 25_000);
   await done;
   clearTimeout(timer);
 }
@@ -171,6 +189,8 @@ function migrate(service: string): void {
  * `sample-migrate` applies the event tables by hand and would now find them made by the real migration.
  */
 export function setup(): void {
+  // On the host the services are migrated and their connectors are up already (scripts/up).
+  if (ON_HOST) return;
   mkdirSync(WORK, { recursive: true });
   migrate("sample");
   migrate("permissions");
@@ -309,6 +329,11 @@ export function etagVersion(reply: Reply): number {
 }
 
 export interface Stack {
+  /**
+   * True in CI, where the switch and the recorders see every connection and request. False on the host: there is no proxy
+   * in sample's paths there, so `connections` stays 0 and the recorders stay empty, and tests skip what only they can show.
+   */
+  observesCalls: boolean;
   edge: Proc;
   permissions: Proc;
   sample: Proc;
@@ -341,6 +366,7 @@ export interface Stack {
 
 /** Starts edge-auth, permissions and sample against the stand-in. Each authz test file starts its own and stops it after. */
 export async function startStack(): Promise<Stack> {
+  if (ON_HOST) return startHostStack();
   mkdirSync(WORK, { recursive: true });
   const fga = fgaEnv();
   const keycloak: TestJwks = await startTestJwks({ alg: "RS256" });
@@ -445,19 +471,15 @@ export async function startStack(): Promise<Stack> {
     return send(`http://127.0.0.1:${sample.port}${path}`, method, headers, init.body);
   };
 
-  const b64url = (v: string | Buffer) => Buffer.from(v).toString("base64url");
-  const serviceToken: Stack["serviceToken"] = async ({ sub, aud, tenant }) => {
+  const serviceToken: Stack["serviceToken"] = async (input) => {
     const jwks = (await (await fetch(`http://127.0.0.1:${edge.port}/.well-known/jwks.json`)).json()) as { keys: { kid: string }[] };
     const kid = jwks.keys[0]?.kid;
     if (kid === undefined) throw new Error("edge-auth serves no signing key");
-    const iat = Math.floor(Date.now() / 1000);
-    const header = b64url(JSON.stringify({ alg: "EdDSA", typ: "at+jwt", kid }));
-    const claims = { iss: EDGE_ISSUER, aud, sub, client_id: sub, tenant, scope: "", jti: randomUUID(), iat, exp: iat + 60 };
-    const input = `${header}.${b64url(JSON.stringify(claims))}`;
-    return `${input}.${b64url(sign(null, Buffer.from(input), edgeKey))}`;
+    return signServiceToken(edgeKey, kid, input);
   };
 
   return {
+    observesCalls: true,
     edge,
     permissions,
     sample,
@@ -465,18 +487,7 @@ export async function startStack(): Promise<Stack> {
     permissionsCalls,
     openfga,
     call,
-    create: (who, name = `authz-${randomUUID()}`) =>
-      call(who, "POST", "/v1/examples", "/v1/examples", { body: { name }, headers: { "idempotency-key": randomUUID() } }),
-    read: (who, id) => call(who, "GET", "/v1/examples/{id}", `/v1/examples/${id}`),
-    share: (who, id, user, version) =>
-      call(who, "POST", "/v1/examples/{id}/viewers", `/v1/examples/${id}/viewers`, {
-        body: { user: user.sub },
-        headers: { "idempotency-key": randomUUID(), "if-match": `"${version}"` },
-      }),
-    unshare: (who, id, user, version, key = randomUUID()) =>
-      call(who, "DELETE", "/v1/examples/{id}/viewers/{user}", `/v1/examples/${id}/viewers/${user.sub}`, {
-        headers: { "idempotency-key": key, "if-match": `"${version}"` },
-      }),
+    ...exampleCalls(call),
     version: (id) => Number(psql("sample", `select version from examples where id = '${id}'`)),
     serviceToken,
     callPermissions: (token, method, path, body) =>
@@ -500,6 +511,214 @@ export async function startStack(): Promise<Stack> {
       await keycloak.close();
     },
   };
+}
+
+/** The example routes of sample, made through either target's `call`. */
+function exampleCalls(call: Stack["call"]): Pick<Stack, "create" | "read" | "share" | "unshare"> {
+  return {
+    create: (who, name = `authz-${RUN}-${randomUUID()}`) =>
+      call(who, "POST", "/v1/examples", "/v1/examples", { body: { name }, headers: { "idempotency-key": randomUUID() } }),
+    read: (who, id) => call(who, "GET", "/v1/examples/{id}", `/v1/examples/${id}`),
+    share: (who, id, user, version) =>
+      call(who, "POST", "/v1/examples/{id}/viewers", `/v1/examples/${id}/viewers`, {
+        body: { user: user.sub },
+        headers: { "idempotency-key": randomUUID(), "if-match": `"${version}"` },
+      }),
+    unshare: (who, id, user, version, key = randomUUID()) =>
+      call(who, "DELETE", "/v1/examples/{id}/viewers/{user}", `/v1/examples/${id}/viewers/${user.sub}`, {
+        headers: { "idempotency-key": key, "if-match": `"${version}"` },
+      }),
+  };
+}
+
+const b64url = (v: string | Buffer) => Buffer.from(v).toString("base64url");
+
+/** A service-context token as edge-auth mints it, signed with edge-auth's key (test only; never printed, T-05-77). */
+function signServiceToken(key: KeyObject, kid: string, { sub, aud, tenant }: ServiceTokenInput): string {
+  const iat = Math.floor(Date.now() / 1000);
+  const header = b64url(JSON.stringify({ alg: "EdDSA", typ: "at+jwt", kid }));
+  const claims = { iss: EDGE_ISSUER, aud, sub, client_id: sub, tenant, scope: "", jti: randomUUID(), iat, exp: iat + 60 };
+  const input = `${header}.${b64url(JSON.stringify(claims))}`;
+  return `${input}.${b64url(sign(null, Buffer.from(input), key))}`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The host target (plan 05-30; CONTEXT D-04). The stack is the one scripts/up started on harry-msi-server: nothing is
+// started or stopped here except permissions, for the tests that need it unreachable. Tokens and passwords are read from
+// files and never written to a log or an assertion message (T-05-79).
+
+interface HostUser {
+  username: string;
+  sub: string;
+  tenantId: string;
+  token: string;
+  exp: number;
+}
+
+let hostUsers: HostUser[] = [];
+const hostTurns = new Map<string, number>();
+
+/**
+ * The host has fixed test users, not a fresh person per call. Every test takes its first person and then its second, so
+ * `person(tenant)` hands out the tenant's users in turn (anne is the first, bob the second), starting again at each
+ * startStack. A test that needs another tenant cannot run on a one-tenant deployment; it is in HOST_SKIPS.
+ */
+function hostPerson(tenant: Person["tenant"]): Person {
+  const users = hostUsers.filter((u) => u.tenantId === tenant.id);
+  if (users.length < 2) throw new Error(`the host has ${users.length} test user(s) of tenant ${tenant.alias}; two are needed (AUTHZ_HOST_USERS)`);
+  const turn = hostTurns.get(tenant.id) ?? 0;
+  hostTurns.set(tenant.id, turn + 1);
+  return { sub: (users[turn % users.length] as HostUser).sub, tenant };
+}
+
+/** One HTTPS request to Kong, verifying its certificate (never insecure); the body is parsed as JSON when it is JSON. */
+function hostHttps(method: string, path: string, headers: Record<string, string>, body?: string): Promise<Reply> {
+  const url = new URL(path, HOST.baseUrl());
+  const ca = readFileSync(HOST.cacert());
+  const started = performance.now();
+  return new Promise((resolve, reject) => {
+    const req = httpsRequest(
+      url,
+      { method, ca, headers: { ...headers, ...(body === undefined ? {} : { "content-length": String(Buffer.byteLength(body)) }) } },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (c: Buffer) => chunks.push(c));
+        res.on("end", () => {
+          const h = new Headers();
+          for (const [k, v] of Object.entries(res.headers)) for (const x of [v].flat()) if (x !== undefined) h.append(k, x);
+          resolve({ status: res.statusCode ?? 0, headers: h, body: parseBody(Buffer.concat(chunks).toString("utf8")), ms: performance.now() - started });
+        });
+      },
+    );
+    req.setTimeout(30_000, () => req.destroy(new Error(`${method} ${url.pathname} timed out`)));
+    req.on("error", reject);
+    req.end(body);
+  });
+}
+
+/** A test user's access token through Kong's public token route, as scripts/edge-check fetches it (so `iss` is the public URL). */
+async function hostLogin(username: string): Promise<HostUser> {
+  const password = readFileSync(HOST.passwordFile(), "utf8").replace(/\r?\n$/, "");
+  const form = new URLSearchParams({ client_id: "setpiece-test", username, password, grant_type: "password", scope: "openid organization" });
+  const r = await hostHttps("POST", "/realms/setpiece/protocol/openid-connect/token", { "content-type": "application/x-www-form-urlencoded" }, form.toString());
+  // The status only: a token response can echo the request.
+  if (r.status !== 200) throw new Error(`the token request for ${username} answered ${r.status}`);
+  const token = (r.body as { access_token: string }).access_token;
+  const claims = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as {
+    sub: string;
+    exp: number;
+    organization?: Record<string, { tenant_id?: string[] }>;
+  };
+  const ids = Object.values(claims.organization ?? {}).flatMap((o) => o.tenant_id ?? []);
+  if (ids.length !== 1) throw new Error(`${username}'s token names ${ids.length} tenant ids; one is needed`);
+  return { username, sub: claims.sub, tenantId: ids[0] as string, token, exp: claims.exp };
+}
+
+/** A fetch made from inside the sample container (services network), for permissions, which is not behind Kong. The request goes in on stdin. */
+const INSIDE_FETCH = [
+  'let s="";process.stdin.on("data",(d)=>{s+=d}).on("end",async()=>{const r=JSON.parse(s);const t=performance.now();',
+  "const res=await fetch(r.url,{method:r.method,headers:r.headers,body:r.body});const text=await res.text();",
+  "process.stdout.write(JSON.stringify({status:res.status,headers:[...res.headers],text,ms:performance.now()-t}))})",
+].join("");
+
+function insideSample(url: string, method: string, headers: Record<string, string>, body?: unknown): Reply {
+  const req = { url, method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) };
+  const r = compose(["exec", "-T", "sample", "/nodejs/bin/node", "-e", INSIDE_FETCH], JSON.stringify(req));
+  if (r.status !== 0) throw new Error(`the request from inside the sample container failed (${r.status}): ${r.stderr.slice(-300)}`);
+  const out = JSON.parse(r.stdout) as { status: number; headers: [string, string][]; text: string; ms: number };
+  return { status: out.status, headers: new Headers(out.headers), body: parseBody(out.text), ms: out.ms };
+}
+
+function mustCompose(args: string[]): void {
+  const r = compose(args);
+  if (r.status !== 0) throw new Error(`compose ${args.join(" ")} failed (${r.status}): ${r.stderr.slice(-300)}`);
+}
+
+/** The running stack on the host, behind Kong. `output` of each service is its Compose log since this call. */
+async function startHostStack(): Promise<Stack> {
+  const since = new Date().toISOString();
+  const users = HOST.users();
+  hostUsers = await Promise.all(users.map(hostLogin));
+  hostTurns.clear();
+
+  const logs = (name: string): Proc => ({
+    name,
+    port: 0,
+    get output() {
+      const r = compose(["logs", "--no-log-prefix", "--since", since, name]);
+      return [r.stdout, r.stderr];
+    },
+  });
+  const tokenFor = async (who: Person): Promise<string> => {
+    const i = hostUsers.findIndex((u) => u.sub === who.sub);
+    const user = hostUsers[i];
+    if (user === undefined) throw new Error("not a host test user");
+    // The test client's tokens live 30 s: fetch a new one 5 s before the old one runs out.
+    if (user.exp * 1000 - Date.now() > 5_000) return user.token;
+    hostUsers[i] = await hostLogin(user.username);
+    return (hostUsers[i] as HostUser).token;
+  };
+  const call: Stack["call"] = async (who, method, _route, path, init = {}) =>
+    hostHttps(
+      method,
+      path,
+      {
+        authorization: `Bearer ${await tokenFor(who)}`,
+        ...(init.body === undefined ? {} : { "content-type": "application/json" }),
+        ...init.headers,
+      },
+      init.body === undefined ? undefined : JSON.stringify(init.body),
+    );
+
+  // "Refuse every connection to permissions" on the host: permissions is stopped, and started again (healthy) by pass().
+  const permissionsSwitch: Switch = {
+    port: 0,
+    connections: 0,
+    refuse: () => mustCompose(["stop", "permissions"]),
+    pass: () => mustCompose(["up", "-d", "--no-deps", "--no-recreate", "--wait", "permissions"]),
+    close: async () => {},
+  };
+  const unrecorded = (): Recorder => ({ port: 0, requests: [], close: async () => {} });
+
+  const serviceToken: Stack["serviceToken"] = async (input) => {
+    const key = createPrivateKey(readFileSync(HOST.signingKeyFile(), "utf8"));
+    const { x } = createPublicKey(key).export({ format: "jwk" });
+    // edge-auth's kid is the RFC 7638 thumbprint of the public key (services/edge-auth/src/keys.ts).
+    const kid = createHash("sha256").update(JSON.stringify({ crv: "Ed25519", kty: "OKP", x })).digest("base64url");
+    return signServiceToken(key, kid, input);
+  };
+
+  return {
+    observesCalls: false,
+    edge: logs("edge-auth"),
+    permissions: logs("permissions"),
+    sample: logs("sample"),
+    permissionsSwitch,
+    permissionsCalls: unrecorded(),
+    openfga: unrecorded(),
+    call,
+    ...exampleCalls(call),
+    version: (id) => Number(psql("sample", `select version from examples where id = '${id}'`)),
+    serviceToken,
+    callPermissions: async (token, method, path, body) =>
+      insideSample(
+        `${HOST.permissionsUrl()}${path}`,
+        method,
+        { "x-chassis-internal-token": token, "x-chassis-budget-ms": "15000", ...(body === undefined ? {} : { "content-type": "application/json" }) },
+        body,
+      ),
+    async stop() {
+      hostUsers = [];
+    },
+  };
+}
+
+function parseBody(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return text;
+  }
 }
 
 /** One HTTP request; the reply's body is parsed as JSON when it is JSON, and `ms` is the time to the full answer. */

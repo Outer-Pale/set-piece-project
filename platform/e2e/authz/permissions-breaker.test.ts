@@ -53,17 +53,18 @@ describe("authz: the breaker in front of permissions", () => {
       expect(Date.now() - started).toBeLessThan(S1_WINDOW_MS);
       expect(breakerReports(s.sample, "permissions")).toBe(1);
 
-      // From the call after the opening was reported, the switch saw no new connection.
+      // From the call after the opening was reported, the switch saw no new connection (counted in CI only: on the host
+      // permissions is stopped, not behind a switch, so the single report and the 503s are what shows).
       const opened = reported.indexOf(true);
       expect(opened).toBeGreaterThanOrEqual(0);
       expect(opened).toBeLessThan(S1_CALLS - 1);
-      for (const n of connections.slice(opened + 1)) expect(n).toBe(connections[opened]);
+      if (s.observesCalls) for (const n of connections.slice(opened + 1)) expect(n).toBe(connections[opened]);
 
       const before = s.permissionsSwitch.connections;
       const next = await s.unshare(anne, id, bob, version);
       expect(next.status, JSON.stringify(next.body)).toBe(503);
       expect(retryable(next.body)).toBe(true);
-      expect(s.permissionsSwitch.connections).toBe(before);
+      if (s.observesCalls) expect(s.permissionsSwitch.connections).toBe(before);
       expect(breakerReports(s.sample, "permissions")).toBe(1);
       expect(s.version(id)).toBe(version);
     } finally {
