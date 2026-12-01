@@ -21,7 +21,7 @@ Carried from Phase 2 (D-13 grant), still open:
 This session cannot create tags, so each entry carries the tag name and the exact commit SHA. Run in a checkout of `Outer-Pale/chassis`. Plans 05-15 (chassis 0.1.7) and 05-17 (template v5) fill this section; nothing in Phase 5 depends on a tag (D-34).
 
 - Chassis 0.1.7 (plan 05-15): `git tag v0.1.7 4eb8b89ea1aa46c47e5e8676efbf12dc1e5639fb && git push origin v0.1.7` (chassis main, squash merge of PR #66; packages published by publish run 46677103620)
-- Template v5 (plan 05-17): pending
+- Template v5 (plan 05-17): `git tag template-v5 a8f1d7956cf4377fa54e072c173147534eb5fe37 && git push origin template-v5` (chassis main, squash merge of PR #68; template-check run 46683122987)
 - Earlier tags (`v0.1.3` to `v0.1.6`, `template-v4` and the Phase 2 and 3 ones) are listed in the earlier phases' files; `services` needs them.
 
 ## For review (one-way and costly)
