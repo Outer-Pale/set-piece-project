@@ -56,7 +56,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: f5cea4d4b423337b9aa60e665311f6fa30eacf3b430b0d980cf215239a60e730
+      setpiece.config-hash: 4c6dbb5dd7721e1b44b67258632776261e802c1762e284cba5c6f6ffdd180d44
   sample:
     image: ${IMAGE_SAMPLE:?}
     restart: unless-stopped
