@@ -4,6 +4,7 @@ import { parse } from 'yaml';
 import { emitJson } from './emit.ts';
 import { buildClients } from './clients.ts';
 import { buildCompose } from './compose.ts';
+import { buildConnector } from './connect.ts';
 import { loadDeclarations, readDeclarationFiles, type DeclarationsFile } from './inputs.ts';
 import { buildKong } from './kong.ts';
 import { DEFAULT_MAX_CONNECTIONS } from './platform-services.ts';
@@ -31,6 +32,9 @@ export function generate(inputs: Inputs): Map<string, string> {
   };
   files.set('pg/init.sql', buildInitSql(declarations));
   files.set('pg/hba.d/services.conf', buildHba(declarations));
+  for (const d of declarations) {
+    if (d.events !== undefined) files.set(`connect/${d.service.name}.json`, emitJson(buildConnector(d)));
+  }
   files.set('compose.services.yaml', buildCompose(declarations, readFile));
   return files;
 }

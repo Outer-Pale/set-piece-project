@@ -16,11 +16,23 @@ export type Route = {
   idempotent: boolean;
 };
 
+export type EventsDeclaration = {
+  schemaBase: string;
+  aggregates: string[];
+  types: { type: string; aggregate: string; kind: 'notification' | 'state'; major: number; rev: number }[];
+  commands: { type: string; major: number; rev: number }[];
+  audits: { type: string; major: number; rev: number }[];
+  subscriptions: { subscriber: string; topic: string; mode: 'inTransaction' | 'outsideTransaction'; types: string[] }[];
+  commandTargets: string[];
+  acceptsCommandsFrom: string[];
+};
+
 export type Declarations = {
   schemaVersion: 1;
   service: { name: string; chassisVersion: string };
   http: { port: number; routes: Route[] };
   database?: { poolMax: number };
+  events?: EventsDeclaration;
   uses: string[];
   secrets: string[];
   calls: unknown[];
