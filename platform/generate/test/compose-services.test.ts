@@ -13,6 +13,7 @@ const files: Record<string, string> = {
   'edge-auth/clients.json': '{"routes":{}}\n',
   'kong/kong.yaml': '_format_version: "3.0"\n',
   'pg/init.sql': 'select 1;\n',
+  'kafka/init.sh': '#!/usr/bin/env bash\n',
 };
 const read = (over: Record<string, string> = {}) => (p: string) => ({ ...files, ...over })[p]!;
 const build = (names: string[], over: Record<string, string> = {}) => parse(buildCompose(load(...names), read(over)));

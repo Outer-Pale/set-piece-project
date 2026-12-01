@@ -265,6 +265,21 @@ services:
         read_only: true
     labels:
       setpiece.config-hash: 9ce4504434fdcac1f78e56da03a99c4415b65805865b76bcc465415088a0509e
+  kafka-init:
+    secrets:
+      - source: svc-sample
+        target: /run/secrets/svc-sample
+    volumes:
+      - type: bind
+        source: ./kafka/init.sh
+        target: /kafka/init.sh
+        read_only: true
+    labels:
+      setpiece.config-hash: 1cac2a7a18fc444c11796973150016814b84544cad8a954c0986a852743dec68
+  connect:
+    secrets:
+      - source: sample_cdc
+        target: /run/secrets/sample_cdc
 secrets:
   sample_owner:
     file: ./secrets/sample_owner
@@ -286,3 +301,7 @@ secrets:
     file: ./secrets/sample_peer_app.scram
   sample_peer_cdc_scram:
     file: ./secrets/sample_peer_cdc.scram
+  sample_cdc:
+    file: ./secrets/sample_cdc
+  svc-sample:
+    file: ./secrets/svc-sample

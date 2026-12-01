@@ -23,6 +23,7 @@ To be filled by plans 04-21 (chassis 0.1.6 and its tag) and 04-22 (template v4).
 - **D-05:** the outbox columns, including the `ce_specversion text not null default '1.0'` erratum column. A released chassis migration is immutable, and the column names are the connector's contract in every generated `connect/*.json`.
 - **OQ-4 (plan 04-05):** several events in one change advance the row version.
 - **D-13:** the schema base URL. Permanent once a schema is published at it.
+- **D-19 (plan 04-12):** implemented as 30 days (`retention.ms=2592000000`) on every `cmd.*` topic. It takes effect on every `kafka-init` run, which re-applies topic configs, so changing it later is one edit and a re-run.
 - **D-26:** the discard audit type `<svc>.audit.discard.v1`.
 - **D-25:** the stable event codes. Costly to rename once logged and alerted on.
 - **D-24:** implemented as hold-and-retry-in-place, with no loss and in-order delivery kept. The Kafka client (`@platformatic/kafka` 2.19.0) has no seek and no per-partition pause, so the consumer is a serial loop that commits no offset past an unresolved record. Please confirm.
@@ -31,6 +32,7 @@ To be filled by plans 04-21 (chassis 0.1.6 and its tag) and 04-22 (template v4).
 
 - `scripts/build-local` (Phase 2 plan 02-22, not on this branch) calls `scripts/env-dev-init-image.mjs` (`writeInitImagePin`) to write the `IMAGE_INIT` line from `platform/images/init/pin.env` into `.env.dev`.
 - `scripts/secrets-init` (Phase 1, not on this branch) calls `scripts/kafka-secrets.mjs` (plan 04-12).
+- Plan 04-12 assumed two paths Phase 1 must match: the admin client config at `/etc/kafka/admin.properties` (the generated `kafka/init.sh` defaults, override with `ADMIN_CONFIG`) and the Kafka tools in `/opt/kafka/bin` (`KAFKA_BIN`). The generated Compose file bind-mounts the script at `/kafka/init.sh` on `kafka-init`, so the base `kafka-init` command should run it. Phase 1's base `kafka-init` also still needs `connect-producer` write on the `ev.`, `audit.` and `cmd.` prefixes (04-12 adds only the heartbeat grant).
 
 ## After the OUT-197 merge
 

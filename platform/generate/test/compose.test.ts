@@ -17,6 +17,7 @@ const fixedFiles: Record<string, string> = {
   'edge-auth/clients.json': '{"routes":{}}\n',
   'kong/kong.yaml': '_format_version: "3.0"\n',
   'pg/init.sql': 'select 1;\n',
+  'kafka/init.sh': '#!/usr/bin/env bash\n',
 };
 const fixed = (p: string): string => fixedFiles[p]!;
 

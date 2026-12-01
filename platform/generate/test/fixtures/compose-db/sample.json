@@ -23,5 +23,32 @@
   "calls": [],
   "database": {
     "poolMax": 10
+  },
+  "events": {
+    "schemaBase": "https://schemas.example.test/sample",
+    "aggregates": [
+      "example"
+    ],
+    "types": [
+      {
+        "type": "sample.example.created.v1",
+        "aggregate": "example",
+        "kind": "state",
+        "major": 1,
+        "rev": 1
+      }
+    ],
+    "commands": [],
+    "audits": [],
+    "subscriptions": [
+      {
+        "subscriber": "sample.example",
+        "topic": "ev.sample.example",
+        "mode": "inTransaction",
+        "types": []
+      }
+    ],
+    "commandTargets": [],
+    "acceptsCommandsFrom": []
   }
 }
