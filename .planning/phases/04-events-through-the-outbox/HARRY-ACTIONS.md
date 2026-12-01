@@ -1,0 +1,39 @@
+# Phase 4: actions and notes for Harry
+
+Written during the unattended run of 1 to 2 Dec 2026. Plans 04-21, 04-22, 04-29 and 04-30 add to it as they land.
+
+## Needs Harry (stops, D-37)
+
+Host and GHCR (plan 04-29):
+- Make `harry-msi-server` available for the host chain run.
+- GHCR pull for the init image `ghcr.io/outer-pale/setpiece-init`. The package is private by default. Either log the host in with a `read:packages` token (`docker login ghcr.io`), or make the package public in the GitHub package settings.
+
+Pages, schema URL, retention and the gate (plan 04-30):
+- Enable GitHub Pages for `Outer-Pale/set-piece-project` with source "GitHub Actions" (D-16).
+- Confirm the schema base URL (D-13), or name a domain.
+- Confirm `cmd.*` topic retention of 30 days (D-19).
+- Gate G3: go or no-go on events as the backbone for grants and audit.
+
+## Tags
+
+To be filled by plans 04-21 (chassis 0.1.6 and its tag) and 04-22 (template v4). This session cannot create tags, so each entry will carry the tag name and the exact commit SHA to tag.
+
+## For review (one-way)
+
+- **D-05:** the outbox columns, including the `ce_specversion text not null default '1.0'` erratum column. A released chassis migration is immutable, and the column names are the connector's contract in every generated `connect/*.json`.
+- **OQ-4 (plan 04-05):** several events in one change advance the row version.
+- **D-13:** the schema base URL. Permanent once a schema is published at it.
+- **D-26:** the discard audit type `<svc>.audit.discard.v1`.
+- **D-25:** the stable event codes. Costly to rename once logged and alerted on.
+- **D-24:** implemented as hold-and-retry-in-place, with no loss and in-order delivery kept. The Kafka client (`@platformatic/kafka` 2.19.0) has no seek and no per-partition pause, so the consumer is a serial loop that commits no offset past an unresolved record. Please confirm.
+
+## Reconcile
+
+- `scripts/build-local` (Phase 2 plan 02-22, not on this branch) calls `scripts/env-dev-init-image.mjs` (`writeInitImagePin`) to write the `IMAGE_INIT` line from `platform/images/init/pin.env` into `.env.dev`.
+- `scripts/secrets-init` (Phase 1, not on this branch) calls `scripts/kafka-secrets.mjs` (plan 04-12).
+
+## After the OUT-197 merge
+
+- Re-prove the init image identity at `refs/heads/main` (E7-G-8): run `init-image` on main and `cosign verify` with `.../init-image.yml@refs/heads/main`. During the phase the identity ends in `@refs/heads/claude/out-197-phase-4`.
+- Check the real Pages URL byte for byte (E07 plan S13).
+- Wiring the init image pin into `scripts/deploy` and `release.json` stays Phase 7.
