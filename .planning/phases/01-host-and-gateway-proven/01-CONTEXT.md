@@ -71,6 +71,12 @@ Every requirement in the spec is locked. IDs below are the spec's; its section 2
 - If the host can't carry the containers (lack of memory, or `docker stats` with the host's existing load), or K-1 fails, stop and bring it to Harry. If K-1 fails, the option to bring is R-0 option B (Caddy `forward_auth`), not more Lua.
 - When `spike-check` passes, record the evidence and stop at G1 for Harry's go or no-go.
 
+### Harry's answers to the spec's open questions (2026-12-01)
+- **Ports (Q4):** if 443 or `127.0.0.1:24224` is taken on the shared host, publish Kong and the fluent-forward receiver on configurable free ports, and record the ports used in the evidence.
+- **Cannot carry (Q2):** no automatic memory ceiling. Record `docker stats` and `free -m`; Harry judges it at G1.
+- **Second off-host source (Q5):** run K-1 (b) with one off-host source (`HarrySurface`); the two-bucket part is marked **not run** in the evidence and is a recorded gap at G1, never a pass.
+- **Hash labels (Q1):** not in Phase 1. Hash labels and `scripts/compose` are built by the first phase that changes a mounted file.
+
 ### Claude's Discretion
 - How the work splits into plans and tasks, file layout inside `spike/` and `scripts/`, the probe image, and the shell used for `spike-check`, within the rules above.
 - Lowering the heartbeat interval in the test copy of the connector (K-3c), if the evidence says so.
@@ -111,12 +117,9 @@ Every requirement in the spec is locked. IDs below are the spec's; its section 2
 
 - Out of this phase on purpose (spec §3): punch list P-2 to P-5 and P-8 to P-15; the generator; `keycloak-init`, `deploy/tenants.yaml` and `edge-auth/clients.json`; `fga-init` running; `pg-init-services` and services' `hba.d`; generated Kong routes; the slot alert receiver and alert rules; hash labels and `scripts/compose`; the systemd unit for reboots.
 
-### Open questions from the spec (not answered by any source; planning must not guess them)
-1. Hash labels: step 1, or the step that first changes a mounted file?
-2. What "cannot carry" means: a memory ceiling, or Harry's judgement at G1 from `docker stats`?
+### Open questions from the spec
+Questions 1, 2, 4 and 5 are answered above. Still open:
 3. The systemd unit that runs `scripts/up` after a reboot: which phase?
-4. Port clashes: may the spike publish on ports other than 443 and `127.0.0.1:24224` if those are taken on the shared host?
-5. A second off-host source for K-1 (b): which device, or is a secondary LAN address acceptable?
 
 </deferred>
 
