@@ -42,6 +42,74 @@ info:
   version: 1.0.0
 openapi: 3.1.0
 paths:
+  /v1/examples:
+    get:
+      operationId: getV1Examples
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  properties:
+                    id:
+                      type: string
+                    name:
+                      type: string
+                    version:
+                      type: number
+                  required:
+                    - id
+                    - name
+                    - version
+                  type: object
+                type: array
+          description: Response 200
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Problem
+    post:
+      operationId: postV1Examples
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                name:
+                  maxLength: 200
+                  minLength: 1
+                  type: string
+              required:
+                - name
+              type: object
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  version:
+                    type: number
+                required:
+                  - id
+                  - name
+                  - version
+                type: object
+          description: Response 201
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Problem
   /v1/examples/{id}:
     get:
       operationId: getV1ExamplesById
@@ -50,7 +118,7 @@ paths:
           name: id
           required: true
           schema:
-            minLength: 1
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
             type: string
       responses:
         "200":
@@ -60,11 +128,60 @@ paths:
                 properties:
                   id:
                     type: string
-                  tenant:
+                  name:
                     type: string
+                  version:
+                    type: number
                 required:
                   - id
-                  - tenant
+                  - name
+                  - version
+                type: object
+          description: Response 200
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Problem
+    patch:
+      operationId: patchV1ExamplesById
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            pattern: ^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              properties:
+                name:
+                  maxLength: 200
+                  minLength: 1
+                  type: string
+              required:
+                - name
+              type: object
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  id:
+                    type: string
+                  name:
+                    type: string
+                  version:
+                    type: number
+                required:
+                  - id
+                  - name
+                  - version
                 type: object
           description: Response 200
         default:

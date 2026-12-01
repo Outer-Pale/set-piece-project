@@ -41,3 +41,30 @@ export const PLATFORM_SERVICES: Record<string, PlatformService> = {
   // Kong reads kong.yaml from the base file's mount; only the hash label is added here.
   kong: { labelsOnly: true, hashFiles: ['kong/kong.yaml'] },
 };
+
+/** Postgres's default `max_connections`, used when `compose.base.yaml` sets none (RESEARCH A7). */
+export const DEFAULT_MAX_CONNECTIONS = 100;
+
+/**
+ * Connections the platform's own users may hold (D-13). Plan 03-13 writes the same pool caps into
+ * `compose.base.yaml`: Keycloak's own default of 100 would leave nothing (RESEARCH Pitfall 4).
+ */
+export const POSTGRES_RESERVED = {
+  keycloak: 20,
+  openfga: 10,
+  pgInit: 2,
+  pgInitServices: 2,
+  monitor: 3,
+  superuser: 3,
+} as const;
+
+/** Where `pg-init-services` mounts the `.scram` verifier files (plan 03-11 mounts there). */
+export const PG_INIT_SECRETS_DIR = '/run/secrets/pg-init';
+
+/** The one-shot that runs `pg/init.sql` (design-checkpoint 4.3, "Two pg-init containers"). */
+export const PG_INIT_SERVICES = 'pg-init-services';
+
+/** postgres:18 (multi-arch index) as resolved from Docker Hub on 1 Dec 2026. Plan 03-13 makes it equal to compose.base.yaml's. */
+export const POSTGRES_IMAGE = 'postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328';
+/** The superuser password secret, defined by the base file. Plan 03-13 reconciles the name with Phase 1's compose.base.yaml. */
+export const PG_SUPERUSER_SECRET = 'postgres_password';

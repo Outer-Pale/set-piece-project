@@ -20,6 +20,7 @@ export type Declarations = {
   schemaVersion: 1;
   service: { name: string; chassisVersion: string };
   http: { port: number; routes: Route[] };
+  database?: { poolMax: number };
   uses: string[];
   secrets: string[];
   calls: unknown[];

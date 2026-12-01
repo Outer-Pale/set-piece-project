@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { stringify } from 'yaml';
@@ -32,7 +33,9 @@ export function kongPath(template: string): string {
 
 function routeName(service: string, r: Route): string {
   const slug = `${r.method}${r.path}`.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  return `${service}-${slug}`;
+  // The slug is for people; the hash of the exact method and template keeps `/a-b` and `/a_b` or `/x/id` and `/x/{id}` apart.
+  const hash = createHash('sha256').update(routeKey(r)).digest('hex').slice(0, 8);
+  return `${service}-${slug}-${hash}`;
 }
 
 /** Keycloak's own routes (design-checkpoint 4.6): three scoped prefixes, rate-limited, no identity Lua. */

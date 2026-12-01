@@ -17,7 +17,7 @@ export const authorizeRoute = (runtime: Runtime): RouteDeclaration => ({
   path: "/v1/authorize",
   auth: "none-internal",
   callers: "service",
-  idempotent: false,
+  idempotent: "none",
   timeoutMs: 2000,
   bodyLimit: AUTHORIZE_BODY_LIMIT,
   schema: {

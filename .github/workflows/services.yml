@@ -37,13 +37,13 @@ jobs:
           set -euo pipefail
           pnpm -r ls --depth -1
           for p in tsconfig eslint-config core http db events authz testing; do
-            npm view "@outer-pale/chassis-$p@0.1.3" version --registry=https://npm.pkg.github.com
+            npm view "@outer-pale/chassis-$p@0.1.5" version --registry=https://npm.pkg.github.com
           done
-      - name: The workspace's chassis packages are in the lockfile at 0.1.3
+      - name: The workspace's chassis packages are in the lockfile at 0.1.5
         run: |
-          for p in tsconfig eslint-config core http testing; do
-            grep -F "@outer-pale/chassis-$p@0.1.3" pnpm-lock.yaml >/dev/null \
-              || { echo "::error::@outer-pale/chassis-$p@0.1.3 is not in pnpm-lock.yaml"; exit 1; }
+          for p in tsconfig eslint-config core http db testing; do
+            grep -F "@outer-pale/chassis-$p@0.1.5" pnpm-lock.yaml >/dev/null \
+              || { echo "::error::@outer-pale/chassis-$p@0.1.5 is not in pnpm-lock.yaml"; exit 1; }
           done
       - run: pnpm exec turbo run build --dry-run
       - name: The old permissions contract name is gone (REQ-2.11)
@@ -110,10 +110,13 @@ jobs:
         service: ${{ fromJSON(needs.changed.outputs.services) }}
     env:
       NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The migration gate compares a service's migrations with this ref: a released file must not change (MG-4).
+      MIGRATIONS_BASE_REF: ${{ github.event.pull_request.base.sha || 'origin/main' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
@@ -123,6 +126,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Check
         run: pnpm --filter "${{ matrix.service }}" check
+      # sample's database tests start Postgres 18 themselves in Docker (Testcontainers; ubuntu-latest has Docker).
       - name: Test (the log names each conformance check)
         run: pnpm --filter "${{ matrix.service }}" test --reporter=verbose
       - name: Committed declarations.json and openapi.yaml are what the service exports
@@ -136,6 +140,55 @@ jobs:
         run: cmp platform/generate/schema/declarations.v1.json "services/${{ matrix.service }}/node_modules/@outer-pale/chassis-core/schema/declarations.v1.json"
       - name: Two-process edge-auth to sample test
         run: pnpm --filter platform-e2e test
+
+  kysely-types:
+    # DB-5: sample's committed src/db-types.ts is what kysely-codegen makes of its migrated schema; any difference fails.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
+    env:
+      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: test-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          registry-url: https://npm.pkg.github.com
+          scope: "@outer-pale"
+      - run: pnpm install --frozen-lockfile
+      - name: Migrate a Postgres 18 and regenerate the Kysely types
+        run: |
+          set -euo pipefail
+          export PGPASSWORD=test-password
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c "create role sample_owner login password 'test-password'" \
+            -c "create role sample_app login password 'test-password'"
+          psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c "create database sample owner sample_owner"
+          psql -h localhost -U postgres -d sample -v ON_ERROR_STOP=1 -c "grant usage on schema public to sample_owner, sample_app" \
+            -c "alter default privileges for role sample_owner in schema public grant select, insert, update, delete on tables to sample_app"
+          sudo mkdir -p /run/secrets/chassis
+          printf 'test-password' | sudo tee /run/secrets/chassis/db-password >/dev/null
+          cd services/sample
+          DB__HOST=localhost pnpm exec chassis migrate
+          DATABASE_URL=postgres://sample_owner:test-password@localhost:5432/sample pnpm exec kysely-codegen \
+            --dialect postgres --include-pattern public.examples --out-file "$RUNNER_TEMP/db-types.ts"
+          if ! diff -u src/db-types.ts "$RUNNER_TEMP/db-types.ts"; then
+            echo "::error::kysely-types: src/db-types.ts differs from what the migrations generate (run pnpm db:types)"
+            exit 1
+          fi
+          echo "kysely-types: src/db-types.ts matches the migrated schema"
 
   # Both jobs below call the chassis reusable workflow, pinned by tag (never a commit SHA: the image
   # identity check is anchored to the tag). The caller must grant packages, id-token and attestations

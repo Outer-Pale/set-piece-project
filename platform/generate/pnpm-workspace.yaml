@@ -1,4 +1,9 @@
 minimumReleaseAge: 4320
 trustPolicy: no-downgrade
 strictDepBuilds: true
-allowBuilds: {}
+# Reviewed (03-10, T-03-38): testcontainers pulls ssh2, cpu-features and protobufjs, whose install
+# scripts compile native code. None is needed; their optional fallbacks are pure JS.
+allowBuilds:
+  ssh2: false
+  cpu-features: false
+  protobufjs: false

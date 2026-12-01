@@ -1,0 +1,4 @@
+services:
+  postgres:
+    image: postgres-standin
+    command: ["postgres", "-c", "max_connections=150"]

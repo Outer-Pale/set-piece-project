@@ -8,6 +8,11 @@ export function assertRouteTemplate(template: string): void {
       `route template ${JSON.stringify(template)} is outside the allowed set ${ROUTE_TEMPLATE_RE} and is never written into Lua`,
     );
   }
+  const names = [...template.matchAll(/\{([^}]*)\}/g)].map((m) => m[1]);
+  const repeated = names.find((n, i) => names.indexOf(n) !== i);
+  if (repeated !== undefined) {
+    throw new Error(`route template ${JSON.stringify(template)} repeats the parameter {${repeated}}, which Kong cannot compile`);
+  }
 }
 
 /** The body of a Lua double-quoted string: every non-alphanumeric byte (UTF-8) as a decimal escape `\ddd`. */

@@ -52,7 +52,7 @@ services:
         target: /etc/edge-auth/clients.json
         read_only: true
     labels:
-      setpiece.config-hash: ad46bdfefa5a039a68d0a5a1874c6c723ad16238a01ed7e487d362b345fab92e
+      setpiece.config-hash: 6cab5357c2cde2cdb9a1849b754aa33de03479f892c6d54564c7d27227271d78
   sample:
     image: ${IMAGE_SAMPLE:?}
     restart: unless-stopped
@@ -89,6 +89,105 @@ services:
         fluentd-async: "true"
         mode: non-blocking
         tag: sample
+    depends_on:
+      sample-migrate:
+        condition: service_completed_successfully
+    secrets:
+      - source: sample_app
+        target: /run/secrets/chassis/db-password
+  sample-migrate:
+    image: ${IMAGE_SAMPLE:?}
+    entrypoint:
+      - /nodejs/bin/node
+    command:
+      - /app/node_modules/@outer-pale/chassis-core/bin/chassis.js
+      - migrate
+      - --service
+      - /app/src/main.ts
+      - --dir
+      - /app
+    restart: "no"
+    networks:
+      - services
+    depends_on:
+      pg-init-services:
+        condition: service_completed_successfully
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
+        mode: non-blocking
+        tag: sample-migrate
+    secrets:
+      - source: sample_owner
+        target: /run/secrets/chassis/db-password
   kong:
     labels:
-      setpiece.config-hash: 7d344688febd97d36469b5fcdbef0a55d97ddab91546748abcfcd0ceab35fdc0
+      setpiece.config-hash: 981a9e91b4f9b0cedbb7229c8b87f2b392f9890c132ba0a8a3435c896362831e
+  pg-init-services:
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    entrypoint:
+      - sh
+      - -c
+    command:
+      - PGPASSWORD="$$(cat /run/secrets/postgres_password)" exec psql -v ON_ERROR_STOP=1 -h postgres -U postgres -f /pg/init.sql
+    restart: "no"
+    networks:
+      - services
+    depends_on:
+      postgres:
+        condition: service_healthy
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 128m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: 127.0.0.1:24224
+        fluentd-async: "true"
+        mode: non-blocking
+        tag: pg-init-services
+    secrets:
+      - postgres_password
+      - source: sample_owner_scram
+        target: /run/secrets/pg-init/sample_owner.scram
+      - source: sample_app_scram
+        target: /run/secrets/pg-init/sample_app.scram
+      - source: sample_cdc_scram
+        target: /run/secrets/pg-init/sample_cdc.scram
+    volumes:
+      - type: bind
+        source: ./pg/init.sql
+        target: /pg/init.sql
+        read_only: true
+    labels:
+      setpiece.config-hash: e230a9dda05aab17842f6df7a89b8ad353b38c286a6f52af08be8c19e1f86ce9
+secrets:
+  sample_owner:
+    file: ./secrets/sample_owner
+  sample_owner_scram:
+    file: ./secrets/sample_owner.scram
+  sample_app:
+    file: ./secrets/sample_app
+  sample_app_scram:
+    file: ./secrets/sample_app.scram
+  sample_cdc_scram:
+    file: ./secrets/sample_cdc.scram
