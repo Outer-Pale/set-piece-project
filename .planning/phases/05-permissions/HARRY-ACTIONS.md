@@ -22,6 +22,7 @@ This session cannot create tags, so each entry carries the tag name and the exac
 
 - Chassis 0.1.7 (plan 05-15): `git tag v0.1.7 4eb8b89ea1aa46c47e5e8676efbf12dc1e5639fb && git push origin v0.1.7` (chassis main, squash merge of PR #66; packages published by publish run 46677103620)
 - Template v5 (plan 05-17): `git tag template-v5 a8f1d7956cf4377fa54e072c173147534eb5fe37 && git push origin template-v5` (chassis main, squash merge of PR #68; template-check run 46683122987)
+- Chassis 0.1.8 (OUT-328, the service token header fix): `git tag v0.1.8 17549568d9ffa9119a9beb463033c968d529c1b7 && git push origin v0.1.8` (chassis main, squash merge of PR #70; packages published by publish run 46707708721). Setpiece's `services` workflow now checks 0.1.8.
 - Earlier tags (`v0.1.3` to `v0.1.6`, `template-v4` and the Phase 2 and 3 ones) are listed in the earlier phases' files; `services` needs them.
 
 ## For review (one-way and costly)
