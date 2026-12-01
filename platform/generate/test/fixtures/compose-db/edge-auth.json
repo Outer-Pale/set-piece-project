@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "service": { "name": "edge-auth", "chassisVersion": "0.1.0" },
+  "http": {
+    "port": 8080,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/v1/authorize",
+        "timeoutMs": 2000,
+        "auth": "none-internal",
+        "callers": "service",
+        "public": false,
+        "idempotent": false
+      },
+      {
+        "method": "GET",
+        "path": "/.well-known/jwks.json",
+        "timeoutMs": 2000,
+        "auth": "none-internal",
+        "callers": "service",
+        "public": false,
+        "idempotent": true
+      }
+    ]
+  },
+  "uses": [],
+  "secrets": [],
+  "calls": []
+}

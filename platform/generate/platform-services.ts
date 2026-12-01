@@ -60,3 +60,6 @@ export const POSTGRES_RESERVED = {
 
 /** Where `pg-init-services` mounts the `.scram` verifier files (plan 03-11 mounts there). */
 export const PG_INIT_SECRETS_DIR = '/run/secrets/pg-init';
+
+/** The one-shot that runs `pg/init.sql` (design-checkpoint 4.3, "Two pg-init containers"). */
+export const PG_INIT_SERVICES = 'pg-init-services';
