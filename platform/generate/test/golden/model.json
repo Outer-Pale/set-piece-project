@@ -71,7 +71,7 @@
           }
         },
         "source_info": {
-          "file": "../services/sample/src/authz/model.fga"
+          "file": "modules/sample.fga"
         }
       },
       "relations": {
@@ -136,7 +136,7 @@
           }
         },
         "source_info": {
-          "file": "../services/sample-sink/src/authz/model.fga"
+          "file": "modules/sample-sink.fga"
         }
       },
       "relations": {

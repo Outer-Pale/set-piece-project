@@ -50,7 +50,10 @@ describe('fga', () => {
 
   it('generate() writes both files from the readFile input', () => {
     const files = generate({ tenantsYaml, declarations: [declarationsWithAuthz('sample', MODEL)], readFile: readFixture });
-    expect(files.get('fga/fga.mod')).toContain('../services/sample/src/authz/model.fga');
+    // The real fga CLI refuses `../` in fga.mod (plan 05-23, OQ-5), so the module is copied under fga/modules/.
+    expect(files.get('fga/fga.mod')).toContain('  - modules/sample.fga');
+    expect(files.get('fga/fga.mod')!.replace(/^#.*\n/, '')).not.toContain('..');
+    expect(files.get('fga/modules/sample.fga')).toBe(fixtures['services/sample/src/authz/model.fga']);
     expect(JSON.parse(files.get('fga/model.json')!).type_definitions.length).toBeGreaterThan(4);
   });
 

@@ -2,5 +2,5 @@
 schema: '1.2'
 contents:
   - base.fga
-  - ../services/sample/src/authz/model.fga
-  - ../services/sample-sink/src/authz/model.fga
+  - modules/sample.fga
+  - modules/sample-sink.fga

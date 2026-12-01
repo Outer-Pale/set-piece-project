@@ -38,6 +38,7 @@ export function generate(inputs: Inputs): Map<string, string> {
   if (fga !== undefined) {
     files.set(FGA_MOD_FILE, fga.mod);
     files.set(FGA_MODEL_FILE, fga.modelJson);
+    for (const [path, contents] of fga.modules) files.set(path, contents);
   }
   const readFile = (path: string): string => {
     if (path === 'deploy/tenants.yaml') return inputs.tenantsYaml;
