@@ -43,6 +43,29 @@ Each one is recorded in 05-CONTEXT.md; the items below are costly to change once
 Phase 1 is not on this branch. When it merges, check these against its real files:
 
 - The `fga-init` Compose entry (plan 05-23 writes it): image `${IMAGE_INIT}`, `entrypoint: ["/usr/local/bin/fga-init.sh"]`, the `fga/` directory mounted read-only at `/fga`, `./generated` mounted at `/generated` and writable by user 65532, `/tmp` writable (the script runs `fga` from a fresh `mktemp -d`), the key mounted at `/run/secrets/openfga-key`, and a Compose profile so only `scripts/up` step 2 runs it.
+  Proven in CI by plan 05-23 (`fga` workflow, `platform/chain/ci/compose.chain.yaml`). The entry the stand-in runs, which `compose.base.yaml` needs:
+
+  ```yaml
+  fga-init:
+    image: ${IMAGE_INIT:?}
+    entrypoint: ["/usr/local/bin/fga-init.sh"]
+    restart: "no"
+    profiles: ["fga"]
+    depends_on:
+      openfga: { condition: service_healthy }
+    environment:
+      FGA_API_URL: http://openfga:8080
+      FGA_MOD: /fga/fga.mod            # the stand-in mounts its tree at /w, so it sets /w/fga/fga.mod
+      FGA_MODEL_JSON: /fga/model.json  # likewise /w/fga/model.json
+    secrets:
+      - { source: openfga-key, target: /run/secrets/openfga-key }
+    volumes:
+      - ./fga:/fga:ro                  # includes fga/modules/*.fga (the CLI refuses ../ paths)
+      - ./generated:/generated         # writable by uid 65532
+  ```
+
+  The stand-in's OpenFGA uses the memory datastore. The host's OpenFGA uses a Postgres datastore behind `openfga-migrate` (Phase 1); `fga-init` only needs its HTTP URL and the preshared key file, so nothing else changes. The OpenFGA healthcheck that worked in CI is `["CMD", "/usr/local/bin/grpc_health_probe", "-addr=localhost:8081"]`.
+- `fga/modules/<svc>.fga` are generated copies (plan 05-23): the real fga CLI refuses `../` in `fga.mod`, so the generator copies each service's model module there; `node platform/generate/main.ts --check` covers them.
 - `scripts/up` step 2 runs `fga-init` only when `fga/fga.mod` exists (D-01).
 - `secrets-init` creates an empty `generated/fga.env` (so `env_file` has a file on a first run) and calls `scripts/service-secrets.mjs` (plan 05-20).
 - The OpenFGA key file name `openfga-key` (RESEARCH A6): if Phase 1's secret has another name, change `FGA_KEY_FILE`'s default or the Compose entry's mount, not both.

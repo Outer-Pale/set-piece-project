@@ -54,6 +54,22 @@ jobs:
           platform/chain/ci/compose run --rm -T fga-init
           cp platform/chain/ci/.fga/generated/fga.env platform/chain/ci/.fga/fga.env.1
           echo "FGA-ENV-1 $(tr '\n' ' ' < platform/chain/ci/.fga/fga.env.1)"
+      - name: fga-init, second run reuses the store and the model
+        run: |
+          set -euo pipefail
+          platform/chain/ci/compose run --rm -T fga-init
+          cp platform/chain/ci/.fga/generated/fga.env platform/chain/ci/.fga/fga.env.2
+          echo "FGA-ENV-2 $(tr '\n' ' ' < platform/chain/ci/.fga/fga.env.2)"
+          cmp platform/chain/ci/.fga/fga.env.1 platform/chain/ci/.fga/fga.env.2
+          echo "FGA-SAME-IDS ok"
+      - name: Exactly one store is named setpiece
+        run: |
+          set -euo pipefail
+          n=$(platform/chain/ci/compose run --rm -T --entrypoint bash fga-init -c '
+            curl -sS --fail-with-body -H "Authorization: Bearer $(cat /run/secrets/openfga-key)" "http://openfga:8080/stores?page_size=100" \
+              | jq "[.stores[] | select(.name == \"setpiece\")] | length"')
+          test "$n" = 1
+          echo "FGA-ONE-STORE ok"
       - name: Diff the stored model against fga/model.json (on failure)
         if: failure()
         run: |
