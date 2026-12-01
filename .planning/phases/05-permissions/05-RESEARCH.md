@@ -509,54 +509,68 @@ const revokeKey = createHash("sha256").update(canonicalJson({ key: idempotencyKe
 | A9 | One replica per service, so an in-process refusal window is enough (D-11) | Pattern 5 | Duplicate audit records after a restart, the safe direction |
 | A10 | The `callers` hook can read `callers` from route config added in `http.ts` without breaking declarations export | Pattern 3 | Small refactor in `chassis-http` |
 
-## Open Questions
+## Open Questions (RESOLVED)
 
 1. **OQ-1: `@openfga/sdk` or direct HTTP (D-09, the researcher decides).**
    - What we know: the SDK takes a custom axios instance, so a swap is possible; it brings axios 1.21.1, `jose` 5.10.0 and its own retry.
    - What's unclear: whether an axios adapter over undici stays correct across SDK minors.
    - **Recommendation:** direct HTTP through the outbound client with TypeBox-validated responses. Keep the SDK out of every service; `@openfga/sdk` is not added anywhere. Record in the plan that D-09's fallback is the chosen path.
+   - Resolved: recommendation taken; direct HTTP through the outbound client, no `@openfga/sdk` anywhere (05-10; lint bans the SDK in 05-04).
 
 2. **OQ-2: the claim that marks a service token (D-28).**
    - What we know: `InternalTokenClaims` has no such claim; design-checkpoint §4.5 states service callers have `sub = client_id = svc:<name>`.
    - **Recommendation:** treat `sub === client_id` with `sub` matching `^svc:[a-z][a-z0-9-]*$` as the marker (no schema change), and add an explicit optional claim only if Harry wants one visible in tokens. Keycloak person ids are UUIDs, so the prefix cannot occur in a person token.
+   - Resolved: recommendation taken; `sub === client_id` matching `^svc:` marks a service token, no new claim (05-07, 05-20).
 
 3. **OQ-3: enforcing `callers`.**
    - **Recommendation:** add the Pattern 3 hook in `chassis-http`, with conformance checks in both directions, in the same plan as the service-token verification; it is needed by D-18 and is invisible to existing person routes (they declare `person`).
+   - Resolved: recommendation taken; the caller-kind hook is in chassis-http (05-07), with conformance checks both ways (05-12).
 
 4. **OQ-4: the subject of a check in a message handler (R21a).**
    - What we know: D-10 says the subject comes from the token's `sub`; a message handler has no token, only `ce_authid` and `ce_authtype`.
    - **Recommendation:** in a message context the subject is `ce_authid` when `ce_authtype` is a person (`app_user`), and a service actor (`service_account`) is denied (no check made) unless a later phase says otherwise; the refusal is final and audited per C0008 W-9. Confirm in the plan that writes `can()` for messages.
+   - Resolved: recommendation taken; in a message context the subject is `ce_authid` for `app_user` and a `service_account` actor is denied without a call (05-10), and refusals there are final (05-09, 05-11).
 
 5. **OQ-5: `fga.mod` `contents` paths.**
    - **Recommendation:** the generator writes `fga/fga.mod` with paths relative to `fga/` (`base.fga`, `../services/<svc>/src/authz/model.fga`); the CI authz job runs `fga model write --file fga/fga.mod` against the memory OpenFGA first. If the CLI refuses `..`, the generator copies modules to `fga/modules/<svc>.fga` and a stale-copy check fails CI.
+   - Resolved: recommendation taken; paths relative to `fga/` (05-21), proven with the real CLI in the `fga` workflow (05-23), with the `fga/modules/` copy as the fallback if `..` is refused.
 
 6. **OQ-6: the base module in template CI.**
    - **Recommendation:** template v5 carries a stand-in base under `test/` and its own small `fga.mod`; Setpiece CI runs the same `model.test.fga.yaml` against `fga/fga.mod`. Drift between stand-in and base is caught by the generator test (Pitfall 10).
+   - Resolved: recommendation taken; template v5 ships a stand-in base and `fga.mod` under `test/authz/` (05-17); the generator refuses a drifted stand-in (05-22); Setpiece runs each model test against `fga/fga.mod` (05-28).
 
 7. **OQ-7: ownership naming (D-20).**
    - **Recommendation:** Pitfall 6: exact `ownedTypes`, longest-prefix refusal, the service-name underscore form as the prefix. Say so in the plan; Harry's D-39 list names only the audit and event type names.
+   - Resolved: recommendation taken; exact `ownedTypes` from each module's own types, longest-prefix and duplicate refusals (05-22), exact lookup in `permissions` (05-25).
 
 8. **OQ-8: where the refusal window and metric live.**
    - **Recommendation:** in `chassis-authz`, one `Map` per process pruned on each write; a counter `chassis.authz.refusals` with attributes `action` and `service`, left for Phase 6 to adopt as it did `chassis.events.parked`.
+   - Resolved: recommendation taken; one `Map` per process and the `chassis.authz.refusals` counter in chassis-authz (05-11).
 
 9. **OQ-9: how `trx.grant` gets an actor into the command and `/v1/grants` body.**
    - **Recommendation:** the payload field `actor { type, id }` from `envelopeFromContext`'s columns; `permissions` ignores it for authorisation and uses it only for the envelope (D-23). Both paths are compared in one test (design-checkpoint §4.6 "Step 8 compares the two").
+   - Resolved: recommendation taken; `actor { type, id }` in the command payload and the `/v1/grants` body (05-13), compared across both paths (05-09, 05-27).
 
 10. **OQ-10: the grant wait (D-13) and the revoke deadline.**
     - **Recommendation:** 2 s cap for the grant (Claude's pick, as D-13 says), the request's remaining budget minus 50 ms for revoke; both go through the outbound client, so the breaker applies.
+    - Resolved: recommendation taken; 2 s capped by the budget for the grant (05-13), budget minus 50 ms for the revoke (05-14).
 
 11. **OQ-11: how `authz()` adds `permissions` to command targets and `calls`.**
     - What we know: `events(...)` builds `commandTargets` (`events.ts` `declaration.commandTargets: Object.keys(options.commandTargets ?? {})`) and `defineService` hard-codes `calls: []` (`define-service.ts:156`).
     - **Recommendation:** `authz({ service, events, relations, model })` returns `{ extension, declaration: { calls: ['permissions'], commandTargets: { permissions: { schemasDir } }, relations, model } }`; `defineService` merges, and `events(...)` accepts an `extraCommandTargets` from `authz()`. `calls` items become plain service names (strings with the `uses` pattern), `uses` stays the URL list.
+    - Resolved: taken with one change: `authz()` returns an events-options fragment (`commandTargets.permissions` and the refusal audit type) that the service passes into `events({...})`, so `events(...)` itself is unchanged; `defineService` merges `calls` and the authz block and refuses an authz registration without the `permissions` target (05-02, 05-11, 05-13, 05-16).
 
 12. **OQ-12: one table or two for `permissions`.**
     - **Recommendation:** one aggregate table `relationships` (deterministic id, chassis `version`, `source_version`, `op`, tenant leading, RLS), because `trx.change` requires an aggregate row and the event numbering is the row version; the external version is a column. A second table adds nothing before OUT-5.
+    - Resolved: recommendation taken; one `relationships` aggregate table (05-24).
 
 13. **OQ-13: `Db<any>` (D-25).**
     - **Recommendation:** the mechanical change at the sites found by grep (11 files) (`redrive-cli.ts`, `retry.ts`, `outside-tx.ts`, `loop.ts`, `subscribe.ts`, `metrics.ts`, `delivery.ts`, `discard.ts`, `park.ts`, `redrive.ts`, `runtime.ts`), with the API report refreshed; do not change `Db`'s default type argument.
+    - Resolved: taken in a narrower form; only the exported option types (`startEvents`, `RedriveWiring`, subscribe and discard options) widen to `Db<any>`, internal parameters stay unless `tsc` needs them (05-05).
 
 14. **OQ-14: host-only items.**
     - The p95 under 10 ms (E08 R7e) and the OpenFGA-down drill are Phase 6 (D-12); the CI authz job proves the 503 by stopping OpenFGA, and the unit proof is the open breaker making no network call.
+    - Resolved: recommendation taken; the OpenFGA-down 503 and S-1's breaker are proven in the CI authz job (05-29); the host drill and p95 are Phase 6, and `scripts/authz-check` skips the OpenFGA-stopping tests on the host by name (05-30).
 
 ## Environment Availability
 
