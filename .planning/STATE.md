@@ -5,10 +5,10 @@ current_phase: 2
 current_phase_name: A person reaches a chassis service through the edge
 status: executing
 stopped_at: Phase 2 context gathered
-last_updated: "2026-12-01T02:33:08.938Z"
+last_updated: "2026-12-01T02:33:52.895Z"
 last_activity: 2026-12-01
-last_activity_desc: Roadmap derived from the v1.0 requirements (40 after adding PLAT-06) (replaces the one-phase-per-epic roadmap)
-state_head: e8e606c0e309edceddc5c1ad4d91db2c7ab9c5d3
+last_activity_desc: Phase 2 execution started
+state_head: c8efa58be521c1ccabce77e82cdfb2df71930e95
 progress:
   total_phases: 7
   completed_phases: 0
@@ -24,14 +24,14 @@ milestone_name: Walking skeleton
 See: .planning/PROJECT.md (updated 2026-12-01)
 
 **Core value:** Services run on one host from a clean checkout, with identity, data, events and permissions proven end to end.
-**Current focus:** Phase 1: Host and gateway proven, and Phase 2 in parallel (OUT-195)
+**Current focus:** Phase 2 — A person reaches a chassis service through the edge
 
 ## Current Position
 
-Phase: 2 (A person reaches a chassis service through the edge) — READY TO EXECUTE
-Plan: 0 of TBD in current phase
-Status: Ready to execute
-Last activity: 2026-12-01 - Roadmap derived from the v1.0 requirements (40 after adding PLAT-06) (replaces the one-phase-per-epic roadmap)
+Phase: 2 (A person reaches a chassis service through the edge) — EXECUTING
+Plan: 1 of 31
+Status: Executing Phase 2
+Last activity: 2026-12-01 — Phase 2 execution started
 
 Progress: [░░░░░░░░░░] 0%
 
