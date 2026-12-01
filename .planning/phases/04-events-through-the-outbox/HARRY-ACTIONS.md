@@ -1,11 +1,11 @@
 # Phase 4: actions and notes for Harry
 
-Written during the unattended run of 1 to 2 Dec 2026. Plans 04-21, 04-22, 04-29 and 04-30 add to it as they land.
+Written during the unattended run of 1 to 2 Dec 2026. Plans 04-21, 04-22, 04-29 and 04-30 add to it as they land. Exit evidence: [04-EXIT-EVIDENCE.md](04-EXIT-EVIDENCE.md) (the CI rows carry run ids; every host row is pending until plan 04-29 runs on `harry-msi-server`).
 
 ## Needs Harry (stops, D-37)
 
 Host and GHCR (plan 04-29):
-- Make `harry-msi-server` available for the host chain run.
+- Make `harry-msi-server` available for the host chain run (branch `claude/out-197-phase-4` checked out under `/opt/stacks`, Phase 1's stack up).
 - GHCR pull for the init image `ghcr.io/outer-pale/setpiece-init`. The package is private by default. Either log the host in with a `read:packages` token (`docker login ghcr.io`), or make the package public in the GitHub package settings.
 
 Pages, schema URL, retention and the gate (plan 04-30):
@@ -13,16 +13,21 @@ Pages, schema URL, retention and the gate (plan 04-30):
 - Confirm the Pages site's visibility is acceptable (RESEARCH Pitfall 12). A Pages site on this plan is public to anyone with the URL. The schemas carry no secrets, and `ce_dataschema` URLs must resolve without a login.
 - Confirm the schema base URL (D-13), or name a domain.
 - Confirm `cmd.*` topic retention of 30 days (D-19).
-- Gate G3: go or no-go on events as the backbone for grants and audit.
+- Confirm D-24 as implemented (see "For review").
+- Gate G3: see "Gate G3" below.
+
+Carried from earlier phases and still open (plan 04-23): Setpiece's `services` workflow cannot start, and sample's named checks cannot show in Setpiece CI, until Phase 2's plan 02-20 items are done: the chassis read grant for this repository (Phase 2 D-13, not the schema base above), the `lockfile` run, and the chassis tags below plus `v0.1.3` (the `release.yml` pin).
 
 ## Tags
 
-To be filled by plans 04-21 (chassis 0.1.6 and its tag) and 04-22 (template v4). This session cannot create tags, so each entry will carry the tag name and the exact commit SHA to tag.
+This session cannot create tags, so each entry carries the tag name and the exact commit SHA. Run in a checkout of `Outer-Pale/chassis`.
 
-- Chassis 0.1.6 (plan 04-21), on `Outer-Pale/chassis`: `git tag v0.1.6 7f48c714a74993a8da08652cd5012e6488f4176b && git push origin v0.1.6`
-- Template v4 (plan 04-35, part 2 of the template; 04-22 was part 1), on `Outer-Pale/chassis`: `git tag template-v4 d19ee71d5551eae085f1dc7f8e83cd85c985d95d && git push origin template-v4`
+- Chassis 0.1.6 (plan 04-21): `git tag v0.1.6 7f48c714a74993a8da08652cd5012e6488f4176b && git push origin v0.1.6`
+- Template v4 (plan 04-35, part 2 of the template; 04-22 was part 1): `git tag template-v4 d19ee71d5551eae085f1dc7f8e83cd85c985d95d && git push origin template-v4`
+- `v0.1.7`: not released, so no tag. Review item 2 below is the reason one may be needed.
+- Earlier tags (`v0.1.3` and the Phase 2 and 3 ones) are listed in the Phase 2 and 3 files and in 04-23-SUMMARY; `services` needs them.
 
-## For review (one-way)
+## For review (one-way and costly)
 
 - **D-05:** the outbox columns, including the `ce_specversion text not null default '1.0'` erratum column. A released chassis migration is immutable, and the column names are the connector's contract in every generated `connect/*.json`.
 - **OQ-4 (plan 04-05):** several events in one change advance the row version.
@@ -30,13 +35,54 @@ To be filled by plans 04-21 (chassis 0.1.6 and its tag) and 04-22 (template v4).
 - **D-19 (plan 04-12):** implemented as 30 days (`retention.ms=2592000000`) on every `cmd.*` topic. It takes effect on every `kafka-init` run, which re-applies topic configs, so changing it later is one edit and a re-run.
 - **D-26:** the discard audit type `<svc>.audit.discard.v1`.
 - **D-25:** the stable event codes. Costly to rename once logged and alerted on.
-- **D-24:** implemented as hold-and-retry-in-place, with no loss and in-order delivery kept. The Kafka client (`@platformatic/kafka` 2.19.0) has no seek and no per-partition pause, so the consumer is a serial loop that commits no offset past an unresolved record. Please confirm.
+- **D-24 implemented as hold-and-retry-in-place**, with no loss and in-order delivery kept. The Kafka client (`@platformatic/kafka` 2.19.0) has no seek and no per-partition pause, so the consumer is a serial loop that commits no offset past an unresolved record. Please confirm.
+- **Commit and PR title rule:** GSD phase work uses `<type>(<phase>): <what> (<OUT-NNN>)` (this phase: `<type>(04): ... (OUT-197)`), while CLAUDE.md says `docs(<EPIC>): <what> (<OUT-NNN>)`. Please rule which form wins now that phases replace epics. The proposal comes from plan 04-31 in `.work/`.
 
-## Reconcile
+Review items raised during execution:
 
+1. **04-33 known gap (decide before Phase 5):** the retry timer and `redrive` do not run `outsideTransaction` handlers (`OUTSIDE_NOT_RETRIABLE`; `discard` works). Phase 5 would rely on parking for `cmd.permissions`, so decide whether to close the gap first. Host tests therefore must not expect a parked `sample-sink` record to redrive; redrive proofs use `sample`.
+2. **04-22:** the template casts `Db<DB>` to the untyped `Db` through a `forEvents` helper. A proper fix needs chassis 0.1.7, where `startEvents` and `RedriveWiring` accept `Db<any>`.
+3. **04-07:** `allowBuilds` denies `@scarf/scarf`, an analytics postinstall that is never run.
+4. **04-22:** the executor made its chassis commit with git hooks bypassed (`core.hooksPath=/dev/null`). CI was green, and later plans were told never to do this.
+5. **JiT skipped on every chassis PR**, because executors have no subagent tool. Phase-level JiT runs only on Setpiece, in plan 04-31.
+6. **Bugs found and fixed in the phase:**
+   - 04-18: delivery counting on in-place retries (now once per Kafka delivery).
+   - 04-26: the connector container command passed an extra argument (the image ENTRYPOINT is `connector-up.sh`).
+   - 04-37: `scripts/slot-recovery` used bash-only `${@:2}` under dash in the Postgres container (commit cbf59e4).
+7. **OQ-6 answered in CI (04-37):** Debezium 3.7 accepted `DELETE /connectors/cdc-sample/offsets` on a stopped connector (run 46638012664). The runbook's unproven fallback was not needed. Not yet shown on the host.
+
+## Reconcile with Phases 1 and 2
+
+- The CI chain job (plan 04-26 and 04-37) runs a stand-in in `platform/chain/ci/` (one network, no hardening, no `pg_hba` allowlist, vendored `0002_events.sql`). It must switch to Phase 1's `compose.base.yaml` when that lands on this branch.
 - `scripts/build-local` (Phase 2 plan 02-22, not on this branch) calls `scripts/env-dev-init-image.mjs` (`writeInitImagePin`) to write the `IMAGE_INIT` line from `platform/images/init/pin.env` into `.env.dev`.
 - `scripts/secrets-init` (Phase 1, not on this branch) calls `scripts/kafka-secrets.mjs` (plan 04-12).
 - Plan 04-12 assumed two paths Phase 1 must match: the admin client config at `/etc/kafka/admin.properties` (the generated `kafka/init.sh` defaults, override with `ADMIN_CONFIG`) and the Kafka tools in `/opt/kafka/bin` (`KAFKA_BIN`). The generated Compose file bind-mounts the script at `/kafka/init.sh` on `kafka-init`, so the base `kafka-init` command should run it. Phase 1's base `kafka-init` also still needs `connect-producer` write on the `ev.`, `audit.` and `cmd.` prefixes (04-12 adds only the heartbeat grant).
+- Plan 04-09: Phase 1's connector is not on this branch, so `connect/<svc>.json` follows design-checkpoint 4.2 with both errata; compare keys when Phase 1 merges (04-09-SUMMARY "Difference from Phase 1").
+- The logs and traces settings (04-28; unproven, nothing ran on Compose). Match them to the real stack on the host:
+  - `scripts/compose` must accept `-f <file>` before the sub-command (`scripts/chain-check` passes the override that way) and `ps --format '{{.Health}}'`.
+  - Loki and Tempo names are guesses: container `lgtm`, Loki `http://localhost:3100`, Tempo `http://localhost:3200`, selector `{service_name="<svc>"}`. Settable: `CHAIN_LOGS_CONTAINER`, `CHAIN_LOGS_URL`, `CHAIN_LOGS_SELECTOR`, `CHAIN_TRACES_URL`, `CHAIN_TRACES_CONTAINER`. The observability container needs `curl`.
+  - Superuser access follows `scripts/data-check` (TCP in the postgres container, `/run/secrets/postgres_password`); database names `sample` and `sample_sink` are settable (`CHAIN_SAMPLE_DB`, `CHAIN_SINK_DB`).
+  - The console producer's header format (`parse.headers` with delimiters `~D~`, `~H~`, `~K~`, `~F~`) was not run; a Kafka 4.4 flag difference would show as a produce failure in the first receipt test.
+  - `three-kinds-delivered` asserts the event, audit and command share one `ce_correlationid`; the chassis may mint them separately. If so, drop that assertion, not the test.
+  - `failed-task-restarted-by-up` assumes Debezium's task goes FAILED when its login is revoked and that `scripts/up` (Phase 1) re-runs the connector containers.
+  - The `ci`-project files run on the host through the same glob; their socket `psql` as `sample_owner` may not work against the real Postgres.
+  - The poison test waits out the 5-attempt retry schedule (up to about 3 minutes, test timeout 420 s); the process-killer test waits for two container restarts. The slot runbook test recreates the real Postgres with the 64MB override, so run it when nothing else needs the stack.
+- Plan 04-24: check that `/tmp` is writable in the hardened `sample` container (the `/tmp/faults-off` switch), else add a tmpfs.
+- Plan 04-23: the `sample` image build with template v4 has not been run in Docker.
+
+## Gate G3
+
+Question: **go on events as the backbone for grants and audit?** (ROADMAP gate G3: transactional outbox through Debezium, no loss, no forgery, slot recovery.)
+
+Evidence: [04-EXIT-EVIDENCE.md](04-EXIT-EVIDENCE.md). At the time of writing, the CI rows are proven and the host rows are pending plan 04-29 on `harry-msi-server`. Harry's answers below are recorded verbatim with the date.
+
+| Item | Answer | Date |
+|------|--------|------|
+| Pages enabled (`gh api repos/Outer-Pale/set-piece-project/pages -q .build_type` prints `workflow`) | pending | |
+| D-13 schema base | pending | |
+| D-19 `cmd.*` retention | pending | |
+| D-24 as implemented | pending | |
+| G3 go or no-go | pending | |
 
 ## After the OUT-197 merge
 
