@@ -18,19 +18,6 @@
           "name": "edge-audience",
           "protocol": "openid-connect",
           "protocolMapper": "oidc-audience-mapper"
-        },
-        {
-          "config": {
-            "access.token.claim": "true",
-            "claim.name": "client_id",
-            "id.token.claim": "false",
-            "introspection.token.claim": "true",
-            "jsonType.label": "String",
-            "user.session.note": "clientId"
-          },
-          "name": "client-id-claim",
-          "protocol": "openid-connect",
-          "protocolMapper": "oidc-usersessionmodel-note-mapper"
         }
       ]
     },
@@ -73,6 +60,21 @@
       "enabled": true,
       "name": "setpiece-edge",
       "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "config": {
+            "access.token.claim": "true",
+            "claim.name": "client_id",
+            "claim.value": "setpiece-edge",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "jsonType.label": "String"
+          },
+          "name": "client-id-claim",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper"
+        }
+      ],
       "publicClient": true,
       "redirectUris": [],
       "serviceAccountsEnabled": false,

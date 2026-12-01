@@ -29,7 +29,7 @@ describe('REQ-5.2 realm.json', () => {
     ['organization default scope on the edge client', (r: any) => r.clients[0].defaultClientScopes.includes('organization'), true],
     ['organization attributes', (r: any) => scopes(r).organization.protocolMappers[0].config.addOrganizationAttributes, 'true'],
     ['at+jwt header type', (r: any) => r.clients[0].attributes['access.token.header.type.rfc9068'], 'true'],
-    ['client_id claim', (r: any) => scopes(r)['setpiece-edge-claims'].protocolMappers.find((m: any) => m.config['claim.name'] === 'client_id').config['claim.name'], 'client_id'],
+    ['client_id claim', (r: any) => r.clients[0].protocolMappers.find((m: any) => m.config['claim.name'] === 'client_id').config['claim.value'], 'setpiece-edge'],
   ])('has %s', (_n, pick, expected) => {
     expect(pick(realm)).toEqual(expected);
   });
@@ -88,12 +88,22 @@ describe('REQ-5.4 shared edge scope', () => {
   // setpiece-other is the deliberate exception: its tokens must lack the edge audience.
   const exceptions = ['setpiece-other'];
 
-  it.each([['realm.json', realm], ['realm.test.json', testRealm]])('%s: the scope carries the audience and client_id mappers', (_n, r: any) => {
+  it.each([['realm.json', realm], ['realm.test.json', testRealm]])('%s: the scope carries the audience mapper', (_n, r: any) => {
     const mappers = scopes(r)[edgeScope].protocolMappers.map((m: any) => m.protocolMapper);
-    expect(mappers).toEqual(expect.arrayContaining(['oidc-audience-mapper', 'oidc-usersessionmodel-note-mapper']));
+    expect(mappers).toContain('oidc-audience-mapper');
   });
 
-  it.each([['realm.json', realm], ['realm.test.json', testRealm]])('%s: every client lists the scope, so a new client cannot miss it', (_n, r: any) => {
+  // The session-note client_id mapper emitted nothing for a person (realm job), so the claim is a
+  // hardcoded mapper on each client; this keeps a new client from missing it.
+  it.each([['realm.json', realm], ['realm.test.json', testRealm]])('%s: every client has a client_id claim equal to its own id', (_n, r: any) => {
+    const wrong = r.clients.filter((c: any) => {
+      const m = (c.protocolMappers ?? []).find((x: any) => x.config['claim.name'] === 'client_id');
+      return m?.config['claim.value'] !== c.clientId || m.protocolMapper !== 'oidc-hardcoded-claim-mapper';
+    });
+    expect(wrong.map((c: any) => c.clientId)).toEqual([]);
+  });
+
+  it.each([['realm.json', realm], ['realm.test.json', testRealm]])('%s: every client lists the scope (the audience mapper)', (_n, r: any) => {
     const missing = r.clients.filter((c: any) => !exceptions.includes(c.clientId) && !c.defaultClientScopes.includes(edgeScope));
     expect(missing.map((c: any) => c.clientId)).toEqual([]);
   });

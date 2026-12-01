@@ -65,7 +65,7 @@ describe('realm output', () => {
     expect(org.config.addOrganizationAttributes).toBe('true');
     const edgeMappers = scopes['setpiece-edge-claims'].protocolMappers;
     expect(edgeMappers.find((m: any) => m.protocolMapper === 'oidc-audience-mapper').config['included.client.audience']).toBe('setpiece-edge');
-    expect(edgeMappers.some((m: any) => m.config['claim.name'] === 'client_id')).toBe(true);
+    expect(realm.clients[0].protocolMappers.some((m: any) => m.config['claim.name'] === 'client_id')).toBe(true);
     expect(realm.defaultSignatureAlgorithm).toBe('RS256');
   });
 });

@@ -10,9 +10,30 @@ export const ACCESS_TOKEN_ALG = 'RS256';
  * The deploy realm (design-checkpoint 4.6 "Keycloak realm as code", five settings):
  * 1 audience mapper (edge client in aud), 2 organization as a default client scope,
  * 3 addOrganizationAttributes on the Organization Membership mapper,
- * 4 at+jwt header type on each client, 5 client_id claim mapper.
- * The exact mapper JSON is an assumption (RESEARCH A5) that the realm CI job (plan 02-05) proves.
+ * 4 at+jwt header type on each client, 5 client_id claim mapper (per client, see clientIdMapper).
+ * The realm CI job (plan 02-05) proves the mapper JSON against a real Keycloak.
  */
+/**
+ * The client_id claim. The session-note mapper the plan assumed (RESEARCH A5, note 'clientId') puts
+ * nothing in a person's token (plan 02-05, realm job), so each client carries a hardcoded claim equal
+ * to its own id. It cannot live in the shared scope, so the realm test checks every client has one.
+ */
+function clientIdMapper(clientId: string) {
+  return {
+    name: 'client-id-claim',
+    protocol: 'openid-connect',
+    protocolMapper: 'oidc-hardcoded-claim-mapper',
+    config: {
+      'claim.name': 'client_id',
+      'claim.value': clientId,
+      'jsonType.label': 'String',
+      'id.token.claim': 'false',
+      'access.token.claim': 'true',
+      'introspection.token.claim': 'true',
+    },
+  };
+}
+
 export function buildRealm(tenants: Tenants): Record<string, unknown> {
   const edgeClient = {
     clientId: EDGE_CLIENT_ID,
@@ -24,6 +45,7 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
     directAccessGrantsEnabled: false,
     serviceAccountsEnabled: false,
     redirectUris: [],
+    protocolMappers: [clientIdMapper(EDGE_CLIENT_ID)],
     defaultClientScopes: [ORGANIZATION_SCOPE_NAME, EDGE_SCOPE_NAME],
     attributes: {
       'access.token.header.type.rfc9068': 'true',
@@ -43,19 +65,6 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
         protocolMapper: 'oidc-audience-mapper',
         config: {
           'included.client.audience': EDGE_CLIENT_ID,
-          'id.token.claim': 'false',
-          'access.token.claim': 'true',
-          'introspection.token.claim': 'true',
-        },
-      },
-      {
-        name: 'client-id-claim',
-        protocol: 'openid-connect',
-        protocolMapper: 'oidc-usersessionmodel-note-mapper',
-        config: {
-          'user.session.note': 'clientId',
-          'claim.name': 'client_id',
-          'jsonType.label': 'String',
           'id.token.claim': 'false',
           'access.token.claim': 'true',
           'introspection.token.claim': 'true',
@@ -125,6 +134,7 @@ export function buildTestRealm(tenants: Tenants): Record<string, unknown> {
     ...baseClient,
     clientId: TEST_CLIENT_ID,
     name: TEST_CLIENT_ID,
+    protocolMappers: [clientIdMapper(TEST_CLIENT_ID)],
     directAccessGrantsEnabled: true,
     attributes: { ...baseClient.attributes, 'access.token.lifespan': '30' },
   };
@@ -133,6 +143,7 @@ export function buildTestRealm(tenants: Tenants): Record<string, unknown> {
     ...baseClient,
     clientId: OTHER_CLIENT_ID,
     name: OTHER_CLIENT_ID,
+    protocolMappers: [clientIdMapper(OTHER_CLIENT_ID)],
     directAccessGrantsEnabled: true,
     defaultClientScopes: [ORGANIZATION_SCOPE_NAME],
   };
