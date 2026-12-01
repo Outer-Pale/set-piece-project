@@ -2,8 +2,9 @@ name: fga
 
 # Plan 05-23 (CONTEXT D-04, D-30; RESEARCH A3, A5, OQ-5): fga-init from the signed init image against a real OpenFGA, using the
 # real fga CLI in that image. It runs platform/chain/ci/compose.chain.yaml (a test-only stand-in for Phase 1's
-# compose.base.yaml) with the generator's fixtures laid out as a repository tree by fga-tree.sh. No chassis package is
-# installed, so it needs only GITHUB_TOKEN to pull the init image from GHCR.
+# compose.base.yaml) on the repository's own fga/ (the real fga.mod and service modules, plan 05-28), and fga-init writes
+# the git-ignored generated/fga.env as on the host. No chassis package is installed, so it needs only GITHUB_TOKEN to pull
+# the init image from GHCR.
 
 on:
   push:
@@ -38,29 +39,28 @@ jobs:
           docker pull "$IMAGE_INIT"
       # secrets-init.sh runs scripts/db-secrets.mjs, which imports the generator.
       - run: pnpm --dir platform/generate install --frozen-lockfile
-      - name: Write the stand-in's secrets and the fga tree (git-ignored)
+      - name: Write the stand-in's secrets (git-ignored)
         run: |
           set -euo pipefail
           bash platform/chain/ci/secrets-init.sh
-          bash platform/chain/ci/fga-tree.sh platform/chain/ci/.fga/tree
-          mkdir -p platform/chain/ci/.fga/generated
+          mkdir -p generated
           # fga-init runs as uid 65532 and writes generated/fga.env here.
-          chmod 0777 platform/chain/ci/.fga/generated
+          chmod 0777 generated
       - name: Bring up OpenFGA
         run: platform/chain/ci/compose up -d --wait openfga
       - name: fga-init, first run
         run: |
           set -euo pipefail
           platform/chain/ci/compose run --rm -T fga-init
-          cp platform/chain/ci/.fga/generated/fga.env platform/chain/ci/.fga/fga.env.1
-          echo "FGA-ENV-1 $(tr '\n' ' ' < platform/chain/ci/.fga/fga.env.1)"
+          cp generated/fga.env "$RUNNER_TEMP/fga.env.1"
+          echo "FGA-ENV-1 $(tr '\n' ' ' < "$RUNNER_TEMP/fga.env.1")"
       - name: fga-init, second run reuses the store and the model
         run: |
           set -euo pipefail
           platform/chain/ci/compose run --rm -T fga-init
-          cp platform/chain/ci/.fga/generated/fga.env platform/chain/ci/.fga/fga.env.2
-          echo "FGA-ENV-2 $(tr '\n' ' ' < platform/chain/ci/.fga/fga.env.2)"
-          cmp platform/chain/ci/.fga/fga.env.1 platform/chain/ci/.fga/fga.env.2
+          cp generated/fga.env "$RUNNER_TEMP/fga.env.2"
+          echo "FGA-ENV-2 $(tr '\n' ' ' < "$RUNNER_TEMP/fga.env.2")"
+          cmp "$RUNNER_TEMP/fga.env.1" "$RUNNER_TEMP/fga.env.2"
           echo "FGA-SAME-IDS ok"
       - name: Exactly one store is named setpiece
         run: |

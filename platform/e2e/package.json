@@ -7,7 +7,7 @@
     "node": ">=26 <27"
   },
   "scripts": {
-    "test": "vitest run"
+    "test": "vitest run --project local"
   },
   "devDependencies": {
     "@outer-pale/chassis-testing": "catalog:",

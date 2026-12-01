@@ -1,0 +1,79 @@
+name: authz
+
+# The CI authz job (plan 05-28; CONTEXT D-04; RESEARCH Pattern 8; design-checkpoint §6 step 8 "Done when"). It brings up the
+# test-only stand-in platform/chain/ci/compose.chain.yaml (Postgres, Kafka, Connect, OpenFGA, fga-init on the real
+# fga/fga.mod) and runs edge-auth, permissions and sample as Node processes on the runner, with no Kong (the 02-30
+# pattern). platform/e2e/authz/harness.ts migrates the services, starts their connectors and injects each failure itself.
+# It installs the Setpiece workspace from GitHub Packages, so it needs Harry's Phase 2 D-13 grant: until then it stops at
+# the install step, and every clause is recorded as pending with this workflow's run id (05-EXIT-EVIDENCE.md).
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  authz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    env:
+      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          registry-url: https://npm.pkg.github.com
+          scope: "@outer-pale"
+      - name: Install the workspace from GitHub Packages (needs the Phase 2 D-13 grant)
+        run: pnpm install --frozen-lockfile
+      - name: Pull the signed init image (IMAGE_INIT from platform/images/init/pin.env)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          set -a; . platform/images/init/pin.env; set +a
+          docker pull "$IMAGE_INIT"
+      # secrets-init.sh runs scripts/db-secrets.mjs, which imports the generator.
+      - run: pnpm --dir platform/generate install --frozen-lockfile
+      - name: Write the stand-in's secrets (git-ignored)
+        run: bash platform/chain/ci/secrets-init.sh
+      - name: Kafka's advertised listener is kafka:9092, so the processes on the runner resolve kafka to localhost
+        run: echo "127.0.0.1 kafka" | sudo tee -a /etc/hosts
+      - name: Bring up Postgres, Kafka, kafka-init, Connect and OpenFGA, then the service databases
+        id: stack
+        run: |
+          set -euo pipefail
+          platform/chain/ci/compose up -d connect openfga
+          platform/chain/ci/compose run --rm -T pg-init-services
+      - name: fga-init on the real fga/fga.mod (writes generated/fga.env)
+        run: |
+          set -euo pipefail
+          mkdir -p generated
+          # fga-init runs as uid 65532.
+          chmod 0777 generated
+          platform/chain/ci/compose run --rm -T fga-init
+      - name: Stack memory
+        run: docker stats --no-stream
+      - name: The authz clauses
+        run: pnpm --filter platform-e2e exec vitest run --project authz --reporter=verbose
+      # The steps below run only once the stack step has run, so a stop at the install step stays the only failed step.
+      - name: Stack memory after the tests
+        if: always() && steps.stack.outcome != 'skipped'
+        run: docker stats --no-stream
+      - name: Container logs
+        if: failure() && steps.stack.outcome != 'skipped'
+        run: platform/chain/ci/compose --profile authz --profile fga logs --no-color --tail 300
+      - name: Stop the stack
+        if: always() && steps.stack.outcome != 'skipped'
+        run: platform/chain/ci/compose --profile authz --profile fga down -v

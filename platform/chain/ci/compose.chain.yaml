@@ -26,6 +26,9 @@ services:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     secrets:
       - postgres_password
+    # Plan 05-28: the authz job runs the services as processes on the runner, so they reach Postgres on localhost.
+    ports:
+      - "127.0.0.1:5432:5432"
     healthcheck:
       # TCP, not the socket: the image's first start is a socket-only server that is then restarted.
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
@@ -50,6 +53,9 @@ services:
       - { source: sample_sink_owner_scram, target: /run/secrets/pg-init/sample_sink_owner.scram }
       - { source: sample_sink_app_scram, target: /run/secrets/pg-init/sample_sink_app.scram }
       - { source: sample_sink_cdc_scram, target: /run/secrets/pg-init/sample_sink_cdc.scram }
+      - { source: permissions_owner_scram, target: /run/secrets/pg-init/permissions_owner.scram }
+      - { source: permissions_app_scram, target: /run/secrets/pg-init/permissions_app.scram }
+      - { source: permissions_cdc_scram, target: /run/secrets/pg-init/permissions_cdc.scram }
     volumes:
       - ../../../pg/init.sql:/pg/init.sql:ro
 
@@ -83,6 +89,9 @@ services:
     volumes:
       - ./kafka-start.sh:/kafka/start.sh:ro
       - ./.secrets/admin.properties:/etc/kafka/admin.properties:ro
+    # Plan 05-28: the advertised listener is kafka:9092; the authz job maps `kafka` to 127.0.0.1 in the runner's /etc/hosts.
+    ports:
+      - "127.0.0.1:9092:9092"
     healthcheck:
       test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 --command-config /etc/kafka/admin.properties >/dev/null 2>&1"]
       interval: 5s
@@ -153,6 +162,7 @@ services:
       - connect_producer
       - sample_cdc
       - sample_sink_cdc
+      - permissions_cdc
     volumes:
       - ./connect-start.sh:/connect/start.sh:ro
     healthcheck:
@@ -180,6 +190,25 @@ services:
     volumes:
       - ../../../connect/sample.json:/connect/sample.json:ro
 
+  # Plan 05-28: permissions' generated connector, as sample-connector. In the authz job the services' own `chassis migrate`
+  # runs first (from the runner), so the job starts this with --no-deps instead of the sample-migrate stand-in.
+  permissions-connector:
+    image: ${IMAGE_INIT:?}
+    command: ["cdc-permissions", "/connect/permissions.json"]
+    restart: "no"
+    profiles: ["authz"]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      connect:
+        condition: service_healthy
+    environment:
+      CONNECT_URL: http://connect:8083
+      CONNECTOR_TIMEOUT_S: "120"
+    user: "65532:65532"
+    volumes:
+      - ../../../connect/permissions.json:/connect/permissions.json:ro
+
   # Plan 05-23 (CONTEXT D-04, D-30): the real OpenFGA, on the memory datastore (RESEARCH A5); Phase 1's Postgres-backed
   # OpenFGA and openfga-migrate are proven on the host. The preshared key is read from a git-ignored env file that
   # secrets-init.sh writes, never from a value in this file (T-05-59).
@@ -191,6 +220,9 @@ services:
       OPENFGA_AUTHN_METHOD: preshared
     env_file:
       - ./.secrets/openfga.env
+    # Plan 05-28: the authz job's processes reach OpenFGA on localhost, through the harness's recording proxy.
+    ports:
+      - "127.0.0.1:18080:8080"
     healthcheck:
       test: ["CMD", "/usr/local/bin/grpc_health_probe", "-addr=localhost:8081"]
       interval: 2s
@@ -200,7 +232,8 @@ services:
   # The init image's one-shot: finds or creates the store "setpiece", writes the model, writes generated/fga.env. This is the
   # entry Phase 1's compose.base.yaml needs (HARRY-ACTIONS "Reconcile with Phase 1"). Run it by name:
   #   platform/chain/ci/compose run --rm fga-init
-  # ./.fga/tree is laid out by fga-tree.sh; ./.fga/generated must be writable by uid 65532.
+  # Plan 05-28: it reads the repository's own fga/ (the real fga.mod and modules) and writes the repository's git-ignored
+  # generated/fga.env, as on the host; generated/ must exist and be writable by uid 65532.
   fga-init:
     image: ${IMAGE_INIT:?}
     entrypoint: ["/usr/local/bin/fga-init.sh"]
@@ -217,8 +250,8 @@ services:
       - source: openfga-key
         target: /run/secrets/openfga-key
     volumes:
-      - ./.fga/tree:/w:ro
-      - ./.fga/generated:/generated
+      - ../../..:/w:ro
+      - ../../../generated:/generated
 
 secrets:
   postgres_password: { file: ./.secrets/postgres_password }
@@ -238,3 +271,7 @@ secrets:
   svc-sample: { file: ./.secrets/svc-sample }
   svc-sample-sink: { file: ./.secrets/svc-sample-sink }
   openfga-key: { file: ./.secrets/openfga-key }
+  permissions_owner_scram: { file: ./.secrets/permissions_owner.scram }
+  permissions_app_scram: { file: ./.secrets/permissions_app.scram }
+  permissions_cdc: { file: ./.secrets/permissions_cdc }
+  permissions_cdc_scram: { file: ./.secrets/permissions_cdc.scram }

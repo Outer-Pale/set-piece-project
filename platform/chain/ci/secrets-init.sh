@@ -16,6 +16,8 @@ chmod 444 "$s/openfga.env"
 
 node "$root/scripts/db-secrets.mjs" --secrets "$s" --root "$root" >/dev/null
 node "$root/scripts/kafka-secrets.mjs" --secrets "$s" --root "$root" >/dev/null
+# Plan 05-28: the client secret of each calling service (sample), for edge-auth's service tokens in the authz job.
+node "$root/scripts/service-secrets.mjs" --secrets "$s" --root "$root" >/dev/null
 
 # The admin client config that kafka-init and kafka-init-base read (/etc/kafka/admin.properties).
 printf 'security.protocol=SASL_PLAINTEXT\nsasl.mechanism=SCRAM-SHA-512\nsasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="admin" password="%s";\n' \
