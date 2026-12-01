@@ -1,0 +1,58 @@
+import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { emitJson } from './emit.ts';
+import { buildRealm } from './realm.ts';
+import { loadTenants } from './tenants.ts';
+
+export type Inputs = { tenantsYaml: string };
+
+/** Pure: inputs in, a map of repository-relative path to file content out. */
+export function generate(inputs: Inputs): Map<string, string> {
+  const tenants = loadTenants(inputs.tenantsYaml);
+  const files = new Map<string, string>();
+  files.set('keycloak/realm.json', emitJson(buildRealm(tenants)));
+  return files;
+}
+
+export function readInputs(root: string): Inputs {
+  return { tenantsYaml: readFileSync(join(root, 'deploy/tenants.yaml'), 'utf8') };
+}
+
+function writeAtomic(path: string, content: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const tmp = `${path}.tmp-${process.pid}`;
+  writeFileSync(tmp, content);
+  renameSync(tmp, path);
+}
+
+/** Returns the process exit code. */
+export function run(root: string, args: string[], log: (line: string) => void = console.log): number {
+  const files = generate(readInputs(root));
+  if (args.includes('--check')) {
+    const bad: string[] = [];
+    for (const [rel, content] of files) {
+      const abs = join(root, rel);
+      if (!existsSync(abs)) bad.push(`${rel} (missing)`);
+      else if (readFileSync(abs, 'utf8') !== content) bad.push(`${rel} (differs)`);
+    }
+    if (bad.length > 0) {
+      log(`Generated files are stale. Run \`pnpm platform:generate\` and commit:\n- ${bad.join('\n- ')}`);
+      return 1;
+    }
+    log(`Generated files are current (${files.size}).`);
+    return 0;
+  }
+  for (const [rel, content] of files) writeAtomic(join(root, rel), content);
+  log(`Wrote ${files.size} generated file(s).`);
+  return 0;
+}
+
+if (import.meta.main) {
+  const root = resolve(import.meta.dirname, '../..');
+  try {
+    process.exitCode = run(root, process.argv.slice(2));
+  } catch (e) {
+    console.error((e as Error).message);
+    process.exitCode = 1;
+  }
+}

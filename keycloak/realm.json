@@ -1,0 +1,101 @@
+{
+  "clientScopes": [
+    {
+      "attributes": {
+        "display.on.consent.screen": "false",
+        "include.in.token.scope": "false"
+      },
+      "name": "setpiece-edge-claims",
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "included.client.audience": "setpiece-edge",
+            "introspection.token.claim": "true"
+          },
+          "name": "edge-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper"
+        },
+        {
+          "config": {
+            "access.token.claim": "true",
+            "claim.name": "client_id",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "jsonType.label": "String",
+            "user.session.note": "clientId"
+          },
+          "name": "client-id-claim",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usersessionmodel-note-mapper"
+        }
+      ]
+    },
+    {
+      "attributes": {
+        "display.on.consent.screen": "false",
+        "include.in.token.scope": "true"
+      },
+      "name": "organization",
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "config": {
+            "access.token.claim": "true",
+            "addOrganizationAttributes": "true",
+            "addOrganizationId": "false",
+            "id.token.claim": "true",
+            "introspection.token.claim": "true"
+          },
+          "name": "organization",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-organization-membership-mapper"
+        }
+      ]
+    }
+  ],
+  "clients": [
+    {
+      "attributes": {
+        "access.token.header.type.rfc9068": "true",
+        "access.token.signed.response.alg": "RS256",
+        "pkce.code.challenge.method": "S256"
+      },
+      "clientId": "setpiece-edge",
+      "defaultClientScopes": [
+        "organization",
+        "setpiece-edge-claims"
+      ],
+      "directAccessGrantsEnabled": false,
+      "enabled": true,
+      "name": "setpiece-edge",
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "redirectUris": [],
+      "serviceAccountsEnabled": false,
+      "standardFlowEnabled": true
+    }
+  ],
+  "defaultDefaultClientScopes": [
+    "organization"
+  ],
+  "defaultSignatureAlgorithm": "RS256",
+  "enabled": true,
+  "organizations": [
+    {
+      "alias": "dev",
+      "attributes": {
+        "tenant_id": [
+          "6f0f3c52-5c1e-4b7a-9d3e-2a8b1c4d7e90"
+        ]
+      },
+      "enabled": true,
+      "name": "Development"
+    }
+  ],
+  "organizationsEnabled": true,
+  "realm": "setpiece"
+}
