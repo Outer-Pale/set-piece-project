@@ -80,7 +80,7 @@ Per task (planner, 2026-12-01). Tier S = cloud session; Tier H = harry-msi-serve
 | 01-09 T3 | PLAT-02, PLAT-05 | I-1 to I-4 | H | `scripts/up` twice, `scripts/spike-check telemetry` | ⬜ pending |
 | 01-10 T1 | PLAT-05 | J-1, K-6, K-6-9093 to K-6d | S | shellcheck + jq expected networks + static | ⬜ pending |
 | 01-10 T2 | PLAT-04 | B-4-declared, B-4-mounts, B-5, B-6 | S | shellcheck + static (two PASS B-4-declared; host checks NOT-RUN in cloud) | ⬜ pending |
-| 01-10 T3 | PLAT-04, PLAT-05 | J-1, B-4 to B-6, K-6, K-6-9093 to K-6d | H | `scripts/spike-check net secrets overlay k6` | ⬜ pending |
+| 01-10 T3 | PLAT-04, PLAT-05 | J-1, B-4 to B-6, K-6, K-6-9093 to K-6d | H | `scripts/spike-check net secrets overlay secrets k6` | ⬜ pending |
 | 01-11 T1 | PLAT-02 | A-1, A-2, A-3, A-5, A-6 | S | shellcheck + static | ⬜ pending |
 | 01-11 T2 | all five | every id, Q-1 | H (clean clone) | `scripts/spike-check all \| tee exit-evidence.md` | ⬜ pending |
 | 01-11 T3 | all five | gate G1 | human | Harry's go or no-go; executor gate greps STATE.md for the recorded choice | ⬜ pending |
