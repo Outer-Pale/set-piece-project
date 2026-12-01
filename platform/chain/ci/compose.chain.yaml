@@ -209,17 +209,24 @@ services:
     volumes:
       - ../../../connect/permissions.json:/connect/permissions.json:ro
 
-  # Plan 05-23 (CONTEXT D-04, D-30): the real OpenFGA, on the memory datastore (RESEARCH A5); Phase 1's Postgres-backed
-  # OpenFGA and openfga-migrate are proven on the host. The preshared key is read from a git-ignored env file that
+  # Plan 05-23 (CONTEXT D-04, D-30): the real OpenFGA. The preshared key is read from a git-ignored env file that
   # secrets-init.sh writes, never from a value in this file (T-05-59).
+  # Plan 05-29: on a Postgres datastore, not memory (RESEARCH A5's stated fallback): the authz job stops OpenFGA and starts
+  # it again (openfga-back-recovers), and a memory store would come back empty, with no store, model or tuples. The
+  # datastore is the stand-in's `postgres` database, reached as the superuser (test only; Phase 1 gives OpenFGA its own
+  # database and role). Run openfga-migrate before the first start.
   openfga:
     image: openfga/openfga@sha256:2a1b4ef95f2f27e6d420f11cf14390b4f537e699de8d18b6a07d8b355e11cf02
     command: ["run"]
+    depends_on:
+      postgres:
+        condition: service_healthy
     environment:
-      OPENFGA_DATASTORE_ENGINE: memory
+      OPENFGA_DATASTORE_ENGINE: postgres
       OPENFGA_AUTHN_METHOD: preshared
     env_file:
       - ./.secrets/openfga.env
+      - ./.secrets/openfga-datastore.env
     # Plan 05-28: the authz job's processes reach OpenFGA on localhost, through the harness's recording proxy.
     ports:
       - "127.0.0.1:18080:8080"
@@ -228,6 +235,20 @@ services:
       interval: 2s
       retries: 30
     mem_limit: 256m
+
+  # OpenFGA's schema in its datastore, as Phase 1's openfga-migrate does on the host. Idempotent; run it by name:
+  #   platform/chain/ci/compose run --rm openfga-migrate
+  openfga-migrate:
+    image: openfga/openfga@sha256:2a1b4ef95f2f27e6d420f11cf14390b4f537e699de8d18b6a07d8b355e11cf02
+    command: ["migrate"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      OPENFGA_DATASTORE_ENGINE: postgres
+    env_file:
+      - ./.secrets/openfga-datastore.env
 
   # The init image's one-shot: finds or creates the store "setpiece", writes the model, writes generated/fga.env. This is the
   # entry Phase 1's compose.base.yaml needs (HARRY-ACTIONS "Reconcile with Phase 1"). Run it by name:

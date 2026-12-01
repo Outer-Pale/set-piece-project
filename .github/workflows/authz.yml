@@ -54,6 +54,7 @@ jobs:
         id: stack
         run: |
           set -euo pipefail
+          platform/chain/ci/compose run --rm -T openfga-migrate
           platform/chain/ci/compose up -d connect openfga
           platform/chain/ci/compose run --rm -T pg-init-services
       - name: fga-init on the real fga/fga.mod (writes generated/fga.env)

@@ -46,8 +46,11 @@ jobs:
           mkdir -p generated
           # fga-init runs as uid 65532 and writes generated/fga.env here.
           chmod 0777 generated
-      - name: Bring up OpenFGA
-        run: platform/chain/ci/compose up -d --wait openfga
+      - name: Bring up OpenFGA on its Postgres datastore
+        run: |
+          set -euo pipefail
+          platform/chain/ci/compose run --rm -T openfga-migrate
+          platform/chain/ci/compose up -d --wait openfga
       - name: fga-init, first run
         run: |
           set -euo pipefail
