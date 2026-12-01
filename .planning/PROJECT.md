@@ -10,11 +10,11 @@ The service chassis and service template are built in `Outer-Pale/chassis`, an e
 
 A platform whose services run on one host from a clean checkout, with identity, data, events and permissions proven end to end, so that product applications can be built on it. The walking skeleton is the proof.
 
-## Current Milestone: Walking skeleton
+## Current Milestone: v1.0 Walking skeleton
 
-**Goal:** the walking skeleton runs on the target host `harry-msi-server` and passes checkpoint scenarios S1 to S7 (gate G4, at the end of build step 9).
+**Goal:** the walking skeleton runs on the target host `harry-msi-server` and passes the skeleton's checkpoint scenarios S1, S2, S5, S6 and S7 (`epics/E01-design-the-service-chassis/notes/checkpoint-scenarios.md`; S3 and S4 come after the skeleton).
 
-**Phases:** seven, one per epic E03 to E09, in design-checkpoint §6 order. See ROADMAP.md. E01 (design) and E02 (product design) are prior work.
+**Phases:** derived by GSD from the v1.0 requirements (1 Dec 2026), not copied from the epic structure. See ROADMAP.md. The design checkpoint's §6 build plan and the epic specs are reference for ordering, risks and exit checks. E01 (design) and E02 (product design) are prior work.
 
 ## Requirements
 
@@ -24,11 +24,11 @@ A platform whose services run on one host from a clean checkout, with identity, 
 
 ### Active
 
-The 34 v1 platform requirements in REQUIREMENTS.md (HOST, WS, EDGE, DATA, EVT, AUTHZ, REL), traced to design-checkpoint §6 "Done when" and the epic specs.
+The v1.0 requirements in REQUIREMENTS.md, written as capabilities from the skeleton scenarios and the master ADRs.
 
 ### Out of Scope
 
-- Chassis code: built in `Outer-Pale/chassis`.
+- Nothing beyond what the skeleton needs from the chassis. The chassis code lives in `Outer-Pale/chassis`, but the chassis work the skeleton needs is in scope and planned inside the phases.
 - Product applications and the 16 PRD-derived product-level requirements: deferred beyond this milestone; mostly lack acceptance criteria (REQUIREMENTS.md).
 - Work after the skeleton: jobs (S3), onward tokens (S4), audit service, front end, views, first saga, GrowthBook, identity domain service.
 - Run-time install of third-party applications, multi-host, an availability target (ADR 0003, 0015).
@@ -39,7 +39,7 @@ The 34 v1 platform requirements in REQUIREMENTS.md (HOST, WS, EDGE, DATA, EVT, A
 - Authority order (`docs/process/overnight-project-instructions.md`): master ADRs in `docs/adr/` (locked), then `epics/E01-design-the-service-chassis/notes/design-checkpoint.md` (rulings R-0 to R-16, punch list P-1 to P-15, §6 build plan), then `checkpoint-scenarios.md` (S1 to S7), then the chassis records in `docs/chassis/adr/`. Linear project descriptions and epic plans are indexes, never sources.
 - Delivery: each GSD phase has one parent Linear issue (team OUT, OUT-194 to OUT-200), and each GSD plan becomes a sub-issue of it. Chassis work is planned inside the phase that needs it. An overnight pipeline takes one epic at a time from spec to merged code and parks at gates G1 to G4.
 - Intel from ingest: `.planning/intel/` (SYNTHESIS.md entry point); conflict report `.planning/INGEST-CONFLICTS.md` (0 blockers, 0 warnings).
-- Open: ADR 0020 starting breaker thresholds are not yet set; OUT-5 (permissions write path, 4.5b) is in Backlog and blocks AUTHZ-05; the alert channel and outside check are open (ADR 0029).
+- Open: OUT-5 (permissions write path, 4.5b) is in Backlog and blocks AUTHZ-05; the alert channel and outside check are open (ADR 0029).
 
 ## Constraints
 
@@ -75,7 +75,7 @@ All 29 master ADRs are Accepted and locked by Harry. The table summarises them; 
 | 0017 | Structured JSON logs to stdout with fixed fields; audit built from events, not logs | Locked |
 | 0018 | Metric monitoring: per-service measures, targets as Prometheus-format rule files, viewed in Grafana | Locked |
 | 0019 | GrowthBook (self-hosted) for feature flags, wrapped once by the chassis | Locked |
-| 0020 | Circuit breaker on calls to other services, on by default for every target (Harry, 30 Nov 2026); starting thresholds still to be set | Locked |
+| 0020 | Circuit breaker on calls to other services, on by default for every target (Harry, 30 Nov 2026); starting thresholds 50% failures over at least 20 calls in 10 s, open 5 s (finding S-1, Harry 1 Dec 2026) | Locked |
 | 0021 | Tenancy: tenant from the verified token, tenant id leading keys, row-level security; one organisation per deployment for now | Locked |
 | 0022 | OpenFGA decides every permission; checks that cannot be made are refused | Locked |
 | 0023 | REST with JSON as the API style, with the listed conventions | Locked |
@@ -92,10 +92,12 @@ Decisions about the roadmap itself:
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
-| One phase per build step or epic, E03 to E09, from design-checkpoint §6 (Harry, 30 Nov 2026) | Phases are derived from the build plan, not guessed | Pending |
-| Success criteria are the §6 "Done when" text | Keeps one source of truth | Pending |
-| Phases scoped to platform work in this repo; chassis issues listed as external dependencies | ADR 0002 | Pending |
-| Gates G1 to G4 are go/no-go stops for Harry | Overnight pipeline parks there | Pending |
+| One phase per epic, E03 to E09, from §6 (30 Nov 2026) | Copied the old epic plan | ⚠️ Revisit: replaced 1 Dec 2026 by a roadmap GSD derives from requirements |
+| Phases derived from v1.0 requirements; §6 and epic specs are reference (Harry, 1 Dec 2026) | GSD's requirements-first method | Pending |
+| Chassis work is planned inside the phase that needs it (Harry, 1 Dec 2026) | The old chassis issue lists were canceled | Pending |
+| Go/no-go stops for Harry where a phase retires a major risk | Carried from the gates G1 to G4 idea | Pending |
+| Phase 1 keeps the Kafka, Debezium and Keycloak-token probes K-3 to K-5 as risk spikes (PLAT-06) (Harry, 1 Dec 2026) | Retire those risks before chassis code | Pending |
+| AUTHZ-05 stays blocked; Harry rules on 4.5b or waives it when Phase 5 is planned (1 Dec 2026) | OUT-5 is archived | Pending |
 | PRD requirements deferred, not mapped | Mostly lack acceptance criteria; product build comes after the skeleton | Pending |
 
 ## Evolution
@@ -103,4 +105,4 @@ Decisions about the roadmap itself:
 This document evolves at phase transitions and milestone boundaries. After each phase: move validated requirements, record new decisions, check "What This Is" still holds. After each milestone: full review.
 
 ---
-*Last updated: 2026-11-30 after initialization from ingest*
+*Last updated: 2026-12-01 at the start of milestone v1.0*

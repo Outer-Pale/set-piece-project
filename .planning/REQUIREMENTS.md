@@ -1,69 +1,88 @@
 # Requirements: Setpiece platform
 
-Milestone: walking skeleton (gate G4 at the end of build step 9). Defined 2026-11-30.
+**Defined:** 2026-12-01 (milestone v1.0, replacing the 30 Nov list that was grouped by build step)
+**Core Value:** A platform whose services run on one host from a clean checkout, with identity, data, events and permissions proven end to end.
 
-Sources: v1 requirements trace to `epics/E01-design-the-service-chassis/notes/design-checkpoint.md` §6 "Build plan · walking skeleton" ("Done when" column, rows 1 to 9) and to each epic's `spec.md` in `epics/E0N-…/notes/`. Scenario references (S1 to S7) are in `epics/E01-design-the-service-chassis/notes/checkpoint-scenarios.md`. The chassis itself (packages, template, reusable workflow) is built in `Outer-Pale/chassis`, an external dependency. A requirement below is v1 here when the proof runs in this repository (or on the target host from this repository); chassis-side work is listed per phase in ROADMAP.md as an external dependency.
+Written as capabilities from the skeleton scenarios S1, S2, S5, S6 and S7 in `epics/E01-design-the-service-chassis/notes/checkpoint-scenarios.md` and the master ADRs in `docs/adr/` (M00NN below). Design-checkpoint §6 and the epic specs are reference for how each is checked; they don't set the grouping. Each requirement is checked on `harry-msi-server`.
 
-Wording here is a short form. The checkpoint §6 text and the epic spec win.
+## v1 Requirements
 
-## v1 Requirements (platform, this milestone)
+### Platform on one host (S7)
 
-### Prove the host (E03, build step 1)
+- [ ] **PLAT-01**: Harry can bring the whole platform up on `harry-msi-server` from a clean checkout with `scripts/up`, every container healthy, and a second run changes nothing (S7; M0003)
+- [ ] **PLAT-02**: The host carries the full stack, with memory per container recorded by `docker stats` (§6 step 1; M0003)
+- [ ] **PLAT-03**: Every generated platform file is produced from the services' declarations by `pnpm platform:generate`, and CI fails when committed output is stale (S7; M0015)
+- [ ] **PLAT-04**: Secrets are written as files on the host before any container starts, and each container can read only its own (S7 R2-D2; M0013)
+- [ ] **PLAT-05**: No service or ops container can reach Kafka Connect's REST API or Kafka's admin listener, no Collector can reach the Docker socket, container logs or secrets, and every image is pinned by digest (K-6; §4.12, §4.12b)
+- [ ] **PLAT-06**: Before any chassis code is written, a hand-made outbox row reaches Kafka through Debezium with every `ce_*` header and the stamped sender, a Keycloak token carries the expected claims, and Node 26 reads Kafka as a read-only principal that cannot produce (K-3, K-4, K-5; §6 step 1)
 
-- [ ] **HOST-01**: Every container is healthy after `scripts/up` from a clean checkout on `harry-msi-server`, and again after a second `scripts/up` with nothing duplicated; memory is recorded by `docker stats`. (§6 step 1; E03 spec A-1)
-- [ ] **HOST-02**: K-1. Kong 3.9's `pre-function` strips headers and puts the token in `kong.ctx.shared`; `rate-limiting` then limits by the real client address; `post-function` calls the stub `edge-auth` through `resty.http` under the sandbox and forwards the header the stub returns. (§6 step 1)
-- [ ] **HOST-03**: K-2. Kong takes an unhealthy upstream out of service. (§6 step 1)
-- [ ] **HOST-04**: K-3. A hand-made outbox table, publication and Debezium connector deliver a row whose headers match every `ce_*` column (including `ce_authclaims`), with a plain-string key, plain JSON body and stamped `ce_source`; rows naming another service's topic or `connect-configs` are dropped; the heartbeat moves the slot on a quiet database; a re-snapshot arrives in `seq` order. (§6 step 1)
-- [ ] **HOST-05**: K-4. A Keycloak token carries `typ: at+jwt`, the edge client in `aud`, `client_id` and the organisation's `tenant_id`, from the hand-written realm. (§6 step 1)
-- [ ] **HOST-06**: K-5. `@platformatic/kafka` on Node 26 reads the outbox topic, headers included, as a read-only principal that cannot produce; a container on `services` cannot reach port 9093; a container started while the Collector is stopped still starts and its log lines arrive later; secret files have no trailing newline. (§6 step 1)
-- [ ] **HOST-07**: K-6. No container on `services` or `ops` (including a stand-in) and not Keycloak on `idp` and `edge` can reach Connect's REST API on 8083; no Collector can reach a Docker socket, container log files or `./secrets` and none holds an added capability; base images are pinned by digest; Keycloak, OpenFGA and Kong's certificate key read secrets from files and a non-root container can read its mounted secret files. (§6 step 1)
+### Building a service on the chassis
 
-### Workspace, chassis consumption and the first service (E04, build steps 2 to 4)
+- [ ] **SVC-01**: A developer can create a service from the chassis template, and it runs on Node 26 in the distroless image with health routes, telemetry and a graceful drain within 20 s (M0005, M0016, M0028)
+- [ ] **SVC-02**: A service with a bad config stops and lists every error, and `config describe` shows its settings with secrets hidden (M0013)
+- [ ] **SVC-03**: A service's logs carry the fixed fields and reach the store, and a thrown error gives one exception record and a 500 Problem with no detail (M0017; S5)
+- [ ] **SVC-04**: Setpiece CI installs the chassis packages from GitHub Packages with `GITHUB_TOKEN` and runs each changed service's checks and conformance suite (M0026, M0027)
 
-- [ ] **WS-01**: Setpiece is a pnpm and Turbo workspace (`services/*`, `contracts/*`, catalog holding the single `@outer-pale/chassis-*` version) whose CI installs `@outer-pale/chassis-core@0.1.0` with `GITHUB_TOKEN`. (§6 step 2; E04 spec step 2)
-- [ ] **WS-02**: `sample`, generated from template v1, runs from `.ts` on Node 26 in the distroless image on the host with telemetry; a bad config lists every error and stops; `config describe` hides secrets; logs carry the fixed fields and reach the store through the `fluentd` log driver and the Collector's `fluentforward` receiver; SIGTERM drains within 20 s; a thrown error produces one report; the exec-form health check works; `/readyz` checks only the process and draining. (§6 step 3; E04 spec step 3)
-- [ ] **WS-03**: `sample` on template v2 passes the conformance identity checks (forged header ignored, ID token refused, wrong `aud` refused, HS256 refused), returns the Problem shape, and answers 504 on a spent budget. (§6 step 4; E04 spec step 4)
+### Identity through the edge (S1)
 
-### Sign-in through the edge (E05, build step 5)
+- [ ] **IDN-01**: A person holding a Keycloak access token can call `sample` through Kong, and the request reaches it as a 60 s internal token addressed to `sample` (S1; M0006, M0012, M0014)
+- [ ] **IDN-02**: Forged identity headers, ID tokens, a wrong `aud`, HS256 and an unknown or reserved tenant are all refused (S1; conformance identity checks)
+- [ ] **IDN-03**: Kong rate-limits by the real client address and takes an unhealthy upstream out of service (K-1, K-2; M0006)
+- [ ] **IDN-04**: When a request's time budget is spent, the service answers 504 without calling onward (§6 step 4)
 
-- [ ] **EDGE-01**: A Keycloak token reaches `sample` as an internal token, on Compose: S1's identity half. (§6 step 5; S1)
-- [ ] **EDGE-02**: Bad tokens and forged headers are refused at the edge. (§6 step 5; S1)
-- [ ] **EDGE-03**: The real stateless `edge-auth` (keys from secret files, each issued token logged with `jti`, audience, tenant and caller, never the token) replaces the step 1 stub, passes the conformance suite, and `keycloak-init` plus the `none-internal` route kind exist. (§6 step 5)
-- [ ] **EDGE-04**: The generators for `kong.yaml`, `compose.services.yaml`, the route part of `edge-auth/clients.json` and `keycloak/realm.json` (from `deploy/tenants.yaml`) produce files that match in CI. (§6 step 5)
+### Data and tenancy (S1, S2)
 
-### Data and tenancy (E06, build step 6)
+- [ ] **DATA-01**: Each service has its own database and roles, and a role can connect only to its own database (M0004)
+- [ ] **DATA-02**: A request sees only its own tenant's rows, so another tenant's row answers 404 (S1; M0021)
+- [ ] **DATA-03**: Reads return an `ETag`; a change at a stale version gets 412 and a change without `If-Match` gets 428 (S2; M0023)
+- [ ] **DATA-04**: A retried create with the same `Idempotency-Key` replays the stored response; a running twin gets 409 and a changed body gets 422 (S2; M0023)
+- [ ] **DATA-05**: Migrations run in their own container before the service starts, and the service reports not ready while either migration track is behind (S7; M0028)
 
-- [ ] **DATA-01**: Tenancy conformance passes, and K-6 is repeated from a real migrate container. (§6 step 6; E06 spec)
-- [ ] **DATA-02**: A concurrent change at the same version gets 412 from `trx.change`; `If-Match` gives 412 and 428. (§6 step 6)
-- [ ] **DATA-03**: Idempotency replays with headers, returns 422, 409 and 400, and scopes keys per caller. (§6 step 6)
-- [ ] **DATA-04**: Readiness fails when either migration track is behind; a hyphenated service name maps to valid identifiers. (§6 step 6)
+### Events (S2)
 
-### Events and the outbox (E07, build step 7)
+- [ ] **EVT-01**: A service's event is published only if its transaction commits, arrives with every `ce_*` header, and a duplicate delivery has no second effect (S2; M0010, M0025)
+- [ ] **EVT-02**: A service can't publish as another service: the connector stamps the sender, and consumers drop records whose sender, topic or type don't match (S2 E-3, E-4)
+- [ ] **EVT-03**: A message that keeps failing is parked while other keys keep flowing, and parked messages redrive in order (S5; M0010)
+- [ ] **EVT-04**: Event schemas are versioned in contract packages, and an edited committed revision fails CI (M0025)
+- [ ] **EVT-05**: A quiet database's replication slot keeps moving, and a lost slot is recovered by the runbook without losing events (S5)
 
-- [ ] **EVT-01**: Publish side of S2's event half on Compose: a rollback publishes nothing; a commit always arrives with every header; an undeclared event type is refused at write; two outbox writers at one version, one refused by the unique index; an outbox row naming another service's topic is dropped by the connector filter; an edited committed schema revision fails CI. (§6 step 7)
-- [ ] **EVT-02**: Consume side: a duplicate has no second effect; a poison key parks alone and redrives in order with no message lost to the inbox; an event missing a required field is parked on receipt; `outsideTransaction` mode commits the inbox row in its own transaction; a record that kills the process is parked after three deliveries; a forged record on a topic, or one carrying another service's type on its own topic, is dropped by the sender check, which logs its stable event code. (§6 step 7)
-- [ ] **EVT-03**: The slot recovery runbook works, run by the chain test outside `scripts/up` with a test-only Compose override that sets a small `max_slot_wal_keep_size`. (§6 step 7)
-- [ ] **EVT-04**: The platform init image is built, pushed and pinned; `platform/index.json` and the generators for `kafka/init.sh`, `connect/*.json` and the connector containers exist, with the `cmd` alternative written only when a service declares targets; the platform chain test passes. (§6 step 7)
+### Permissions (S1, S2)
 
-### Permissions (E08, build step 8)
+- [ ] **AUTHZ-01**: Every permission check goes to OpenFGA; a refusal answers 403 and writes one audit record per actor, action and object per minute (S1; M0022)
+- [ ] **AUTHZ-02**: The creator of an example becomes its owner, and the grant still arrives through the outbox when the direct call fails (S2 E-5)
+- [ ] **AUTHZ-03**: A revoke is sent before the change it belongs to, a retried revoke is identical, and a revoke with a forged `If-Match` stores nothing (S2)
+- [ ] **AUTHZ-04**: Only the `permissions` service writes relationships (enforced by lint), and it refuses a grant on a type the caller doesn't own (S2 W-3; M0022)
+- [ ] **AUTHZ-05**: Grants and revokes racing on one relationship never leave a revoke undone (design-checkpoint §4.5b gate; blocked until OUT-5 accepts 4.5b or Harry waives it)
 
-- [ ] **AUTHZ-01**: S1 complete: a refused check gives 403 plus one audit record per minute; OpenFGA down gives 503; a cross-tenant check is denied. (§6 step 8; S1)
-- [ ] **AUTHZ-02**: S2 complete: a failed revoke fails the request; a retried revoke is identical; a revoke with a forged `If-Match` gets 412 and stores nothing. (§6 step 8; S2)
-- [ ] **AUTHZ-03**: A lost grant call arrives through the outbox; registering `authz()` in `defineService` adds `permissions` to the exported command targets and `calls`; the generator writes `fga/fga.mod` listing the base module and every service's module; a second `scripts/up` reuses the OpenFGA store. (§6 step 8)
-- [ ] **AUTHZ-04**: A write call outside `permissions` fails lint. (§6 step 8)
-- [ ] **AUTHZ-05**: The 4.5b gate passes, once R-16 is ruled. Blocked until OUT-5 accepts 4.5b (E08 spec §2, R19). (§6 step 8)
+### Resilience (S5)
 
-### Release, deploy and conformance (E09, build step 9)
+- [ ] **RES-01**: With Kafka or Debezium down, writes still commit, nothing is lost, and consumers resume from their offsets (S5; M0010)
+- [ ] **RES-02**: With Postgres down, every service reports not ready and Kong answers 503, and services recover by themselves when it returns (S5; M0028)
+- [ ] **RES-03**: With OpenFGA down, checks fail closed with 503; with `edge-auth` down, Kong answers 503; with Keycloak down, tokens already issued still verify (S5; M0012, M0014, M0022)
+- [ ] **RES-04**: Calls to other services go through a circuit breaker, on by default, with starting thresholds of 50% failures over at least 20 calls in 10 s and 5 s open (S5 S-1, confirmed by Harry 1 Dec 2026; M0020)
 
-- [ ] **REL-01**: The conformance suite with broken fixtures proves each check (C0008's "a service's own credential cannot write" recorded as known failing under R-8); S5 passes. (§6 step 9; S5)
-- [ ] **REL-02**: S7 passes through `scripts/deploy` on a fresh host. (§6 step 9; S7)
-- [ ] **REL-03**: Deploying release N-1 after a migration leaves a healthy platform (rollback). (§6 step 9)
-- [ ] **REL-04**: S6 passes up to the alert firing in Grafana, from alert rules committed as files; delivery to a person waits for the channel ruling. (§6 step 9; S6; ADR 0029)
-- [ ] **REL-05**: Deploy refuses an unsigned image and a changed generated file. (§6 step 9)
-- [ ] **REL-06**: Keycloak restored by `pg_restore` keeps every person id (R-15). (§6 step 9)
-- [ ] **REL-07**: Chassis 0.2.0, with one package change and one template change, reaches `sample` through Renovate and `copier update` with CI green. (§6 step 9; S6)
+### Observability and alerts (S6)
 
-## Product-level requirements (PRD, deferred beyond this milestone)
+- [ ] **OPS-01**: A trace follows a request across HTTP and Kafka, and per-service metrics are visible in Grafana (M0016, M0018)
+- [ ] **OPS-02**: Alert rules are committed files, and Grafana fires for consumer lag, slot lag and an open breaker (S6; M0029)
+
+### Release and upgrade (S6, S7)
+
+- [ ] **REL-01**: A tagged platform release builds signed images, and deploy refuses an unsigned image or a changed generated file (M0027)
+- [ ] **REL-02**: Harry can deploy a release to a fresh host with `scripts/deploy` and get a running platform (S7)
+- [ ] **REL-03**: Deploying the previous release after a migration leaves a healthy platform (§6 step 9)
+- [ ] **REL-04**: A chassis release reaches every service through one Renovate PR plus `copier update`, with CI green (S6)
+- [ ] **REL-05**: Keycloak restored with `pg_restore` keeps every person id (R-15)
+
+## v2 Requirements
+
+### After the skeleton (§6 "After the skeleton")
+
+- **JOB-01**: A scheduled job runs once per tenant with only one instance active (S3)
+- **CALL-01**: A service calls another service on behalf of the same person with an onward token (S4)
+- **OPS-03**: An alert reaches Harry through the chosen channel, with a check from outside the host (S6 last step; M0029 open)
+
+### Product (PRD, deferred beyond this milestone)
 
 Source: `docs/designs/setpiece-product-definition.md` (provisional, Harry, 18 Nov 2026). The PRD has no user stories. Only REQ-product-definition and REQ-example-journey have acceptance text in the source; the rest have none ("absent"). None of these is delivered by the walking skeleton, and none is mapped to a phase. They become buildable only after the skeleton, in the order "After the skeleton" lists (§6): jobs, onward tokens, audit service, front end, views, first saga, GrowthBook, identity domain service, first product application. Application work goes in separate repositories (ADR 0002).
 
@@ -99,18 +118,55 @@ Source: `docs/designs/setpiece-product-definition.md` (provisional, Harry, 18 No
 
 ## Traceability
 
+Filled by the roadmapper (1 Dec 2026, from ROADMAP.md).
+
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| HOST-01 to HOST-07 | Phase 1 | Pending |
-| WS-01, WS-02, WS-03 | Phase 2 | Pending |
-| EDGE-01 to EDGE-04 | Phase 3 | Pending |
-| DATA-01 to DATA-04 | Phase 4 | Pending |
-| EVT-01 to EVT-04 | Phase 5 | Pending |
-| AUTHZ-01 to AUTHZ-05 | Phase 6 | Pending (AUTHZ-05 blocked on OUT-5) |
-| REL-01 to REL-07 | Phase 7 | Pending |
-| REQ-* (16 PRD items) | none | Deferred beyond this milestone |
+| PLAT-01 | Phase 7 | Pending |
+| PLAT-02 | Phase 1 | Pending |
+| PLAT-03 | Phase 2 | Pending |
+| PLAT-04 | Phase 1 | Pending |
+| PLAT-05 | Phase 1 | Pending |
+| PLAT-06 | Phase 1 | Pending |
+| SVC-01 | Phase 2 | Pending |
+| SVC-02 | Phase 2 | Pending |
+| SVC-03 | Phase 2 | Pending |
+| SVC-04 | Phase 2 | Pending |
+| IDN-01 | Phase 2 | Pending |
+| IDN-02 | Phase 2 | Pending |
+| IDN-03 | Phase 1 | Pending |
+| IDN-04 | Phase 2 | Pending |
+| DATA-01 | Phase 3 | Pending |
+| DATA-02 | Phase 3 | Pending |
+| DATA-03 | Phase 3 | Pending |
+| DATA-04 | Phase 3 | Pending |
+| DATA-05 | Phase 3 | Pending |
+| EVT-01 | Phase 4 | Pending |
+| EVT-02 | Phase 4 | Pending |
+| EVT-03 | Phase 4 | Pending |
+| EVT-04 | Phase 4 | Pending |
+| EVT-05 | Phase 4 | Pending |
+| AUTHZ-01 | Phase 5 | Pending |
+| AUTHZ-02 | Phase 5 | Pending |
+| AUTHZ-03 | Phase 5 | Pending |
+| AUTHZ-04 | Phase 5 | Pending |
+| AUTHZ-05 | Phase 5 | Pending (blocked: OUT-5 or waiver) |
+| RES-01 | Phase 6 | Pending |
+| RES-02 | Phase 6 | Pending |
+| RES-03 | Phase 6 | Pending |
+| RES-04 | Phase 5 | Pending |
+| OPS-01 | Phase 6 | Pending |
+| OPS-02 | Phase 6 | Pending |
+| REL-01 | Phase 7 | Pending |
+| REL-02 | Phase 7 | Pending |
+| REL-03 | Phase 7 | Pending |
+| REL-04 | Phase 7 | Pending |
+| REL-05 | Phase 7 | Pending |
 
 **Coverage:**
-- v1 requirements: 34 (HOST 7, WS 3, EDGE 4, DATA 4, EVT 4, AUTHZ 5, REL 7), each mapped to exactly one phase
-- Unmapped v1: 0
-- PRD requirements: 16, all deferred and unmapped by design
+- v1 requirements: 40 total
+- Mapped to phases: 40
+- Unmapped: 0
+
+---
+*Requirements defined: 2026-12-01*

@@ -1,160 +1,174 @@
 # Roadmap: Setpiece platform
 
+## Milestones
+
+- **v1.0 Walking skeleton** (in progress): Phases 1 to 7
+
 ## Overview
 
-Milestone: the walking skeleton. It is done when the skeleton runs on the target host `harry-msi-server` and passes checkpoint scenarios S1 to S7 (gate G4, end of build step 9).
+Milestone v1.0 is done when the walking skeleton runs on the target host `harry-msi-server` and passes the skeleton's checkpoint scenarios S1, S2, S5, S6 and S7 (`epics/E01-design-the-service-chassis/notes/checkpoint-scenarios.md`). S3 and S4 come after the skeleton.
 
-The phases are the build steps of `epics/E01-design-the-service-chassis/notes/design-checkpoint.md` §6 "Build plan · walking skeleton", one phase per epic, E03 to E09, in §6 order (step 1 is E03; steps 2 to 4 are E04; steps 5 to 9 are E05 to E09). Step 0 (rulings R-0 to R-16, "Superseded by" blocks) is gate G0, already met by `node scripts/adr-check.mjs`. E01 (design) and E02 (product design) are prior work.
+The phases are derived from the 40 v1 requirements in `REQUIREMENTS.md` (Harry, 1 Dec 2026), not copied from the epic split. Design-checkpoint §6 "Build plan · walking skeleton" and the epic specs in `epics/<CODE>-…/notes/` are reference for dependency order, risk and how a requirement is checked. Where a phase boundary matches a §6 step, the phase says why.
 
-Phase source, per Harry: derived from §6, not guessed. Each phase's success criteria are the §6 "Done when" text for its steps, split at the clause boundaries and not reworded. Where a criterion list is longer than five items, the clauses are grouped, not dropped. Scenario text is in `epics/E01-design-the-service-chassis/notes/checkpoint-scenarios.md`.
+**Shape: risk spike, then one thin end-to-end slice, then deepening.** Phase 1 retires the host and gateway risks before any chassis code is written, because ruling R-0's fallback (option B, a gateway such as Caddy with `forward_auth`) would change the generator and the edge in every later phase. Phase 2 is the thinnest vertical slice through every layer: chassis packages, a service built from the template, CI, the real `edge-auth`, Keycloak and Kong, with a person's token reaching `sample`. Phases 3 to 5 each deepen that same path by one capability (tenant data, events, permissions), checked end to end through Kong rather than built as separate layers. Phase 6 proves the failure behaviour and alerts over the finished stack, and Phase 7 proves release, deploy and upgrade on a fresh host.
 
-Scope rule: this repository (`Outer-Pale/set-piece-project`) holds the platform's services and contract packages (ADR 0002). Where an epic's work splits between repos, the phase still covers both: the `Outer-Pale/chassis` work a phase needs is planned and tracked inside that phase (Harry, 1 Dec 2026), and listed under its external dependencies. The epic plans' old issue lists were retired on 1 Dec 2026; each phase has one parent Linear issue, and each GSD plan becomes a sub-issue of it.
+**Chassis work is in scope** (Harry, 1 Dec 2026): each phase plans the `Outer-Pale/chassis` capabilities it needs, named under "Chassis capabilities". Platform work in this repository is named under "Platform work".
 
-Every phase runs on Docker, which the cloud dev environment lacks. Build and exit checks run on `harry-msi-server` (stacks in `/opt/stacks`); Phase 7's S7 needs a fresh host.
-
-Granularity: no `config.json` exists yet. The seven phases are fixed by the epic chain, which is above the usual "standard" range; this is intended and not compressed.
+**Where checks run:** every phase needs Docker, which the cloud dev environment lacks. Success criteria are checked on `harry-msi-server` (stacks in `/opt/stacks`); Phase 7's fresh-host deploy needs a second, clean host.
 
 ## Gates (go/no-go stops for Harry)
 
-| Gate | After | What Harry decides |
-|------|-------|--------------------|
-| G0 | Step 0 | Met: `adr-check` passes and the 14 "Superseded by" blocks exist (checked by command) |
-| G1 | Phase 1 (E03) | Go or no-go: can the host carry the stack, and does K-1 hold. Stop rule: if the host cannot carry these containers, or K-1 fails, stop and bring it to Harry |
-| G2 | Phase 3 (E05) | Go or no-go on the edge: sign-in through Kong and `edge-auth` |
-| G3 | Phase 5 (E07) | Go or no-go on events and the outbox |
-| G4 | Phase 7 (E09) | Milestone close: S1 to S7 pass on the target host |
+A gate sits where a phase retires a major risk. The pipeline parks at each one (`docs/process/overnight-project-instructions.md`, "Always park").
 
-The pipeline parks at each gate (`docs/process/overnight-project-instructions.md`, "Always park"). A "Blocked by" means the blocking phase's exit check passed, not that its Linear project is closed (`docs/process/epic-kickoff-prompt.md`).
+| Gate | After | Risk retired | What Harry decides |
+|------|-------|--------------|--------------------|
+| G0 | Before Phase 1 | Design rulings | Met: `node scripts/adr-check.mjs` passes and the 14 "Superseded by" blocks exist |
+| G1 | Phase 1 | Host capacity; Kong 3.9 open source can do the edge (K-1, K-2; ruling R-0); the Debezium, Kafka and Keycloak-token assumptions (K-3 to K-5) | Go, or switch to R-0 option B before Phase 2. Stop rule (§6 step 1): if the host cannot carry the containers, or K-1 fails, stop and bring it to Harry |
+| G2 | Phase 2 | The chassis delivery model (packages, template, reusable workflow) and the identity chain work end to end | Go on building every later capability on this slice |
+| G3 | Phase 4 | Transactional outbox through Debezium: no loss, no forgery, slot recovery | Go on events as the backbone for grants and audit |
+| G4 | Phase 7 | Release, deploy, rollback and upgrade on a fresh host | Milestone close: S1, S2, S5, S6 (to the alert firing) and S7 pass |
 
 ## Phases
 
-- [ ] **Phase 1: Prove the host** - Host spike on harry-msi-server; K-1 to K-6; ends at gate G1 (E03, step 1)
-- [ ] **Phase 2: Chassis packages and the first service** - Workspace consumes the chassis; `sample` runs, then serves identity-checked routes (E04, steps 2 to 4)
-- [ ] **Phase 3: Sign-in through the edge** - Real `edge-auth`, generators, Keycloak token reaches `sample`; ends at gate G2 (E05, step 5)
-- [ ] **Phase 4: Data and tenancy** - Database per service, tenancy, versioned changes, idempotency (E06, step 6)
-- [ ] **Phase 5: Events and the outbox** - Outbox, Debezium, consumers, parking, schemas; ends at gate G3 (E07, step 7)
-- [ ] **Phase 6: Permissions** - OpenFGA, `permissions` service, outbound client, S1 and S2 complete (E08, step 8)
-- [ ] **Phase 7: Release, deploy and conformance** - Conformance suite, alerts, signed release and deploy, upgrade test; ends at gate G4 (E09, step 9)
+- [ ] **Phase 1: Host and gateway proven** - The host carries the full off-the-shelf stack and Kong 3.9 does the edge work; ends at gate G1
+- [ ] **Phase 2: A person reaches a chassis service through the edge** - First chassis release, `sample` from the template, real `edge-auth` and generators; S1's identity half; ends at gate G2
+- [ ] **Phase 3: Tenant-scoped data** - Database per service, row-level tenancy, versioned changes, idempotent creates, migrate containers
+- [ ] **Phase 4: Events through the outbox** - Outbox, Debezium, inbox, sender checks, parking, schema revisions, slot recovery; S2's event half; ends at gate G3
+- [ ] **Phase 5: Permissions** - OpenFGA checks, the `permissions` service, grants and revokes, the outbound client with its breaker; S1 and S2 complete
+- [ ] **Phase 6: Failure behaviour and alerts** - S5's dependency failures behave as stated, traces and metrics in Grafana, alerts fire from rule files
+- [ ] **Phase 7: Release, deploy and upgrade** - Signed release, fresh-host deploy, rollback, chassis upgrade, Keycloak restore; ends at gate G4
 
 ## Phase Details
 
-### Phase 1: Prove the host
-**Goal**: Harry knows the target host can carry the platform's containers and that the riskiest edge, Kafka and identity assumptions hold, before any chassis code is built.
+### Phase 1: Host and gateway proven
+**Goal**: Harry knows `harry-msi-server` can carry the platform's full off-the-shelf stack, safely isolated, and that Kong 3.9 open source can do the edge work the design relies on, before any chassis code is written.
 **Depends on**: Nothing (first phase). G0 met.
-**Requirements**: HOST-01, HOST-02, HOST-03, HOST-04, HOST-05, HOST-06, HOST-07
-**Source**: §6 step 1 "Done when"; epic `epics/E03-prove-the-host/` (Linear: https://linear.app/outer-pale/project/e03-prove-the-host-1a099a261987); spec `epics/E03-prove-the-host/notes/spec.md`; plan `epics/E03-prove-the-host/notes/plan.md`; kickoff fields in `docs/process/epic-kickoff-prompt.md`. Runs on `harry-msi-server`.
-**Success Criteria** (what must be TRUE; §6 step 1 "Done when"):
-  1. Every container is healthy after `scripts/up` from a clean checkout, and again after a second `scripts/up` (nothing duplicated), with memory recorded by `docker stats`.
-  2. K-1: Kong 3.9's `pre-function` strips headers and puts the token in `kong.ctx.shared`; `rate-limiting` then runs and limits by the real client address; `post-function` then calls the stub through `resty.http` under the sandbox and forwards the header the stub returns. K-2: Kong takes an unhealthy upstream out of service.
-  3. K-3: a hand-made outbox table, publication and connector deliver a row whose headers match every `ce_*` column, including `ce_authclaims`, with a plain-string key, a plain JSON body, every header and the stamped `ce_source`; a row naming another service's topic, or `connect-configs`, is dropped; the heartbeat moves the slot on a quiet database; a re-snapshot comes out in `seq` order.
-  4. K-4: a Keycloak token carries `typ: at+jwt`, the edge client in `aud`, `client_id`, and the organisation's `tenant_id` attribute, set by the hand-written realm. K-5: `@platformatic/kafka` on Node 26 reads it, headers included, as a read-only principal that cannot produce; a container on `services` cannot reach port 9093; a container started while the Collector is stopped still starts and its lines arrive later; secret files have no trailing newline.
-  5. K-6: no container on `services` or `ops`, including a stand-in, and Keycloak on `idp` and `edge`, can reach Connect's REST API on port 8083; no Collector can reach a Docker socket, container log files or `./secrets`, and none holds an added capability; base images are pinned by digest; off-the-shelf products read their secrets from files and a non-root container can read its mounted secret files.
-**Gate**: **G1 (go or no-go for Harry).** Stop rule applies.
-**External dependencies**: none on `Outer-Pale/chassis`; the stub `edge-auth` is plain Node in this repository.
-**Linear**: [OUT-194](https://linear.app/outer-pale/issue/OUT-194) (phase parent issue; each GSD plan becomes a sub-issue of it)
+**Requirements**: PLAT-02, PLAT-04, PLAT-05, PLAT-06, IDN-03
+**Why this boundary**: it matches §6 step 1 (host spike) because the order is forced by risk, not by habit: R-0 option B changes the gateway, the generator and the edge for every later phase, and a host that cannot carry the stack stops the milestone. The scope is narrower than §6 step 1: only the host, isolation and Kong requirements are verified here.
+**Chassis capabilities**: none. The stub `edge-auth` is plain Node in this repository.
+**Platform work**: `compose.base.yaml` on the networks in design-checkpoint §4.12; `scripts/secrets-init`; the first `scripts/up`; `pg-init` for Keycloak and OpenFGA; `openfga-migrate`; Kafka format; a hand-written Keycloak realm; `kafka-init` with the §4.10 ACLs; Kong 3.9 with the `pre-function`/`post-function` Lua (R-0 option A); the stub `edge-auth`.
+**Reference**: design-checkpoint §6 step 1, §4.12, §4.12b, ruling R-0; `epics/E03-prove-the-host/notes/spec.md` and `plan.md`.
+**Success Criteria** (what must be TRUE):
+  1. On `harry-msi-server`, `scripts/up` from a clean checkout brings every off-the-shelf container (Postgres, Kafka, Connect, Keycloak, OpenFGA, Kong, Collector, LGTM) to healthy, and `docker stats` output with memory per container is recorded in the phase folder.
+  2. A request through Kong has its identity headers stripped, is rate-limited by the real client address, and reaches the upstream carrying the header the stub `edge-auth` returned (K-1); stopping an upstream's health takes it out of service (K-2).
+  3. Every secret file exists on the host before any container starts, has no trailing newline, and each container (including off-the-shelf products and a non-root container) can read its own mounted secrets and no other's.
+  4. A stand-in container on `services` or `ops`, and Keycloak, cannot reach Connect's REST API (8083) or Kafka's admin listener (9093); no Collector can reach the Docker socket, container log files or `./secrets`, or holds an added capability; every base image is pinned by digest (K-6).
+  5. Risk probes, before any chassis code (Harry, 1 Dec 2026): a hand-made outbox table, publication and connector deliver a row to Kafka with every `ce_*` header and the stamped `ce_source`, and a row naming another service's topic is dropped (K-3); a Keycloak token from the hand-written realm carries `typ: at+jwt`, the edge client in `aud`, `client_id` and `tenant_id` (K-4); `@platformatic/kafka` on Node 26 reads as a read-only principal that cannot produce (K-5).
+**Gate**: **G1 (go or no-go for Harry).** Stop rule applies. If K-1 fails, Harry chooses R-0 option B before Phase 2 is planned.
 **Plans**: TBD
 
-### Phase 2: Chassis packages and the first service
-**Goal**: The Setpiece workspace installs the chassis packages from GitHub Packages and the first service, `sample`, runs on the host and serves routes that refuse bad identity.
+### Phase 2: A person reaches a chassis service through the edge
+**Goal**: A person holding a Keycloak access token can call `sample`, a service built from the chassis template, through Kong, and every bad identity is refused. This is the first thin slice through every layer of the platform.
 **Depends on**: Phase 1 (G1 go)
-**Requirements**: WS-01, WS-02, WS-03
-**Source**: §6 steps 2, 3, 4 "Done when"; epic `epics/E04-chassis-packages-and-the-first-service/` (Linear: https://linear.app/outer-pale/project/e04-chassis-packages-and-the-first-service-9c4651177d6f); spec `epics/E04-chassis-packages-and-the-first-service/notes/spec.md`; plan `epics/E04-chassis-packages-and-the-first-service/notes/plan.md`; reviews in `notes/reviews/`.
-**Success Criteria** (what must be TRUE; §6 steps 2 to 4 "Done when"):
-  1. Each chassis package grants the Setpiece repository Actions read access, and Setpiece CI installs `@outer-pale/chassis-core@0.1.0` with `GITHUB_TOKEN`. (Step 2)
-  2. `sample` runs from `.ts` on Node 26 in the distroless image, with telemetry. A bad config lists every error and stops. `config describe` hides secrets. (Step 3)
-  3. Logs carry the fixed fields and reach the store through Docker's `fluentd` log driver and the Collector's `fluentforward` receiver, with the JSON fields intact. SIGTERM drains within 20 s. A thrown error produces one report. The exec-form health check works. `/readyz` checks only the process and draining until step 6. (Step 3)
-  4. Conformance identity checks pass: forged header ignored, ID token refused, wrong `aud` refused, HS256 refused. Problem shape. 504 on a spent budget. (Step 4)
-**External dependencies** (`Outer-Pale/chassis`, the bulk of this epic): the chassis packages, base image, reusable workflow, shared configs and template v1 and v2. Platform work in this repo: the workspace that installs the chassis, `sample` on the host, and `sample` on template v2 and chassis 0.1.2. Phase 2 waits on the chassis releases 0.1.0, 0.1.1 and 0.1.2. Open spec questions Q-1 to Q-8 (E04 spec) gate some of the work.
-**Linear**: [OUT-195](https://linear.app/outer-pale/issue/OUT-195) (phase parent issue; each GSD plan becomes a sub-issue of it)
-**Plans**: TBD
-
-### Phase 3: Sign-in through the edge
-**Goal**: A person holding a Keycloak token can call `sample` through the gateway, and bad tokens and forged headers do not get through.
-**Depends on**: Phase 2
-**Requirements**: EDGE-01, EDGE-02, EDGE-03, EDGE-04
-**Source**: §6 step 5 "Done when"; scenario S1 (identity half); epic `epics/E05-sign-in-through-the-edge/` (Linear: https://linear.app/outer-pale/project/e05-sign-in-through-the-edge-c63597d73807). No `spec.md` or `plan.md` exists yet: the first work in this phase is the spec stage, from §6 step 5 and ADRs 0006, 0012, 0014, 0015.
-**Success Criteria** (what must be TRUE; §6 step 5 "Done when"):
-  1. S1's identity half on Compose: a Keycloak token reaches `sample` as an internal token.
-  2. Bad tokens and forged headers are refused at the edge.
-  3. Generated files match in CI (`kong.yaml`, `compose.services.yaml`, the route part of `edge-auth/clients.json`, `keycloak/realm.json`).
+**Requirements**: SVC-01, SVC-02, SVC-03, SVC-04, IDN-01, IDN-02, IDN-04, PLAT-03
+**Why this boundary**: it does not match §6, which splits this work over steps 2 to 5. It is one phase because none of steps 2 to 4 gives Harry an end-to-end outcome on its own; together they prove S1's identity half, the first point where the chassis model and the edge are shown to work as one.
+**Chassis capabilities**: the chassis repository's shared configs, reusable workflow and distroless base image; packages published to GitHub Packages with Actions read access for this repository; `chassis-core` (config with validated overrides and `config describe`, fixed-field logs, telemetry, `/livez` and `/readyz`, drain, `declarations export`); `chassis-http` (Problem responses, time budget and 504, internal-token verification); `chassis-testing` (token minter, conformance identity checks); template v1 and v2.
+**Platform work**: the Setpiece pnpm workspace and CI on the reusable workflow; `sample` generated from the template; the real, stateless `edge-auth`; `deploy/tenants.yaml`, generated `keycloak/realm.json` and `keycloak-init`; `pnpm platform:generate` for `kong.yaml`, `compose.services.yaml` and the route part of `edge-auth/clients.json`; `scripts/build-local`; the stub `edge-auth` removed.
+**Reference**: design-checkpoint §6 steps 2 to 5; scenario S1; `epics/E04-chassis-packages-and-the-first-service/notes/spec.md` (open questions Q-1 to Q-8) and `plan.md`; `epics/E05-sign-in-through-the-edge/` (no spec yet).
+**Success Criteria** (what must be TRUE):
+  1. Setpiece CI installs the chassis packages from GitHub Packages with `GITHUB_TOKEN` and runs `sample`'s checks and conformance suite; `pnpm platform:generate` produces the generated platform files from declarations, and CI fails when committed output is stale.
+  2. `sample`, created from the template, runs on Node 26 in the distroless image on the host: healthy by its exec-form health check, its telemetry reaches the Collector, and SIGTERM drains it within 20 s.
+  3. Started with a bad config, `sample` stops and lists every error; `config describe` shows its settings with secrets hidden; its logs arrive in the store with the fixed fields intact, and a thrown error gives one exception record and a 500 Problem with no detail.
+  4. A person's Keycloak access token sent to Kong reaches `sample` as a 60 s internal token addressed to `sample`.
+  5. Forged identity headers, an ID token, a wrong `aud`, HS256, and an unknown or reserved tenant are all refused, and a request whose time budget is spent gets 504 without an onward call.
 **Gate**: **G2 (go or no-go for Harry).**
-**External dependencies**: the conformance suite and `chassis-http`/`chassis-testing` from Phase 2 (the conformance suite checks the real `edge-auth`). No new chassis issues are known until the E05 spec exists.
-**Linear**: [OUT-196](https://linear.app/outer-pale/issue/OUT-196) (phase parent issue; each GSD plan becomes a sub-issue of it)
 **Plans**: TBD
 
-### Phase 4: Data and tenancy
-**Goal**: A service has its own database, every request is confined to its tenant, and changes are versioned and safe to retry.
-**Depends on**: Phase 2 (E04). Per the epic spec, in substance Phase 3 as well: its generator and platform on Compose are extended here (E06 spec header).
-**Requirements**: DATA-01, DATA-02, DATA-03, DATA-04
-**Source**: §6 step 6 "Done when"; epic `epics/E06-data-and-tenancy/` (Linear: https://linear.app/outer-pale/project/e06-data-and-tenancy-e65cb5cff244); spec `epics/E06-data-and-tenancy/notes/spec.md`; plan `epics/E06-data-and-tenancy/notes/plan.md`; reviews in `notes/reviews/`.
-**Success Criteria** (what must be TRUE; §6 step 6 "Done when"):
-  1. Tenancy conformance passes. K-6 is repeated from a real migrate container.
-  2. A concurrent change at the same version gets 412 from `trx.change`. `If-Match` gives 412 and 428.
-  3. Idempotency replays with headers, returns 422, 409 and 400, and scopes keys per caller.
-  4. Readiness fails when either migration track is behind. A hyphenated service name maps to valid identifiers.
-**External dependencies**: `Outer-Pale/chassis` issues in the E06 plan: `chassis-db`, the no-raw-db lint, `chassis migrate`, `/readyz`, `trx.change`, `chassis-http` ETag and If-Match, idempotency, route declaration check, `conformance()` tenancy checks, template v3 and its CI gates. Platform work in this repo: the Compose generator for migrate containers and `pg-init-services`, the generated Postgres init SQL and `pg_hba` allowlist, hash labels, and `sample` on template v3 with the K-6 check.
-**Linear**: [OUT-197](https://linear.app/outer-pale/issue/OUT-197) (phase parent issue; each GSD plan becomes a sub-issue of it)
+### Phase 3: Tenant-scoped data
+**Goal**: `sample` keeps its data in its own database, every request sees only its own tenant's rows, and changes are versioned and safe to retry.
+**Depends on**: Phase 2
+**Requirements**: DATA-01, DATA-02, DATA-03, DATA-04, DATA-05
+**Why this boundary**: it matches §6 step 6. The order is forced: the outbox in Phase 4 is a table in a service's own database, written in the same transaction as the change, so data and tenancy must exist first.
+**Chassis capabilities**: `chassis-db` (tenant-scoped transactions with row-level security), the no-raw-db lint, `chassis migrate` with two migration tracks, `/readyz` migration checks, `trx.change` with versions, `chassis-http` ETag and `If-Match`, idempotency keys, the route declaration check, `conformance()` tenancy checks, template v3 (a migration and an aggregate).
+**Platform work**: `pg-init-services`, generated Postgres init SQL and `pg_hba` allowlist, migrate containers in the generated Compose file, hash labels, `sample` on template v3, K-6 repeated from a real migrate container.
+**Reference**: design-checkpoint §6 step 6, §4.5; scenarios S1, S2, S7; `epics/E06-data-and-tenancy/notes/spec.md` and `plan.md`.
+**Success Criteria** (what must be TRUE):
+  1. `sample` has its own database and roles; its role cannot connect to any other service's database, and tenancy conformance passes.
+  2. Through Kong, a person reading another tenant's `sample` row gets 404.
+  3. A read returns an `ETag`; a change at a stale version gets 412 and a change without `If-Match` gets 428.
+  4. A retried create with the same `Idempotency-Key` replays the stored response; a running twin gets 409 and a changed body gets 422.
+  5. `sample`'s migrations run in their own container before it starts, and `sample` reports not ready while either migration track is behind.
 **Plans**: TBD
 
-### Phase 5: Events and the outbox
-**Goal**: A service publishes events only when its transaction commits, consumers handle duplicates and poison messages without loss, and schema and sender rules are enforced.
-**Depends on**: Phase 4
-**Requirements**: EVT-01, EVT-02, EVT-03, EVT-04
-**Source**: §6 step 7 "Done when"; scenario S2 (event half); epic `epics/E07-events-and-the-outbox/` (Linear: https://linear.app/outer-pale/project/e07-events-and-the-outbox-700e907bd9ab); spec `epics/E07-events-and-the-outbox/notes/spec.md`; plan `epics/E07-events-and-the-outbox/notes/plan.md`; reviews `notes/reviews/spec-r1..r3.md`, `plan-r1..r3.md`. Spec open questions OQ-1 to OQ-3 (decision log D-005 to D-007) must be answered first.
-**Success Criteria** (what must be TRUE; §6 step 7 "Done when", S2's event half on Compose):
-  1. A rollback publishes nothing; a commit always arrives with every header; a duplicate has no second effect.
-  2. A poison key parks alone and redrives in order, with no message lost to the inbox; an event missing a required field is parked on receipt; `outsideTransaction` mode commits the inbox row in its own transaction; a record that kills the process is parked after three deliveries.
-  3. An undeclared event type is refused at write; a record carrying another service's type on its own topic is dropped by the sender check; an outbox row naming another service's topic is dropped by the connector filter; a forged record on a topic is dropped by the consumer's sender check, which logs its stable event code; two outbox writers at one version, one refused by the unique index.
-  4. An edited committed schema revision fails CI.
-  5. The slot recovery runbook works, with a test-only Compose override, run by the chain test outside `scripts/up`, that sets a small `max_slot_wal_keep_size` so a slot can be invalidated on purpose; the generator writes the `cmd` alternative only when a service declares targets.
+### Phase 4: Events through the outbox
+**Goal**: `sample` publishes an event only when its transaction commits, consumers handle duplicates, forgeries and poison messages without loss, and a lost replication slot can be recovered.
+**Depends on**: Phase 3
+**Requirements**: EVT-01, EVT-02, EVT-03, EVT-04, EVT-05
+**Why this boundary**: it matches §6 step 7. Events are the second major risk (Debezium, Connect and the slot), and Phase 5's grant-through-outbox needs them, so they come before permissions and carry a gate.
+**Chassis capabilities**: `chassis-events` (outbox writer, inbox with duplicate suppression, consumer sender check, parking and in-order redrive, `outsideTransaction` mode), declaration event fields, schema revision files and the CI check on committed revisions, AsyncAPI export, template v4 (an event and a test-only failing handler).
+**Platform work**: the platform init image; generated `platform/index.json`; generators for `kafka/init.sh`, `connect/*.json` and the connector containers; the connector's sender stamp and topic filter; the heartbeat; the schema publish job; the platform chain test; the slot recovery runbook and its test-only Compose override.
+**Reference**: design-checkpoint §6 step 7, §4.2, §4.3, §4.10; scenarios S2, S5; `epics/E07-events-and-the-outbox/notes/spec.md` (open questions OQ-1 to OQ-3, decision log D-005 to D-007) and `plan.md`.
+**Success Criteria** (what must be TRUE):
+  1. A rolled-back change publishes nothing; a committed change's event arrives with every `ce_*` header; a duplicate delivery has no second effect.
+  2. An outbox row naming another service's topic is dropped by the connector, the connector stamps the sender, and a consumer drops a forged record whose sender, topic or type does not match, logging its stable event code.
+  3. A message that keeps failing is parked while other keys keep flowing, and parked messages redrive in order with none lost.
+  4. Editing a committed schema revision fails CI.
+  5. A quiet database's slot keeps moving, and a slot invalidated on purpose is recovered by the runbook with no event lost.
 **Gate**: **G3 (go or no-go for Harry).**
-**External dependencies**: `Outer-Pale/chassis` work (`chassis-events`, declarations event fields, schema revisions and AsyncAPI export, template v4), and a chassis release before `sample` moves to template v4. Platform work in this repo: the platform init image, `platform/index.json`, generators for `kafka/init.sh` and `connect/*.json`, Pages publish job and the chain test.
-**Linear**: [OUT-198](https://linear.app/outer-pale/issue/OUT-198) (phase parent issue; each GSD plan becomes a sub-issue of it)
 **Plans**: TBD
 
-### Phase 6: Permissions
-**Goal**: Every permission check goes through OpenFGA, refusals fail closed and are audited, and grants and revokes stay correct across failures. S1 and S2 are complete.
-**Depends on**: Phase 3 (E05), Phase 4 (E06), Phase 5 (E07), and OUT-5 for the 4.5b write path (AUTHZ-05 only)
-**Requirements**: AUTHZ-01, AUTHZ-02, AUTHZ-03, AUTHZ-04, AUTHZ-05
-**Source**: §6 step 8 "Done when"; scenarios S1 and S2; epic `epics/E08-permissions/` (Linear: https://linear.app/outer-pale/project/e08-permissions-50a8ff8e1928); spec `epics/E08-permissions/notes/spec.md`; plan `epics/E08-permissions/notes/plan.md`; reviews in `notes/reviews/`.
-**Success Criteria** (what must be TRUE; §6 step 8 "Done when", S1 and S2 complete):
-  1. 403 plus one audit record per minute; OpenFGA down gives 503; a cross-tenant check is denied.
-  2. A failed revoke fails the request; a retried revoke is identical; a revoke with a forged `If-Match` gets 412 and stores nothing.
-  3. A lost grant call arrives through the outbox; registering `authz()` in `defineService` adds `permissions` to the exported command targets and `calls`; the generator writes `fga/fga.mod`, an OpenFGA modular model listing the base module and every service's module; a second `scripts/up` reuses the OpenFGA store.
-  4. A write call outside `permissions` fails lint.
-  5. The 4.5b gate passes, once R-16 is ruled (needs OUT-5 to accept 4.5b, or Harry to waive it per decision log D-003).
-**External dependencies**: `Outer-Pale/chassis` work (outbound client, service-context tokens, `chassis-authz`, `onBehalfOf`, lint rules, template v5). Platform work in this repo: `edge-auth` service tokens, the base model and `fga-init`, the `permissions` service and its 4.5b write path, `sample` on template v5, and the step 8 exit check. OUT-5 (Linear, Backlog on 25 Nov 2026) blocks the 4.5b write path and its gate.
-**Linear**: [OUT-199](https://linear.app/outer-pale/issue/OUT-199) (phase parent issue; each GSD plan becomes a sub-issue of it)
+### Phase 5: Permissions
+**Goal**: Every permission check goes through OpenFGA, the creator of an example owns it, grants and revokes stay correct across failures, and calls to other services go through a breaker. S1 and S2 are complete.
+**Depends on**: Phase 4 (grants arrive through the outbox). AUTHZ-05 also needs OUT-5 or a waiver (see below).
+**Requirements**: AUTHZ-01, AUTHZ-02, AUTHZ-03, AUTHZ-04, AUTHZ-05, RES-04
+**Why this boundary**: it matches §6 step 8, because the outbound client (and its breaker) arrives with the first service-to-service call, which is `sample` calling `permissions`. RES-04 sits here for that reason, not in Phase 6.
+**Chassis capabilities**: `chassis-authz` (`can()`, refusal audit records), the outbound client (undici and cockatiel: breaker on by default, bulkhead, retries), service-context tokens, `acceptsOnBehalfOf`, the lint rule that only `permissions` writes relationships, template v5 (the model).
+**Platform work**: the `permissions` service and its write path; the base model and `fga-init`; the generated `fga/fga.mod`; service tokens from `edge-auth` and the `calls` part of `clients.json`; `sample` on template v5.
+**Reference**: design-checkpoint §6 step 8, §4.5b, ruling R-16, finding S-1; scenarios S1, S2; `epics/E08-permissions/notes/spec.md` and `plan.md`.
+**Blocked item**: AUTHZ-05 (the §4.5b race gate) is blocked until OUT-5 accepts §4.5b or Harry waives it (decision log D-003). OUT-5 is archived in Linear, so a waiver may be the only route; Harry decides before this phase closes. The other five requirements do not wait on it.
+**Success Criteria** (what must be TRUE):
+  1. A refused check answers 403 and writes one audit record per actor, action and object per minute, and a cross-tenant check is denied.
+  2. Creating an example makes its creator the owner, and when the direct grant call fails the grant still arrives through the outbox.
+  3. A revoke is sent before its change, a failed revoke fails the request, a retried revoke is identical, and a revoke with a forged `If-Match` gets 412 and stores nothing.
+  4. A relationship write outside `permissions` fails lint, and `permissions` refuses a grant on a type the caller does not own.
+  5. `sample`'s calls to `permissions` go through a breaker that is on by default with stated starting thresholds (finding S-1: opens at 50% failures over at least 20 calls in 10 s, stays open 5 s); and, once OUT-5 or a waiver allows, racing grants and revokes never leave a revoke undone.
 **Plans**: TBD
 
-### Phase 7: Release, deploy and conformance
-**Goal**: The platform can be released signed, deployed to a fresh host, rolled back, and upgraded when the chassis changes, and its conformance suite is shown to catch the faults it claims to catch. S1 to S7 pass.
+### Phase 6: Failure behaviour and alerts
+**Goal**: When a dependency fails while services run, the platform behaves as S5 states, and Harry can see it: traces and per-service metrics in Grafana, and alerts firing from committed rule files.
+**Depends on**: Phase 5 (every dependency in S5 exists only once permissions are in)
+**Requirements**: RES-01, RES-02, RES-03, OPS-01, OPS-02
+**Why this boundary**: it does not match §6, which folds S5 and S6 into step 9 with release work. Failure behaviour and its alerts are one verifiable outcome (each S5 failure is what an alert reports), and they are checkable on `harry-msi-server` without the fresh host Phase 7 needs.
+**Chassis capabilities**: per-service metrics and trace propagation across HTTP and Kafka (`chassis-core`, `chassis-events`); readiness that tracks Postgres; fail-closed `can()` with `retryable: true`.
+**Platform work**: Grafana alert rules as files for consumer lag, slot lag and an open breaker; the Collector's slot query; a failure drill script that stops each dependency in turn.
+**Reference**: scenario S5, S6 step 5; design-checkpoint §6 step 9; ADRs 0016, 0018, 0020, 0028, 0029; `epics/E09-release-deploy-and-conformance/notes/spec.md`.
+**Success Criteria** (what must be TRUE):
+  1. With Kafka or Debezium stopped, writes still commit; when it returns, every event arrives and consumers resume from their offsets.
+  2. With Postgres stopped, every service reports not ready and Kong answers 503; when Postgres returns, services recover without a restart.
+  3. With OpenFGA stopped, checks fail closed with 503; with `edge-auth` stopped, Kong answers 503; with Keycloak stopped, tokens already issued still verify.
+  4. One trace follows a request from Kong through `sample` and across Kafka to its consumer, and per-service metrics show in Grafana.
+  5. Alert rules are committed files, and Grafana fires for consumer lag, slot lag and an open breaker during the drill (delivery to a person is v2, OPS-03).
+**Plans**: TBD
+
+### Phase 7: Release, deploy and upgrade
+**Goal**: Harry can cut a signed release, deploy it to a fresh host with one command, roll it back, restore Keycloak without losing people, and take a chassis upgrade across services with CI green. The whole platform comes up cleanly from a checkout.
 **Depends on**: Phase 6
-**Requirements**: REL-01, REL-02, REL-03, REL-04, REL-05, REL-06, REL-07
-**Source**: §6 step 9 "Done when"; scenarios S5, S6, S7; epic `epics/E09-release-deploy-and-conformance/` (Linear: https://linear.app/outer-pale/project/e09-release-deploy-and-conformance-99337f639931); spec `epics/E09-release-deploy-and-conformance/notes/spec.md`; reviews `notes/reviews/spec-r1.md`, `spec-r2.md`. No `plan.md` yet: the plan stage comes first. Open question Q-5 (the 144 requirements with no named check) is in the spec.
-**Success Criteria** (what must be TRUE; §6 step 9 "Done when"):
-  1. S5 passes: a dependency fails while services run, and each failure behaves as the scenario states.
-  2. S7 passes through `scripts/deploy` on a fresh host.
-  3. Deploying release N-1 after a migration leaves a healthy platform (rollback).
-  4. S6 passes up to the alert firing in Grafana; delivering it to a person waits for the channel ruling.
-  5. Deploy refuses an unsigned image and a changed generated file. Keycloak restored by `pg_restore` keeps every person id (R-15). Chassis 0.2.0, with one package change and one template change, reaches `sample` through Renovate and `copier update` with CI green.
-**Gate**: **G4 (milestone close; go or no-go for Harry).** Needs a fresh host for S7.
-**External dependencies**: `Outer-Pale/chassis`: the conformance suite and broken fixtures in `chassis-testing` (C0008's "a service's own credential cannot write" recorded as known failing under R-8), and the chassis 0.2.0 release with one package change and one template change. Platform work in this repo: alert rules as files, release and deploy script, upgrade test, the Renovate setup.
-**Linear**: [OUT-200](https://linear.app/outer-pale/issue/OUT-200) (phase parent issue; each GSD plan becomes a sub-issue of it)
+**Requirements**: REL-01, REL-02, REL-03, REL-04, REL-05, PLAT-01
+**Why this boundary**: it is the S6 upgrade path and S7 on a fresh host, the milestone's closing proof. PLAT-01 sits here because "the whole platform" only exists once every service is in.
+**Chassis capabilities**: image signing in the reusable workflow; the chassis 0.2.0 release with one package change and one template change; the conformance suite with broken fixtures (C0008's "a service's own credential cannot write" recorded as known failing under R-8).
+**Platform work**: the release workflow; `scripts/deploy` (signature and generated-file checks); the rollback test; the Renovate setup and the `copier update` script; the Keycloak `pg_restore` check.
+**Reference**: design-checkpoint §6 step 9, ruling R-15; scenarios S6, S7; `epics/E09-release-deploy-and-conformance/notes/spec.md` (open question Q-5; no plan yet).
+**Success Criteria** (what must be TRUE):
+  1. On `harry-msi-server`, `scripts/up` from a clean checkout brings the whole platform to healthy, and a second run changes nothing.
+  2. A tagged release builds signed images, and `scripts/deploy` refuses an unsigned image and a changed generated file.
+  3. `scripts/deploy` on a fresh host gives a running platform that passes S1 and S2, and deploying the previous release after a migration leaves it healthy.
+  4. Chassis 0.2.0 reaches every service through one Renovate PR plus `copier update`, with CI green.
+  5. Keycloak restored with `pg_restore` keeps every person id.
+**Gate**: **G4 (milestone close; go or no-go for Harry).** Needs a fresh host.
 **Plans**: TBD
 
 ## Progress
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Prove the host | 0/TBD | Not started | - |
-| 2. Chassis packages and the first service | 0/TBD | Not started | - |
-| 3. Sign-in through the edge | 0/TBD | Not started | - |
-| 4. Data and tenancy | 0/TBD | Not started | - |
-| 5. Events and the outbox | 0/TBD | Not started | - |
-| 6. Permissions | 0/TBD | Not started | - |
-| 7. Release, deploy and conformance | 0/TBD | Not started | - |
+| 1. Host and gateway proven | 0/TBD | Not started | - |
+| 2. A person reaches a chassis service through the edge | 0/TBD | Not started | - |
+| 3. Tenant-scoped data | 0/TBD | Not started | - |
+| 4. Events through the outbox | 0/TBD | Not started | - |
+| 5. Permissions | 0/TBD | Not started | - |
+| 6. Failure behaviour and alerts | 0/TBD | Not started | - |
+| 7. Release, deploy and upgrade | 0/TBD | Not started | - |
 
 ## After the skeleton (not in this milestone)
 
-From §6, in order: jobs, pruning and `actsFor` (S3); onward tokens and `sample-peer` (S4); the audit service; the front end, once the session decision is made; views; the first saga with DBOS; GrowthBook; the identity domain service; the first product application.
+From design-checkpoint §6, in order: jobs, pruning and `actsFor` (S3); onward tokens and `sample-peer` (S4); the audit service; the front end, once the session decision is made; views; the first saga with DBOS; GrowthBook; the identity domain service; the first product application. Alert delivery and the outside check (OPS-03) wait for the ADR 0029 ruling.
