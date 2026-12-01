@@ -1,0 +1,8 @@
+0002_events.sql is a byte-for-byte copy of Outer-Pale/chassis packages/chassis-db/migrations/0002_events.sql
+(last changed in chassis commit 0dc0831, released in chassis 0.1.6).
+sha256 1abb27da577000336c6fe9017d2a0de76fe489fad520b39873e561c190f53ad1
+
+Why a copy: the chain job must run without the chassis packages from GitHub Packages (they still need the tags and
+the D-13 grant, and the chassis repository is private to this repository's GITHUB_TOKEN). The stand-in applies this
+file as sample_owner where the real stack runs `sample-migrate`. Once the packages install in CI, replace it with
+`chassis migrate`. Refresh the copy and this note together whenever chassis-db's events migration changes.

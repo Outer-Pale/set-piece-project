@@ -1,0 +1,197 @@
+# TEST-ONLY stand-in for Phase 1's compose.base.yaml (plan 04-26; CONTEXT D-01 reconcile, D-04). compose.base.yaml is
+# not on this branch, so the chain job runs the contract the design states (design-checkpoint 4.3 Postgres, 4.10 Kafka
+# and Connect) next to the GENERATED files from this repository: pg/init.sql, kafka/init.sh and connect/sample.json,
+# put through the signed init image's connector-up.sh. When Phase 1's base lands the job switches to it.
+#
+# Paths are relative to this file. Secrets are written to ./.secrets by secrets-init.sh at job start (git-ignored).
+# Images are pinned by the digest read from the registry on 1 Dec 2026 (OQ-8); Phase 1's pin wins on the host.
+name: chain
+
+services:
+  postgres:
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    # The 4.3 constants. platform/chain/overrides/slot-test.yaml restates this list with one flag changed;
+    # test/base-command.test.ts keeps the two equal.
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=16
+      - -c
+      - max_wal_senders=16
+      - -c
+      - max_slot_wal_keep_size=10GB
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    healthcheck:
+      # TCP, not the socket: the image's first start is a socket-only server that is then restarted.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres"]
+      interval: 2s
+      retries: 30
+    mem_limit: 512m
+
+  pg-init-services:
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    entrypoint: ["sh", "-c"]
+    command:
+      - PGPASSWORD="$$(cat /run/secrets/postgres_password)" exec psql -v ON_ERROR_STOP=1 -h postgres -U postgres -f /pg/init.sql
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    secrets:
+      - postgres_password
+      - { source: sample_owner_scram, target: /run/secrets/pg-init/sample_owner.scram }
+      - { source: sample_app_scram, target: /run/secrets/pg-init/sample_app.scram }
+      - { source: sample_cdc_scram, target: /run/secrets/pg-init/sample_cdc.scram }
+      - { source: sample_sink_owner_scram, target: /run/secrets/pg-init/sample_sink_owner.scram }
+      - { source: sample_sink_app_scram, target: /run/secrets/pg-init/sample_sink_app.scram }
+      - { source: sample_sink_cdc_scram, target: /run/secrets/pg-init/sample_sink_cdc.scram }
+    volumes:
+      - ../../../pg/init.sql:/pg/init.sql:ro
+
+  # Stands in for `sample-migrate`: the chassis event tables, applied once as the database owner (the owner owns
+  # the database, so it may create the publication; design-checkpoint 4.3). See sql/SOURCE.txt.
+  sample-migrate:
+    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    entrypoint: ["sh", "-c"]
+    command:
+      - PGPASSWORD="$$(cat /run/secrets/sample_owner)" exec psql -v ON_ERROR_STOP=1 -1 -h postgres -U sample_owner -d sample -f /sql/0002_events.sql
+    restart: "no"
+    depends_on:
+      pg-init-services:
+        condition: service_completed_successfully
+    secrets:
+      - sample_owner
+    volumes:
+      - ./sql/0002_events.sql:/sql/0002_events.sql:ro
+
+  kafka:
+    image: apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+    entrypoint: ["bash", "/kafka/start.sh"]
+    environment:
+      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+    secrets:
+      - kafka_admin
+      - connect
+      - connect_producer
+      # The test principal that reads ev.sample.example (the kafka-cli helper signs in with it inside this container).
+      - svc-sample
+    volumes:
+      - ./kafka-start.sh:/kafka/start.sh:ro
+      - ./.secrets/admin.properties:/etc/kafka/admin.properties:ro
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 --command-config /etc/kafka/admin.properties >/dev/null 2>&1"]
+      interval: 5s
+      retries: 30
+      start_period: 20s
+    mem_limit: 1g
+
+  # The hand-written ACLs of 4.10 (Phase 1's kafka-init).
+  kafka-init-base:
+    image: apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+    entrypoint: ["bash", "/kafka/base-init.sh"]
+    restart: "no"
+    depends_on:
+      kafka:
+        condition: service_healthy
+    volumes:
+      - ./base-kafka-init.sh:/kafka/base-init.sh:ro
+      - ./.secrets/admin.properties:/etc/kafka/admin.properties:ro
+
+  # The generated kafka/init.sh, exactly as compose.services.yaml mounts it into kafka-init.
+  kafka-init:
+    image: apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
+    entrypoint: ["bash", "/kafka/init.sh"]
+    restart: "no"
+    depends_on:
+      kafka-init-base:
+        condition: service_completed_successfully
+    secrets:
+      - svc-sample
+      - svc-sample-sink
+    volumes:
+      - ../../../kafka/init.sh:/kafka/init.sh:ro
+      - ./.secrets/admin.properties:/etc/kafka/admin.properties:ro
+
+  connect:
+    image: quay.io/debezium/connect:3.7@sha256:4a8f4ac181fc164682fb7628b85ff853409dc96282ac13af8f18424bd1d1fb0f
+    entrypoint: ["bash", "/connect/start.sh"]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      postgres:
+        condition: service_healthy
+    environment:
+      BOOTSTRAP_SERVERS: kafka:9092
+      GROUP_ID: connect-cluster
+      CONFIG_STORAGE_TOPIC: connect-configs
+      OFFSET_STORAGE_TOPIC: connect-offsets
+      STATUS_STORAGE_TOPIC: connect-status
+      CONFIG_STORAGE_REPLICATION_FACTOR: "1"
+      OFFSET_STORAGE_REPLICATION_FACTOR: "1"
+      STATUS_STORAGE_REPLICATION_FACTOR: "1"
+      KAFKA_HEAP_OPTS: -Xms256m -Xmx768m
+      CONNECT_SECURITY_PROTOCOL: SASL_PLAINTEXT
+      CONNECT_SASL_MECHANISM: SCRAM-SHA-512
+      CONNECT_PRODUCER_SECURITY_PROTOCOL: SASL_PLAINTEXT
+      CONNECT_PRODUCER_SASL_MECHANISM: SCRAM-SHA-512
+      CONNECT_CONSUMER_SECURITY_PROTOCOL: SASL_PLAINTEXT
+      CONNECT_CONSUMER_SASL_MECHANISM: SCRAM-SHA-512
+      CONNECT_ADMIN_SECURITY_PROTOCOL: SASL_PLAINTEXT
+      CONNECT_ADMIN_SASL_MECHANISM: SCRAM-SHA-512
+      CONNECT_PRODUCER_DELIVERY_TIMEOUT_MS: "3600000"
+      CONNECT_CONFIG_PROVIDERS: dir
+      CONNECT_CONFIG_PROVIDERS_DIR_CLASS: org.apache.kafka.common.config.provider.DirectoryConfigProvider
+      CONNECT_CONNECTOR_CLIENT_CONFIG_OVERRIDE_POLICY: None
+    secrets:
+      - connect
+      - connect_producer
+      - sample_cdc
+      - sample_sink_cdc
+    volumes:
+      - ./connect-start.sh:/connect/start.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8083/connectors >/dev/null"]
+      interval: 5s
+      retries: 40
+      start_period: 30s
+    mem_limit: 1g
+
+  sample-connector:
+    image: ${IMAGE_INIT:?}
+    command: ["connector-up.sh", "cdc-sample", "/connect/sample.json"]
+    restart: "no"
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      sample-migrate:
+        condition: service_completed_successfully
+      connect:
+        condition: service_healthy
+    environment:
+      CONNECT_URL: http://connect:8083
+      CONNECTOR_TIMEOUT_S: "120"
+    user: "65532:65532"
+    volumes:
+      - ../../../connect/sample.json:/connect/sample.json:ro
+
+secrets:
+  postgres_password: { file: ./.secrets/postgres_password }
+  kafka_admin: { file: ./.secrets/kafka_admin }
+  connect: { file: ./.secrets/connect }
+  connect_producer: { file: ./.secrets/connect_producer }
+  sample_owner: { file: ./.secrets/sample_owner }
+  sample_owner_scram: { file: ./.secrets/sample_owner.scram }
+  sample_app_scram: { file: ./.secrets/sample_app.scram }
+  sample_cdc: { file: ./.secrets/sample_cdc }
+  sample_cdc_scram: { file: ./.secrets/sample_cdc.scram }
+  sample_sink_owner_scram: { file: ./.secrets/sample_sink_owner.scram }
+  sample_sink_app_scram: { file: ./.secrets/sample_sink_app.scram }
+  sample_sink_cdc: { file: ./.secrets/sample_sink_cdc }
+  sample_sink_cdc_scram: { file: ./.secrets/sample_sink_cdc.scram }
+  svc-sample: { file: ./.secrets/svc-sample }
+  svc-sample-sink: { file: ./.secrets/svc-sample-sink }

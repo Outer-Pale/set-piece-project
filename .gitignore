@@ -3,3 +3,4 @@ node_modules/
 .env.dev
 .work/
 .turbo/
+platform/chain/ci/.secrets/

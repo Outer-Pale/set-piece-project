@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# The CI stand-in's Compose wrapper (plan 04-26): the host's scripts/compose, but over compose.chain.yaml.
+set -euo pipefail
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+root=$(cd "$here/../../.." && pwd)
+if [ -z "${IMAGE_INIT:-}" ]; then
+  set -a
+  # shellcheck source=/dev/null
+  . "$root/platform/images/init/pin.env"
+  set +a
+fi
+exec docker compose -p chain -f "$here/compose.chain.yaml" "$@"
