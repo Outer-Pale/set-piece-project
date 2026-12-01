@@ -89,7 +89,6 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
     enabled: true,
     organizationsEnabled: true,
     defaultSignatureAlgorithm: ACCESS_TOKEN_ALG,
-    defaultDefaultClientScopes: [ORGANIZATION_SCOPE_NAME],
     clientScopes: [edgeScope, organizationScope],
     clients: [edgeClient],
     organizations: tenants.tenants.map((t) => ({

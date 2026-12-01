@@ -79,9 +79,6 @@
       "standardFlowEnabled": true
     }
   ],
-  "defaultDefaultClientScopes": [
-    "organization"
-  ],
   "defaultSignatureAlgorithm": "RS256",
   "enabled": true,
   "organizations": [

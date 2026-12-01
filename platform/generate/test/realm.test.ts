@@ -26,7 +26,7 @@ const scopes = (r: any) => Object.fromEntries(r.clientScopes.map((s: any) => [s.
 describe('REQ-5.2 realm.json', () => {
   it.each([
     ['audience mapper', (r: any) => scopes(r)['setpiece-edge-claims'].protocolMappers.find((m: any) => m.protocolMapper === 'oidc-audience-mapper').config['included.client.audience'], 'setpiece-edge'],
-    ['organization default scope', (r: any) => r.defaultDefaultClientScopes, ['organization']],
+    ['organization default scope on the edge client', (r: any) => r.clients[0].defaultClientScopes.includes('organization'), true],
     ['organization attributes', (r: any) => scopes(r).organization.protocolMappers[0].config.addOrganizationAttributes, 'true'],
     ['at+jwt header type', (r: any) => r.clients[0].attributes['access.token.header.type.rfc9068'], 'true'],
     ['client_id claim', (r: any) => scopes(r)['setpiece-edge-claims'].protocolMappers.find((m: any) => m.config['claim.name'] === 'client_id').config['claim.name'], 'client_id'],
