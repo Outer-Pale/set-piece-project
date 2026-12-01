@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# Host data check (plan 03-14; DATA-02 to DATA-05; CONTEXT D-22, D-24). Plan 03-21 runs it on harry-msi-server
+# against the real Kong, Keycloak, edge-auth, Postgres and sample. It prints PASS or FAIL per case, never a raw
+# token or a password, and exits non-zero on any FAIL.
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/data-check <subcommand>
+
+Subcommands:
+  tenant       Another tenant's row answers 404 through Kong; the caller's own row answers 200 (DATA-02)
+  etag         GET has ETag "1"; PATCH without If-Match 428, stale 412, current 200 with ETag "2" (DATA-03)
+  idempotency  A retried POST replays status, Location and body; a changed body 422; no key 400 (DATA-04)
+  order        sample-migrate finished, with exit 0, before sample started (DATA-05)
+  readiness    sample's /readyz is 503 while the last pgmigrations row is gone, 200 after, no restart (DATA-05)
+
+The running-twin 409 is not checked here: chassis and Setpiece CI prove it (plans 03-15 and 03-20).
+
+Environment (defaults in brackets):
+  EDGE_BASE_URL            Kong's public base URL [https://localhost]
+  EDGE_CACERT              Kong's self-signed certificate, verified on every request [secrets/kong-tls.crt]
+  EDGE_TEST_PASSWORD_FILE  the test users' password file [secrets/keycloak-test-password]
+  COMPOSE                  the Compose wrapper [scripts/compose]
+  DATA_DB                  sample's database [sample]
+  PG_SUPERUSER             the Postgres superuser [postgres]
+  PG_SUPERUSER_SECRET      its password file inside the postgres container [/run/secrets/postgres_password]
+  EXAMPLES_PATH            the collection path [/v1/examples]
+EOF
+}
+
+case "${1:-}" in
+  -h | --help | help | "")
+    usage
+    exit 0
+    ;;
+  tenant | etag | idempotency | order | readiness) ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac
+sub=$1
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+base=${EDGE_BASE_URL:-https://localhost}
+# ASSUMPTION: Phase 1 is not merged (same as scripts/edge-check). The certificate name, scripts/compose
+# (plan 03-13), the superuser name and its secret name (plan 03-11) are guesses; plan 03-21 reconciles them.
+cacert=${EDGE_CACERT:-$root/secrets/kong-tls.crt}
+pwfile=${EDGE_TEST_PASSWORD_FILE:-$root/secrets/keycloak-test-password}
+compose=${COMPOSE:-$root/scripts/compose}
+db=${DATA_DB:-sample}
+su=${PG_SUPERUSER:-postgres}
+su_secret=${PG_SUPERUSER_SECRET:-/run/secrets/postgres_password}
+examples=${EXAMPLES_PATH:-/v1/examples}
+token_url=$base/realms/setpiece/protocol/openid-connect/token
+test_client=setpiece-test
+dev_user=test-dev
+# A tenant no person's token carries; the row is inserted directly (D-22). No change to tenants.yaml or the realm.
+other_tenant=11111111-1111-4111-8111-111111111111
+
+for tool in curl jq docker; do
+  command -v "$tool" >/dev/null || { echo "FAIL setup: $tool is required" >&2; exit 2; }
+done
+[ -r "$cacert" ] || { echo "FAIL setup: cannot read the Kong certificate $cacert (set EDGE_CACERT)" >&2; exit 2; }
+[ -r "$pwfile" ] || { echo "FAIL setup: cannot read the test password file $pwfile (set EDGE_TEST_PASSWORD_FILE)" >&2; exit 2; }
+[ -x "$compose" ] || { echo "FAIL setup: $compose is not executable (set COMPOSE)" >&2; exit 2; }
+
+tmp=$(mktemp -d)
+failed=0
+cleanup_sql=()
+# shellcheck disable=SC2317  # called through the EXIT trap
+cleanup() {
+  local sql
+  for sql in "${cleanup_sql[@]}"; do
+    psql_su -c "$sql" >/dev/null 2>&1 || echo "WARN cleanup failed: $sql" >&2
+  done
+  rm -rf "$tmp"
+}
+trap cleanup EXIT
+
+pass() { echo "PASS $1"; }
+fail() { echo "FAIL $1: $2" >&2; failed=1; }
+
+# Every request verifies TLS against Kong's own certificate; never -k.
+curl_edge() { curl --cacert "$cacert" "$@"; }
+
+# call <curl args...>: sets STATUS; the body is in $tmp/body and the headers in $tmp/head.
+call() {
+  rm -f "$tmp/head" "$tmp/body"
+  STATUS=$(curl_edge -sS -o "$tmp/body" -D "$tmp/head" -w '%{http_code}' "$@") || STATUS=000
+}
+# header <name>: the last value of a response header, without the line ending.
+# shellcheck disable=SC2317  # used by the subcommands added in task 2
+header() { awk -v n="$(tr '[:upper:]' '[:lower:]' <<<"$1"):" 'tolower($1) == n { sub(/^[^:]*:[[:space:]]*/, ""); v = $0 } END { sub(/\r$/, "", v); print v }' "$tmp/head"; }
+
+# The test-dev access token, fetched through Kong's public route exactly as scripts/edge-check does. The
+# password is read from the file by curl and never appears in the process list or the output.
+token() {
+  curl_edge -fsS --data-urlencode "client_id=$test_client" --data-urlencode "username=$dev_user" \
+    --data-urlencode "password@$pwfile" -d grant_type=password -d "scope=openid organization" "$token_url" | jq -er .access_token
+}
+
+# psql_su <psql args>: the superuser over TCP inside the postgres container, not the socket (Pitfall 10, so the
+# password file is really read). The password goes from the secret file into PGPASSWORD there, never out here.
+# shellcheck disable=SC2016  # the single-quoted script runs inside the container, where $0 and $1 are its arguments
+psql_su() {
+  "$compose" exec -T postgres sh -c \
+    'PGPASSWORD=$(cat "$0") exec psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$1" -d "$2" -At "${@:3}"' \
+    "$su_secret" "$su" "$db" "$@"
+}
+
+new_uuid() { cat /proc/sys/kernel/random/uuid; }
+
+cmd_tenant() {
+  local access foreign_id mine
+  access=$(token)
+  foreign_id=$(new_uuid)
+  cleanup_sql+=("delete from examples where tenant_id = '$other_tenant' and id = '$foreign_id'")
+  psql_su -c "insert into examples (tenant_id, id, version, name) values ('$other_tenant', '$foreign_id', 1, 'other-tenant')" >/dev/null
+
+  call -H "Authorization: Bearer $access" "$base$examples/$foreign_id"
+  if [ "$STATUS" != 404 ]; then
+    fail tenant "GET another tenant's row through Kong gave $STATUS, want 404"
+    return
+  fi
+
+  # ASSUMPTION: plan 03-19's template routes: POST /v1/examples with {"name"} answers 201 with {"id"}.
+  call -X POST -H "Authorization: Bearer $access" -H "Idempotency-Key: $(new_uuid)" \
+    -H 'Content-Type: application/json' -d '{"name":"data-check tenant"}' "$base$examples"
+  if [ "$STATUS" != 201 ]; then
+    fail tenant "POST an own row gave $STATUS, want 201"
+    return
+  fi
+  mine=$(jq -er .id "$tmp/body")
+  cleanup_sql+=("delete from examples where id = '$mine'")
+  call -H "Authorization: Bearer $access" "$base$examples/$mine"
+  if [ "$STATUS" != 200 ]; then
+    fail tenant "GET the caller's own row gave $STATUS, want 200"
+    return
+  fi
+  pass "tenant (another tenant's row 404, own row 200)"
+}
+
+case "$sub" in
+  tenant) cmd_tenant ;;
+  *)
+    echo "FAIL $sub: not written yet (plan 03-14 task 2)" >&2
+    failed=1
+    ;;
+esac
+exit "$failed"
