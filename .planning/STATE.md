@@ -4,11 +4,11 @@ milestone: v1.0
 current_phase: 4
 current_phase_name: Events through the outbox
 status: executing
-stopped_at: Phase 4 context gathered
-last_updated: "2026-12-01T07:52:26.420Z"
+stopped_at: Phase 5 context gathered
+last_updated: "2026-12-01T12:05:43.169Z"
 last_activity: 2026-12-01
 last_activity_desc: Phase 3 execution started
-state_head: 0811125ceb3147ae0f8e5285002a6124123827b6
+state_head: a034ab0936c78e81b402ae29c29c62d66bb115a1
 progress:
   total_phases: 7
   completed_phases: 0
@@ -70,6 +70,6 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-12-01T06:44:18.471Z
-Stopped at: Phase 4 context gathered
-Resume file: .planning/phases/04-events-through-the-outbox/04-CONTEXT.md
+Last session: 2026-12-01T12:05:42.983Z
+Stopped at: Phase 5 context gathered
+Resume file: .planning/phases/05-permissions/05-CONTEXT.md
