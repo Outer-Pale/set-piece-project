@@ -1,0 +1,25 @@
+name: pages
+
+# Publishes contracts/*/schemas as the schema site (ADR 0025, design-checkpoint 1.3 R-1, D-16). The job is the chassis
+# reusable workflow, called by full commit SHA (no tag exists for it and a branch ref is mutable). Off main it builds the
+# site and stops; only a run on refs/heads/main deploys. Pages must be enabled on this repository with source
+# "GitHub Actions" (a step for Harry, see HARRY-ACTIONS.md).
+
+on:
+  push:
+    paths:
+      - "contracts/*/schemas/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  pages:
+    uses: Outer-Pale/chassis/.github/workflows/pages.yml@d19ee71d5551eae085f1dc7f8e83cd85c985d95d # v0.1.6
+    with:
+      deploy: ${{ github.ref == 'refs/heads/main' }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
