@@ -12,7 +12,10 @@ import type { DB } from "../src/db-types.ts";
 import { openDb } from "../src/db.ts";
 import { routes } from "../src/routes/index.ts";
 import { subscriptions } from "../src/subscriptions.ts";
-import { configureFaults, faultsActive, handlerFault, onHandled } from "../src/testing/faults.ts";
+import { configureFaults, faultsActive, handlerFault, isThreeKinds, onHandled } from "../src/testing/faults.ts";
+import { FIXTURE_AUDIT_TYPE, RECORD_COMMAND_TYPE } from "../src/events/fixture.ts";
+import { InvalidCommandPayloadError } from "@outer-pale/chassis-events";
+import type { EventsTrx } from "@outer-pale/chassis-events";
 
 // D-29: every fault path is off by default and off again when /tmp/faults-off exists. The "decisions" cases need no container.
 describe("faults decisions", () => {
@@ -43,6 +46,12 @@ describe("faults decisions", () => {
     } finally {
       rmSync(dir, { recursive: true });
     }
+  });
+  it("decisions: three-kinds prefix", () => {
+    expect(isThreeKinds("three-kinds:x", true)).toBe(true);
+    expect(isThreeKinds("three-kinds:x", false)).toBe(false);
+    expect(isThreeKinds("plain", true)).toBe(false);
+    expect(isThreeKinds("fail:three-kinds:x", true)).toBe(false);
   });
   it("decisions: the subscription covers the three example types on its own topic", () => {
     expect(subscriptions).toHaveLength(1);
@@ -141,5 +150,39 @@ describe("faults against a database", () => {
     const rows = await readOutbox(pg, "sample");
     expect(rows.length).toBe(before + 1);
     expect(rows.at(-1)?.type).toBe("sample.example.created.v1");
+  });
+
+  it("three kinds in one transaction", async () => {
+    configureFaults({ faults: true });
+    const before = (await readOutbox(pg, "sample")).length;
+    const res = await create("three-kinds:x");
+    expect(res.statusCode).toBe(201);
+    const id = (res.json() as { id: string }).id;
+    const rows = (await readOutbox(pg, "sample")).slice(before);
+    expect(rows.map((r) => `${r.topic} ${r.type}`)).toEqual([
+      "ev.sample.example sample.example.created.v1",
+      `audit.sample ${FIXTURE_AUDIT_TYPE}`,
+      `cmd.sample-sink ${RECORD_COMMAND_TYPE}`,
+    ]);
+    expect(rows[1]?.ce_aggregateversion ?? null).toBeNull();
+    expect(rows[2]?.ce_subject).toBe(id);
+  });
+
+  it("command validated against the receiver", async () => {
+    const caller = { sub: "u", client_id: "c", tenant: TENANT };
+    const before = (await readOutbox(pg, "sample")).length;
+    await expect(
+      db.tx({ caller }, async (plain) => {
+        await (plain as EventsTrx<DB>).command("sample-sink", RECORD_COMMAND_TYPE, "k", { exampleId: "00000000-0000-4000-8000-000000000000" });
+      }),
+    ).rejects.toBeInstanceOf(InvalidCommandPayloadError);
+    expect((await readOutbox(pg, "sample")).length).toBe(before);
+  });
+
+  it("three-kinds is a plain create when faults are off", async () => {
+    const before = (await readOutbox(pg, "sample")).length;
+    const res = await create("three-kinds:y");
+    expect(res.statusCode).toBe(201);
+    expect((await readOutbox(pg, "sample")).length).toBe(before + 1);
   });
 });

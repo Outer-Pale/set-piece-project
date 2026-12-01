@@ -3,6 +3,7 @@ import type { ChangeResult, Trx } from "@outer-pale/chassis-db";
 import type { ConsumedMessage, EventsTrx } from "@outer-pale/chassis-events";
 import { sql } from "kysely";
 import Type from "typebox";
+import { FIXTURE_ACTION, RECORD_COMMAND_TYPE, SINK } from "../events/fixture.ts";
 
 /**
  * Test-only fault switches (CONTEXT D-29). Everything here is off unless the setting `testing.faults` is true, and only the
@@ -57,4 +58,20 @@ export async function onHandled(trx: Trx, message: ConsumedMessage): Promise<voi
 export async function undeclaredFault<T>(trx: EventsTrx<T>, created: ChangeResult, name: string): Promise<void> {
   if (!faultsActive() || !name.startsWith("undeclared:")) return;
   await trx.publish(created, "sample.example.bogus.v1", { name });
+}
+
+/** True for a name starting `three-kinds:`, and only when faults are active. */
+export function isThreeKinds(name: string, active: boolean = faultsActive()): boolean {
+  return active && name.startsWith("three-kinds:");
+}
+
+/**
+ * POST calls this after the create: a name starting `three-kinds:` also writes one audit record and one command for
+ * sample-sink in the same transaction, so the outbox holds an event, an audit and a command from one commit (E7-W-13).
+ */
+export async function threeKindsFault<T>(trx: EventsTrx<T>, created: ChangeResult, name: string): Promise<void> {
+  if (!isThreeKinds(name)) return;
+  const exampleId = (created.row as { id: string }).id;
+  await trx.audit(FIXTURE_ACTION, 1, { exampleId });
+  await trx.command(SINK, RECORD_COMMAND_TYPE, exampleId, { exampleId, note: name });
 }

@@ -5,7 +5,7 @@ import Type from "typebox";
 import type { DB } from "../db-types.ts";
 import { db, examples } from "../db.ts";
 import { exampleChanged, exampleCreated, exampleDeleted } from "../events/example.ts";
-import { undeclaredFault } from "../testing/faults.ts";
+import { threeKindsFault, undeclaredFault } from "../testing/faults.ts";
 
 const Id = Type.String({ pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" });
 const Example = Type.Object({ id: Type.String(), name: Type.String(), version: Type.Number() });
@@ -115,6 +115,7 @@ export const createExample: RouteDeclaration = {
       await undeclaredFault(trx, created, name);
       const body = show(created.row as { id: string; name: string; version: string | number | bigint });
       await trx.publish(created, exampleCreated.type, body);
+      await threeKindsFault(trx, created, name);
       reply.code(201).header("location", `/v1/examples/${body.id}`);
       setEtag(reply, body.version);
       return body;
