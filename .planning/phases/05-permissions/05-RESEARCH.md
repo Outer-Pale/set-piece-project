@@ -562,7 +562,7 @@ const revokeKey = createHash("sha256").update(canonicalJson({ key: idempotencyKe
 
 12. **OQ-12: one table or two for `permissions`.**
     - **Recommendation:** one aggregate table `relationships` (deterministic id, chassis `version`, `source_version`, `op`, tenant leading, RLS), because `trx.change` requires an aggregate row and the event numbering is the row version; the external version is a column. A second table adds nothing before OUT-5.
-    - Resolved: recommendation taken; one `relationships` aggregate table (05-24).
+    - Resolved: recommendation NOT taken; CONTEXT D-21's two-store shape is kept: `relationship_version (tenant_id, object, relation, subject, version, op)` with `tenant_id` leading the key, RLS on, written by the version-guarded upsert `on conflict … do update … where relationship_version.version < excluded.version`, plus a separate relationship aggregate whose `trx.change` publishes `ev.permissions.relationship` only when the upsert changed a row (05-24, 05-25). The locked decision wins over the recommendation.
 
 13. **OQ-13: `Db<any>` (D-25).**
     - **Recommendation:** the mechanical change at the sites found by grep (11 files) (`redrive-cli.ts`, `retry.ts`, `outside-tx.ts`, `loop.ts`, `subscribe.ts`, `metrics.ts`, `delivery.ts`, `discard.ts`, `park.ts`, `redrive.ts`, `runtime.ts`), with the API report refreshed; do not change `Db`'s default type argument.
