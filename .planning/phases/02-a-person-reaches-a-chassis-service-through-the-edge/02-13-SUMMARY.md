@@ -41,7 +41,7 @@ A verified request's `x-chassis-budget-ms` (0 included) and the route's `timeout
 
 ## Chassis delivery (Outer-Pale/chassis)
 
-- Branch `claude/02-13-deadline-pagination`, PR #11, squash-merged as `9ffb913f1d86fbe1b7ff7e2e064b1b8761397801` after `ci` was green. Branch commits: `feat(http): request deadline...` (task 1, tracer) and `7b8b818` (task 2).
+- Branch `claude/02-13-deadline-pagination`, PR #11, squash-merged as `9ffb913f1d86fbe1b7ff7e2e064b1b8761397801` after `ci` was green. Branch commits: `29b2592` (task 1, tracer) and `7b8b818` (task 2).
 - No version bump (0.1.2 is cut by 02-14); patch changeset queued.
 
 ## Checks run
