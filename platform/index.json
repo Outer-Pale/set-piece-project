@@ -1,5 +1,9 @@
 {
-  "ownedTypes": {},
+  "ownedTypes": {
+    "sample": [
+      "sample_example"
+    ]
+  },
   "senders": {
     "permissions": [
       "sample"
