@@ -1,0 +1,43 @@
+import { compose, sleep } from './target.ts';
+
+// Loki is read through `scripts/compose exec` on the observability container (design-checkpoint 4.12), because no port is
+// published to the host. The names are settings so plan 04-29 can match the real stack.
+const env = (name: string, fallback: string): string => process.env[name] ?? fallback;
+
+/** Matches a service's log stream; `{service}` is replaced. Reconcile against the real Collector labels on the host. */
+const selector = (service: string) => env('CHAIN_LOGS_SELECTOR', '{service_name="{service}"}').replaceAll('{service}', service);
+
+export interface LogQuery {
+  service: string;
+  /** A stable code such as `chassis.events.sender_mismatch`. Logs carry ids and codes, never payloads. */
+  code: string;
+  /** Epoch milliseconds: only lines at or after this are looked at. */
+  since: number;
+}
+
+/** The log lines of `service` containing `code` since the given time. Empty when there are none; throws when Loki cannot be asked. */
+export function findLogLines(q: LogQuery): string[] {
+  const container = env('CHAIN_LOGS_CONTAINER', 'lgtm');
+  const url = env('CHAIN_LOGS_URL', 'http://localhost:3100');
+  const r = compose([
+    'exec', '-T', container, 'curl', '-sS', '-G', `${url}/loki/api/v1/query_range`,
+    '--data-urlencode', `query=${selector(q.service)} |= "${q.code}"`,
+    '--data-urlencode', `start=${q.since}000000`,
+    '--data-urlencode', 'limit=100',
+  ]);
+  if (r.status !== 0) throw new Error(`Loki query failed (${r.status}): ${r.stderr.trim().slice(-300)}`);
+  const body = JSON.parse(r.stdout) as { data?: { result?: { values: [string, string][] }[] } };
+  return (body.data?.result ?? []).flatMap((s) => s.values.map((v) => v[1]));
+}
+
+/** Waits for a log line with the code; logs reach Loki after a delay (Collector batching), so this polls. */
+export async function waitForLogCode(q: LogQuery, timeoutMs = 90_000): Promise<string[]> {
+  const deadline = Date.now() + timeoutMs;
+  let last: string[] = [];
+  while (Date.now() < deadline) {
+    last = findLogLines(q);
+    if (last.length > 0) return last;
+    await sleep(2000);
+  }
+  throw new Error(`no ${q.service} log line with ${q.code} within ${timeoutMs} ms`);
+}

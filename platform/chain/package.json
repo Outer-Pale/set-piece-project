@@ -7,10 +7,12 @@
     "node": ">=26 <27"
   },
   "scripts": {
-    "test": "vitest run --project ci"
+    "test": "vitest run --project ci",
+    "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
+    "typescript": "^5.9.3",
     "vitest": "^5.1.2",
     "yaml": "^2.9.1"
   }

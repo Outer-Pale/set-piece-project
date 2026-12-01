@@ -20,8 +20,9 @@ jobs:
           node-version: 22
       - name: shellcheck and bash -n
         run: |
-          shellcheck scripts/slot-recovery scripts/test/fixtures/fake-compose
+          shellcheck scripts/slot-recovery scripts/test/fixtures/fake-compose scripts/chain-check
           bash -n scripts/slot-recovery
+          bash -n scripts/chain-check
       - name: --help names the options
         run: |
           scripts/slot-recovery --help | grep -q -e '--dry-run'

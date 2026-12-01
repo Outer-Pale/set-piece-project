@@ -1,0 +1,8 @@
+# TEST-ONLY override (plan 04-28; CONTEXT D-29, D-31). It switches sample's fault paths on (testing.faults: the `fail:`,
+# `exit:`, `undeclared:` and `three-kinds:` example names, and the testing_effects rows). scripts/chain-check applies it with
+# `-f` outside scripts/up and removes it in an EXIT trap, which recreates sample from compose.services.yaml alone. The switch
+# is deliberately absent from compose.services.yaml (`grep -c TESTING__FAULTS compose.services.yaml` prints 0).
+services:
+  sample:
+    environment:
+      TESTING__FAULTS: "true"

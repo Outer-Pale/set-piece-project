@@ -62,3 +62,36 @@ jobs:
       - name: Stop the stack
         if: always()
         run: platform/chain/ci/compose down -v
+
+  # Plan 04-28: the host project cannot run in Actions (it needs the real stack on harry-msi-server, plan 04-29), so this job
+  # checks that it type-checks and that every named clause test is listed.
+  host-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm --dir platform/chain install --frozen-lockfile
+      - name: Type-check platform/chain
+        run: pnpm --dir platform/chain exec tsc --noEmit
+      - name: List the host tests and check every clause is named
+        run: |
+          set -euo pipefail
+          pnpm --dir platform/chain exec vitest list --project host | tee host-tests.txt
+          for t in duplicate-no-second-effect poison-key-parks-alone-and-redrives-in-order missing-field-parked-on-receipt \
+            undeclared-type-refused-on-compose foreign-type-dropped-on-compose outside-transaction-on-compose \
+            process-killer-parked-at-third-delivery forged-record-dropped-with-event-code undeclared-command-sender-dropped \
+            command-target-mismatch-dropped three-kinds-delivered person-actor-in-headers connector-container-ready \
+            failed-task-restarted-by-up trace-continues-across-kafka; do
+            grep -qF "$t" host-tests.txt || { echo "missing host test: $t" >&2; exit 1; }
+          done
+      - name: The faults switch is only in the override
+        run: |
+          set -euo pipefail
+          test "$(grep -c TESTING__FAULTS compose.services.yaml)" = 0
+          grep -q 'TESTING__FAULTS' platform/chain/overrides/faults.yaml

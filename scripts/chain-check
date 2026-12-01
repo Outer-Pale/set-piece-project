@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# Host chain check (plan 04-28; EVT-01 to EVT-05; CONTEXT D-29, D-31). Plan 04-29 runs it on harry-msi-server against
+# the real stack. It switches sample's test-only fault paths on with platform/chain/overrides/faults.yaml (outside
+# scripts/up, which never applies it), runs the `host` vitest project of platform/chain, and prints PASS or FAIL per
+# test. An EXIT trap puts sample back without the override and deletes the rows the tests created, on every path. It
+# never prints a token or a password: the tests read them from files, and only test names and codes are printed.
+set -euo pipefail
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/chain-check [--list | --dry-run]
+
+  (no option)  apply the faults override to sample, run every host test, restore sample, clean up
+  --list       print the names of the host tests and exit (needs no running stack)
+  --dry-run    print each step that a run would take and exit without touching Compose
+
+Environment (defaults in brackets):
+  COMPOSE                  the Compose wrapper [scripts/compose]; it must accept `-f <file>` before the sub-command
+  EDGE_BASE_URL            Kong's public base URL [https://localhost]
+  EDGE_CACERT              Kong's self-signed certificate, verified on every request [secrets/kong-tls.crt]
+  EDGE_TEST_PASSWORD_FILE  the test users' password file [secrets/keycloak-test-password]
+  CHAIN_SAMPLE_DB          sample's database [sample]
+  CHAIN_SINK_DB            sample-sink's database [sample_sink]
+  PG_SUPERUSER             the Postgres superuser [postgres]
+  PG_SUPERUSER_SECRET      its password file inside the postgres container [/run/secrets/postgres_password]
+  CHAIN_LOGS_CONTAINER, CHAIN_LOGS_URL, CHAIN_LOGS_SELECTOR, CHAIN_TRACES_URL
+                           where the host tests read Loki and Tempo [lgtm, http://localhost:3100,
+                           {service_name="{service}"}, http://localhost:3200]
+EOF
+}
+
+mode=run
+case "${1:-}" in
+  -h | --help | help)
+    usage
+    exit 0
+    ;;
+  --list) mode=list ;;
+  --dry-run) mode=dry ;;
+  "") ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+chain=$root/platform/chain
+vitest=$chain/node_modules/.bin/vitest
+override=$chain/overrides/faults.yaml
+compose=${COMPOSE:-$root/scripts/compose}
+sample_db=${CHAIN_SAMPLE_DB:-sample}
+sink_db=${CHAIN_SINK_DB:-sample_sink}
+su=${PG_SUPERUSER:-postgres}
+su_secret=${PG_SUPERUSER_SECRET:-/run/secrets/postgres_password}
+
+[ -x "$vitest" ] || { echo "FAIL setup: $vitest is missing; run: pnpm --dir platform/chain install --frozen-lockfile" >&2; exit 2; }
+[ -r "$override" ] || { echo "FAIL setup: cannot read $override" >&2; exit 2; }
+
+if [ "$mode" = list ]; then
+  cd "$chain"
+  CHAIN_TARGET=host exec "$vitest" list --project host
+fi
+
+# One run id tags everything the tests create (example names, hand-made record keys), so the trap can delete by it.
+run_id=$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
+dry=0
+[ "$mode" = dry ] && dry=1
+
+step() { echo "STEP $*"; }
+# do_ <command...>: runs the command, or only prints it under --dry-run.
+do_() {
+  if [ "$dry" = 1 ]; then echo "  would run: $*"; else "$@"; fi
+}
+
+if [ "$dry" = 0 ]; then
+  for tool in node jq docker; do
+    command -v "$tool" >/dev/null || { echo "FAIL setup: $tool is required" >&2; exit 2; }
+  done
+  [ -x "$compose" ] || { echo "FAIL setup: $compose is not executable (set COMPOSE)" >&2; exit 2; }
+fi
+
+tmp=$(mktemp -d)
+faults_applied=0
+start_ts=
+
+# psql_su <db>: SQL on stdin, run as the superuser over TCP inside the postgres container. The password goes from the secret
+# file into PGPASSWORD there, never out here.
+# shellcheck disable=SC2016  # the single-quoted script runs inside the container, where $0, $1 and $2 are its arguments
+psql_su() {
+  "$compose" exec -T postgres sh -c \
+    'PGPASSWORD=$(cat "$0") exec psql -X -q -t -A -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$1" -d "$2"' \
+    "$su_secret" "$su" "$1"
+}
+
+# shellcheck disable=SC2317,SC2329  # called through the EXIT trap
+cleanup() {
+  local code=$?
+  trap - EXIT
+  set +e
+  if [ "$faults_applied" = 1 ]; then
+    # D-29: sample must not stay up with testing.faults on. Recreating it without -f drops the override.
+    echo "STEP restore sample without the faults override"
+    if ! "$compose" up -d --no-deps --force-recreate sample >/dev/null 2>&1; then
+      echo "FAIL cleanup: could not recreate sample without the faults override; run: $compose up -d --no-deps --force-recreate sample" >&2
+      code=1
+    fi
+    # Belt and braces for the failed-task test: the login is restored even if the test was cut short.
+    echo "alter role ${sample_db}_cdc login;" | psql_su "$sample_db" >/dev/null 2>&1 || echo "WARN cleanup: could not confirm ${sample_db}_cdc can log in" >&2
+    echo "STEP delete the rows this run created (tag $run_id)"
+    {
+      echo "delete from examples where name like '%${run_id}%';"
+      echo "delete from chassis_parked where partition_key like '%${run_id}%' or body::text like '%${run_id}%';"
+      [ -n "$start_ts" ] && echo "delete from testing_effects where handled_at >= '${start_ts}';"
+    } | psql_su "$sample_db" >/dev/null 2>&1 || echo "WARN cleanup: rows tagged $run_id may remain in $sample_db" >&2
+    echo "delete from chassis_parked where partition_key like '%${run_id}%' or body::text like '%${run_id}%';" |
+      psql_su "$sink_db" >/dev/null 2>&1 || echo "WARN cleanup: rows tagged $run_id may remain in $sink_db" >&2
+  fi
+  rm -rf "$tmp"
+  exit "$code"
+}
+trap cleanup EXIT
+
+wait_healthy() {
+  local state
+  for _ in $(seq 1 60); do
+    state=$("$compose" ps --format '{{.Health}}' sample 2>/dev/null || true)
+    [ "$state" = healthy ] && return 0
+    sleep 2
+  done
+  echo "FAIL setup: sample did not become healthy with the faults override" >&2
+  return 1
+}
+
+echo "chain-check run $run_id"
+step "record the database clock"
+if [ "$dry" = 1 ]; then
+  echo "  would run: select now() in $sample_db"
+else
+  start_ts=$(echo 'select now();' | psql_su "$sample_db")
+fi
+
+step "apply $override to sample (outside scripts/up)"
+[ "$dry" = 0 ] && faults_applied=1
+do_ "$compose" -f "$override" up -d --no-deps --force-recreate sample
+if [ "$dry" = 0 ]; then wait_healthy; fi
+
+step "run the host tests (CHAIN_TARGET=host)"
+if [ "$dry" = 1 ]; then
+  echo "  would run: vitest run --project host --reporter=json in platform/chain"
+  step "print PASS or FAIL per test"
+  exit 0
+fi
+status=0
+(
+  cd "$chain"
+  CHAIN_TARGET=host CHAIN_RUN_ID=$run_id "$vitest" run --project host --reporter=json --outputFile="$tmp/result.json" >"$tmp/vitest.out" 2>&1
+) || status=$?
+
+if [ -s "$tmp/result.json" ]; then
+  jq -r '.testResults[].assertionResults[] | "\(if .status == "passed" then "PASS" elif .status == "failed" then "FAIL" else "SKIP" end) \(.title)"' "$tmp/result.json"
+  jq -r '.testResults[].assertionResults[] | select(.status == "failed") | "  \(.title): \((.failureMessages[0] // "") | split("\n")[0] | .[0:300])"' "$tmp/result.json" >&2
+else
+  echo "FAIL run: vitest wrote no result file" >&2
+  tail -n 20 "$tmp/vitest.out" >&2
+  status=1
+fi
+exit "$status"
