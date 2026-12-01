@@ -10,11 +10,11 @@ The service chassis and service template are built in `Outer-Pale/chassis`, an e
 
 A platform whose services run on one host from a clean checkout, with identity, data, events and permissions proven end to end, so that product applications can be built on it. The walking skeleton is the proof.
 
-## Current Milestone: Walking skeleton
+## Current Milestone: v1.0 Walking skeleton
 
-**Goal:** the walking skeleton runs on the target host `harry-msi-server` and passes checkpoint scenarios S1 to S7 (gate G4, at the end of build step 9).
+**Goal:** the walking skeleton runs on the target host `harry-msi-server` and passes the skeleton's checkpoint scenarios S1, S2, S5, S6 and S7 (`epics/E01-design-the-service-chassis/notes/checkpoint-scenarios.md`; S3 and S4 come after the skeleton).
 
-**Phases:** seven, one per epic E03 to E09, in design-checkpoint §6 order. See ROADMAP.md. E01 (design) and E02 (product design) are prior work.
+**Phases:** derived by GSD from the v1.0 requirements (1 Dec 2026), not copied from the epic structure. See ROADMAP.md. The design checkpoint's §6 build plan and the epic specs are reference for ordering, risks and exit checks. E01 (design) and E02 (product design) are prior work.
 
 ## Requirements
 
@@ -24,11 +24,11 @@ A platform whose services run on one host from a clean checkout, with identity, 
 
 ### Active
 
-The 34 v1 platform requirements in REQUIREMENTS.md (HOST, WS, EDGE, DATA, EVT, AUTHZ, REL), traced to design-checkpoint §6 "Done when" and the epic specs.
+The v1.0 requirements in REQUIREMENTS.md, written as capabilities from the skeleton scenarios and the master ADRs.
 
 ### Out of Scope
 
-- Chassis code: built in `Outer-Pale/chassis`.
+- Nothing beyond what the skeleton needs from the chassis. The chassis code lives in `Outer-Pale/chassis`, but the chassis work the skeleton needs is in scope and planned inside the phases.
 - Product applications and the 16 PRD-derived product-level requirements: deferred beyond this milestone; mostly lack acceptance criteria (REQUIREMENTS.md).
 - Work after the skeleton: jobs (S3), onward tokens (S4), audit service, front end, views, first saga, GrowthBook, identity domain service.
 - Run-time install of third-party applications, multi-host, an availability target (ADR 0003, 0015).
@@ -92,10 +92,10 @@ Decisions about the roadmap itself:
 
 | Decision | Rationale | Outcome |
 |----------|-----------|---------|
-| One phase per build step or epic, E03 to E09, from design-checkpoint §6 (Harry, 30 Nov 2026) | Phases are derived from the build plan, not guessed | Pending |
-| Success criteria are the §6 "Done when" text | Keeps one source of truth | Pending |
-| Phases scoped to platform work in this repo; chassis issues listed as external dependencies | ADR 0002 | Pending |
-| Gates G1 to G4 are go/no-go stops for Harry | Overnight pipeline parks there | Pending |
+| One phase per epic, E03 to E09, from §6 (30 Nov 2026) | Copied the old epic plan | ⚠️ Revisit: replaced 1 Dec 2026 by a roadmap GSD derives from requirements |
+| Phases derived from v1.0 requirements; §6 and epic specs are reference (Harry, 1 Dec 2026) | GSD's requirements-first method | Pending |
+| Chassis work is planned inside the phase that needs it (Harry, 1 Dec 2026) | The old chassis issue lists were canceled | Pending |
+| Go/no-go stops for Harry where a phase retires a major risk | Carried from the gates G1 to G4 idea | Pending |
 | PRD requirements deferred, not mapped | Mostly lack acceptance criteria; product build comes after the skeleton | Pending |
 
 ## Evolution
@@ -103,4 +103,4 @@ Decisions about the roadmap itself:
 This document evolves at phase transitions and milestone boundaries. After each phase: move validated requirements, record new decisions, check "What This Is" still holds. After each milestone: full review.
 
 ---
-*Last updated: 2026-11-30 after initialization from ingest*
+*Last updated: 2026-12-01 at the start of milestone v1.0*

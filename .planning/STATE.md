@@ -1,8 +1,12 @@
 ---
-gsd_state_version: '1.0'
+gsd_state_version: "1.0"
+milestone: v1.0
+milestone_name: Walking skeleton
 status: planning
+last_updated: "2026-12-01T00:52:33.735Z"
+last_activity: 2026-12-01
 progress:
-  total_phases: 7
+  total_phases: 0
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -20,12 +24,10 @@ See: .planning/PROJECT.md (updated 2026-11-30)
 
 ## Current Position
 
-Phase: 1 of 7 (Prove the host)
-Plan: 0 of TBD in current phase
-Status: Ready to plan (E03 spec and plan already exist in `epics/E03-prove-the-host/notes/`)
-Last activity: 2026-11-30 - Roadmap created from ingest and design-checkpoint §6
-
-Progress: [░░░░░░░░░░] 0%
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-12-01 — Milestone v1.0 started
 
 ## Performance Metrics
 
