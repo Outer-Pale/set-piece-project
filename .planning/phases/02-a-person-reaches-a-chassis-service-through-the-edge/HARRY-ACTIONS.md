@@ -10,7 +10,13 @@ The cloud session cannot create git tags. Its proxy refuses tag pushes and tag-r
 git fetch origin && git tag v0.1.0 5b2659d3a71212c73ddd747fd2d83cfb8523d79d && git push origin v0.1.0
 ```
 
-That starts `base-image.yml`, which builds, signs and attests the chassis base image. Later tags (`v0.1.2` for plan 02-14, `v0.1.3` for plan 02-16) will be listed here with their commits as those plans reach them.
+That starts `base-image.yml`, which builds, signs and attests the chassis base image. Then:
+
+```bash
+git tag v0.1.2 486c36ae93a1978fcc6a4a198db818d625923b3d && git push origin v0.1.2
+```
+
+(chassis 0.1.2, plan 02-14; callers pin `release.yml@v0.1.2`). `v0.1.3` (plan 02-16) will be added here with its commit.
 
 Alternatively, allow tag pushes for Claude sessions in the environment's GitHub settings. Afterwards, resume plan 02-03 from its "Awaiting" list in the run log: base-image digest, cosign and imagetools checks, then Task 2 (fixture release, lint-workflows).
 
