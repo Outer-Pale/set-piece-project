@@ -24,6 +24,8 @@ This session cannot create tags, so each entry carries the tag name and the exac
 - Template v5 (plan 05-17): `git tag template-v5 a8f1d7956cf4377fa54e072c173147534eb5fe37 && git push origin template-v5` (chassis main, squash merge of PR #68; template-check run 46683122987)
 - Chassis 0.1.8 (OUT-328, the service token header fix): `git tag v0.1.8 17549568d9ffa9119a9beb463033c968d529c1b7 && git push origin v0.1.8` (chassis main, squash merge of PR #70; packages published by publish run 46707708721). Setpiece's `services` workflow now checks 0.1.8.
 - Earlier tags (`v0.1.3` to `v0.1.6`, `template-v4` and the Phase 2 and 3 ones) are listed in the earlier phases' files; `services` needs them.
+- **Done 3 Dec 2026:** Harry pushed all 13 tags (`v0.1.0`, `v0.1.2` to `v0.1.8`, `template-v1` to `template-v5`); each was checked against its SHA on GitHub. `v0.1.8` was re-pushed alone so `base-image.yml` ran (a push of more than three tags starts no workflows): run 47133391858 built, signed and attested `ghcr.io/outer-pale/chassis-base@sha256:c28435683f9605cf596c785ee8b142396a652a0198203772f6b9e1e03c23c1a4`, now public. Chassis PR #71 moved the template and the release fixture onto it.
+- Still to tag: `template-v6` at `fd28c97385b35bee86697eec33a28c6d4acdec45` (chassis main, squash merge of PR #71). Services pick it up at their next `copier update`.
 
 ## For review (one-way and costly)
 
