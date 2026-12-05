@@ -1,0 +1,118 @@
+asyncapi: 3.1.0
+channels:
+  audit.sample-sink:
+    address: audit.sample-sink
+    messages:
+      sample-sink.audit.discard.v1:
+        name: sample-sink.audit.discard.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            ceId:
+              type: string
+            kafkaOffset:
+              type: integer
+            kafkaPartition:
+              type: integer
+            partitionKey:
+              type: string
+            reason:
+              type: string
+            subscriber:
+              type: string
+            topic:
+              type: string
+          required:
+            - subscriber
+            - partitionKey
+            - topic
+            - kafkaPartition
+            - kafkaOffset
+            - ceId
+          type: object
+  cmd.sample-sink:
+    address: cmd.sample-sink
+    messages:
+      sample-sink.record.v1:
+        name: sample-sink.record.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            exampleId:
+              format: uuid
+              type: string
+            note:
+              type: string
+          required:
+            - exampleId
+            - note
+          type: object
+  ev.sample-sink.example:
+    address: ev.sample-sink.example
+    messages:
+      sample-sink.example.changed.v1:
+        name: sample-sink.example.changed.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+            version:
+              type: number
+          required:
+            - id
+            - name
+            - version
+          type: object
+      sample-sink.example.created.v1:
+        name: sample-sink.example.created.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+            version:
+              type: number
+          required:
+            - id
+            - name
+            - version
+          type: object
+      sample-sink.example.deleted.v1:
+        name: sample-sink.example.deleted.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            id:
+              type: string
+            version:
+              type: number
+          required:
+            - id
+            - version
+          type: object
+info:
+  title: sample-sink events
+  version: 1.0.0
+operations:
+  publish.audit:
+    action: send
+    channel:
+      $ref: "#/channels/audit.sample-sink"
+  publish.example:
+    action: send
+    channel:
+      $ref: "#/channels/ev.sample-sink.example"
+  receive.commands:
+    action: receive
+    channel:
+      $ref: "#/channels/cmd.sample-sink"
+  subscribe.sample-sink.commands:
+    action: receive
+    channel:
+      $ref: "#/channels/cmd.sample-sink"
+    summary: outsideTransaction subscription

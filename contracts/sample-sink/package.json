@@ -1,0 +1,14 @@
+{
+  "name": "@outer-pale/sample-sink-contract",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The contract of sample-sink: its declarations, generated and committed.",
+  "type": "module",
+  "files": [
+    "declarations.json",
+    "schemas"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  }
+}

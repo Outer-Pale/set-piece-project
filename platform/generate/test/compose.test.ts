@@ -17,6 +17,9 @@ const fixedFiles: Record<string, string> = {
   'edge-auth/clients.json': '{"routes":{}}\n',
   'kong/kong.yaml': '_format_version: "3.0"\n',
   'pg/init.sql': 'select 1;\n',
+  'kafka/init.sh': '#!/usr/bin/env bash\n',
+  'connect/sample.json': '{"name":"cdc-sample"}\n',
+  'platform/index.json': '{}\n',
 };
 const fixed = (p: string): string => fixedFiles[p]!;
 
@@ -98,6 +101,7 @@ describe('edge-auth from the platform-services table', () => {
     expect(edge.volumes).toEqual([
       { type: 'bind', source: './deploy/tenants.yaml', target: '/etc/edge-auth/tenants.yaml', read_only: true },
       { type: 'bind', source: './edge-auth/clients.json', target: '/etc/edge-auth/clients.json', read_only: true },
+      { type: 'bind', source: './platform/index.json', target: '/etc/chassis/platform/index.json', read_only: true },
     ]);
     expect(edge.secrets).toEqual([
       { source: 'edge_auth_signing_key', target: '/run/secrets/chassis/edge_auth_signing_key' },
@@ -114,8 +118,8 @@ describe('edge-auth from the platform-services table', () => {
     expect(build({ 'edge-auth/clients.json': '{"routes":{ }}\n' }).services['edge-auth'].labels['setpiece.config-hash']).not.toBe(label);
     expect(build({ 'deploy/tenants.yaml': 'tenants: [ ]\n' }).services['edge-auth'].labels['setpiece.config-hash']).not.toBe(label);
   });
-  it('gives sample no config-hash label (it mounts no generated file)', () => {
-    expect(doc.services.sample.labels).toBeUndefined();
+  it('gives sample a config-hash label over the platform index only (D-23)', () => {
+    expect(doc.services.sample.labels['setpiece.config-hash']).toMatch(/^[0-9a-f]{64}$/);
   });
   it('adds a kong override that holds only the hash of kong.yaml', () => {
     expect(Object.keys(doc.services.kong)).toEqual(['labels']);

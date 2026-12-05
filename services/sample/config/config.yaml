@@ -5,3 +5,6 @@ db:
   host: postgres
   port: 5432
   poolMax: 10
+# Test-only fault switches (D-29): off here, and off in compose.services.yaml. Only the chain test's override sets TESTING__FAULTS.
+testing:
+  faults: false

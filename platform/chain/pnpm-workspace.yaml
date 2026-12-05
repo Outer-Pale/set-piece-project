@@ -1,0 +1,5 @@
+# Standalone, like platform/generate: the chain tests import no chassis package (plan 04-26), so this package
+# needs no GitHub Packages token and is not in the root workspace.
+minimumReleaseAge: 4320
+trustPolicy: no-downgrade
+strictDepBuilds: true

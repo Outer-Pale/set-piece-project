@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "service": {
+    "name": "sample",
+    "chassisVersion": "0.1.0"
+  },
+  "http": {
+    "port": 8080,
+    "routes": [
+      {
+        "method": "GET",
+        "path": "/v1/examples/{id}",
+        "timeoutMs": 15000,
+        "auth": "internal",
+        "callers": "person",
+        "public": false,
+        "idempotent": true
+      }
+    ]
+  },
+  "uses": [],
+  "secrets": [],
+  "calls": [],
+  "database": {
+    "poolMax": 10
+  },
+  "events": {
+    "schemaBase": "https://schemas.example.test/sample",
+    "aggregates": [
+      "example"
+    ],
+    "types": [
+      {
+        "type": "sample.example.created.v1",
+        "aggregate": "example",
+        "kind": "state",
+        "major": 1,
+        "rev": 1
+      }
+    ],
+    "commands": [
+      {
+        "type": "sample.example.ping.v1",
+        "major": 1,
+        "rev": 1
+      }
+    ],
+    "audits": [],
+    "subscriptions": [
+      {
+        "subscriber": "sample.example",
+        "topic": "ev.sample.example",
+        "mode": "inTransaction",
+        "types": []
+      }
+    ],
+    "commandTargets": [],
+    "acceptsCommandsFrom": [
+      "sample-peer"
+    ]
+  }
+}

@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# Slot recovery runbook (plan 04-17; EVT-05; CONTEXT D-31; design-checkpoint 4.2 "Recovery when the slot is
+# invalidated"). Runs the four recovery steps for one service in order. Every Connect call and the slot drop go
+# through `scripts/compose exec`, so no container on services or ops is given a path to Connect's REST API (K-6).
+set -euo pipefail
+
+usage() {
+  cat <<'EOF2'
+Usage: scripts/slot-recovery <service> [--dry-run] [--force]
+
+Recovers a service whose replication slot was invalidated (wal_status lost, invalidation_reason wal_removed):
+  1. stop the connector cdc-<service> and wait for STOPPED
+  2. drop the slot cdc_<db> (when it still exists)
+  3. delete the connector's stored offsets
+  4. resume the connector and wait for RUNNING
+
+Options:
+  --dry-run   print the four steps and run nothing
+  --force     run even though the slot is not lost (forces a full re-snapshot of every retained row)
+
+Exit codes: 0 recovered, 2 usage or refused (slot still usable), 3 offsets reset refused by Connect, 4 a step failed or timed out.
+
+Environment (defaults in brackets):
+  COMPOSE                       the Compose wrapper [scripts/compose]
+  PG_SUPERUSER                  the Postgres superuser [postgres]
+  PG_SUPERUSER_SECRET           its password file inside the postgres container [/run/secrets/postgres_password]
+  SLOT_RECOVERY_POLL_INTERVAL   seconds between status polls [2]
+  SLOT_RECOVERY_POLL_MAX        status polls before giving up [30]
+
+See docs/runbooks/slot-recovery.md.
+EOF2
+}
+
+svc=""
+dry=0
+force=0
+for arg in "$@"; do
+  case "$arg" in
+    -h | --help | help)
+      usage
+      exit 0
+      ;;
+    --dry-run) dry=1 ;;
+    --force) force=1 ;;
+    -*)
+      usage >&2
+      exit 2
+      ;;
+    *)
+      if [ -n "$svc" ]; then
+        usage >&2
+        exit 2
+      fi
+      svc=$arg
+      ;;
+  esac
+done
+if [ -z "$svc" ]; then
+  usage >&2
+  exit 2
+fi
+if ! [[ "$svc" =~ ^[a-z][a-z0-9-]*$ ]]; then
+  echo "FAIL setup: service name '$svc' must match ^[a-z][a-z0-9-]*\$" >&2
+  exit 2
+fi
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+compose=${COMPOSE:-$root/scripts/compose}
+su=${PG_SUPERUSER:-postgres}
+su_secret=${PG_SUPERUSER_SECRET:-/run/secrets/postgres_password}
+interval=${SLOT_RECOVERY_POLL_INTERVAL:-2}
+poll_max=${SLOT_RECOVERY_POLL_MAX:-30}
+db=${svc//-/_}
+slot=cdc_$db
+connector=cdc-$svc
+api=http://localhost:8083/connectors/$connector
+
+if [ "$dry" = 1 ]; then
+  echo "DRY-RUN slot recovery $svc (nothing is run)"
+  echo "1. PUT $api/stop, wait for STOPPED"
+  echo "2. select pg_drop_replication_slot('$slot') when the slot exists"
+  echo "3. DELETE $api/offsets"
+  echo "4. PUT $api/resume, wait for RUNNING"
+  exit 0
+fi
+
+command -v jq >/dev/null || { echo "FAIL setup: jq is required" >&2; exit 2; }
+[ -x "$compose" ] || { echo "FAIL setup: $compose is not executable (set COMPOSE)" >&2; exit 2; }
+
+# psql_su <psql args>: the superuser over TCP inside the postgres container; the password goes from the secret
+# file into PGPASSWORD there, never out here.
+# The inner script runs under the image's sh (dash), so it is POSIX: no ${@:2}.
+# shellcheck disable=SC2016  # the single-quoted script runs inside the container, where $0 and $1 are its arguments
+psql_su() {
+  "$compose" exec -T postgres sh -c \
+    'u=$1; shift; PGPASSWORD=$(cat "$0") exec psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$u" -d postgres -At "$@"' \
+    "$su_secret" "$su" "$@"
+}
+# connect_curl <curl args>: curl inside the connect container, so the REST API stays on its own network.
+connect_curl() { "$compose" exec -T connect curl "$@"; }
+
+# wait_state <connector state>: poll the status until the connector (and, for RUNNING, every task) is in it.
+wait_state() {
+  local want=$1 i status ok
+  for ((i = 0; i < poll_max; i++)); do
+    if status=$(connect_curl -fsS "$api/status" 2>/dev/null); then
+      if [ "$want" = RUNNING ]; then
+        ok=$(jq -r '(.connector.state == "RUNNING") and ((.tasks | length) > 0) and ([.tasks[].state] | all(. == "RUNNING"))' <<<"$status" 2>/dev/null || echo false)
+      else
+        ok=$(jq -r --arg w "$want" '.connector.state == $w' <<<"$status" 2>/dev/null || echo false)
+      fi
+      [ "$ok" = true ] && return 0
+    fi
+    sleep "$interval"
+  done
+  return 1
+}
+
+row=$(psql_su -c "select wal_status || '|' || coalesce(invalidation_reason, '') from pg_replication_slots where slot_name = '$slot'")
+if [ -n "$row" ]; then
+  wal_status=${row%%|*}
+  if [ "$wal_status" != lost ] && [ "$force" != 1 ]; then
+    echo "FAIL slot $slot is $wal_status, not lost: dropping it forces a full re-snapshot; use --force to do it anyway" >&2
+    exit 2
+  fi
+fi
+
+echo "STEP 1 stop $connector"
+connect_curl -fsS -X PUT "$api/stop" >/dev/null || { echo "FAIL stop $connector" >&2; exit 4; }
+wait_state STOPPED || { echo "FAIL $connector did not reach STOPPED" >&2; exit 4; }
+
+if [ -n "$row" ]; then
+  echo "STEP 2 drop slot $slot"
+  psql_su -c "select pg_drop_replication_slot('$slot')" >/dev/null || { echo "FAIL drop slot $slot" >&2; exit 4; }
+else
+  echo "STEP 2 slot $slot is already absent"
+fi
+
+echo "STEP 3 delete offsets of $connector"
+code=$(connect_curl -sS -o /dev/null -w '%{http_code}' -X DELETE "$api/offsets") || code=000
+case "$code" in
+  2??) ;;
+  *)
+    echo "FAIL offsets reset refused ($code); see docs/runbooks/slot-recovery.md \"Fallback\"" >&2
+    exit 3
+    ;;
+esac
+
+echo "STEP 4 resume $connector"
+connect_curl -fsS -X PUT "$api/resume" >/dev/null || { echo "FAIL resume $connector" >&2; exit 4; }
+wait_state RUNNING || { echo "FAIL $connector did not reach RUNNING" >&2; exit 4; }
+echo "PASS slot recovery $svc"

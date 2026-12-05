@@ -16,6 +16,8 @@ jobs:
       IMAGE_SAMPLE: example.invalid/sample:0
       IMAGE_EDGE_AUTH: example.invalid/edge-auth:0
       IMAGE_SAMPLE_PEER: example.invalid/sample-peer:0
+      IMAGE_SAMPLE_SINK: example.invalid/sample-sink:0
+      IMAGE_INIT: example.invalid/setpiece-init@sha256:0000000000000000000000000000000000000000000000000000000000000000
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -28,13 +30,24 @@ jobs:
             echo "== docker compose config $f"
             docker compose --project-directory . -f "$BASE" -f "$f" config --quiet
           done
+      - name: config fails when IMAGE_INIT is unset (E7-G-8, T-04-42)
+        run: |
+          BASE=platform/generate/test/fixtures/compose.base.fixture.yaml
+          F=platform/generate/test/golden/compose.services.yaml
+          if env -u IMAGE_INIT docker compose --project-directory . -f "$BASE" -f "$F" config --quiet 2> .compose.err; then
+            echo "config passed without IMAGE_INIT; the connector must require the pinned init image"; exit 1
+          fi
+          cat .compose.err
+          grep -q IMAGE_INIT .compose.err || { echo "config failed, but not on IMAGE_INIT"; exit 1; }
+          docker compose --project-directory . -f "$BASE" -f "$F" config --quiet
+          echo "IMAGE_INIT is required and the set value passes"
       - name: every generated service has each hardening key
         run: |
           BASE=platform/generate/test/fixtures/compose.base.fixture.yaml
           F=platform/generate/test/golden/compose.services.yaml
           docker compose --project-directory . -f "$BASE" -f "$F" config --format json > .compose.json
-          # The services the generated file defines, read without the base. kong is a label-only override (no image), so it is skipped.
-          names=$(grep -E '^  [a-z][a-z0-9-]*:$' "$F" | tr -d ' :' | grep -vx kong)
+          # The services the generated file defines (its services: block only, not the secrets), read without the base. kong, connect and kafka-init are overrides of base services (no image), so they are skipped.
+          names=$(awk '/^services:/{f=1;next} /^[a-z]/{f=0} f' "$F" | grep -E '^  [a-z][a-z0-9-]*:$' | tr -d ' :' | grep -vx -e kong -e connect -e kafka-init)
           test -n "$names"
           for n in $names; do
             jq -e --arg n "$n" '
@@ -62,12 +75,21 @@ jobs:
           BASE=platform/generate/test/fixtures/compose.base.fixture.yaml
           F=platform/generate/test/golden/compose.services.yaml
           docker compose --project-directory . -f "$BASE" -f "$F" config --format json > .compose.json
-          names=$(grep -E '^  [a-z][a-z0-9-]*:$' "$F" | tr -d ' :' | grep -vx kong)
+          names=$(awk '/^services:/{f=1;next} /^[a-z]/{f=0} f' "$F" | grep -E '^  [a-z][a-z0-9-]*:$' | tr -d ' :' | grep -vx -e kong -e connect -e kafka-init)
           test -n "$names"
+          # Connect's REST API is unauthenticated and on data (K-6): only a <svc>-connector one-shot may join it, and it joins nothing else (T-04-41).
+          echo "$names" | grep -q -e '-connector$' || { echo "the golden has no -connector entry to check"; exit 1; }
           for n in $names; do
-            jq -e --arg n "$n" '(.services[$n].networks // {}) | has("data") | not' .compose.json > /dev/null \
-              || { echo "$n joins the data network"; exit 1; }
-            echo "data network ok: $n"
+            case "$n" in
+              *-connector)
+                jq -e --arg n "$n" '(.services[$n].networks // {}) | keys == ["data"]' .compose.json > /dev/null \
+                  || { echo "$n is not on exactly the data network"; exit 1; }
+                echo "connector on data only: $n" ;;
+              *)
+                jq -e --arg n "$n" '(.services[$n].networks // {}) | has("data") | not' .compose.json > /dev/null \
+                  || { echo "$n joins the data network"; exit 1; }
+                echo "data network ok: $n" ;;
+            esac
           done
           # The services the generated file defines must not redefine the base file's database services.
           for n in postgres openfga pg-init; do

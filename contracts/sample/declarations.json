@@ -3,6 +3,64 @@
   "database": {
     "poolMax": 10
   },
+  "events": {
+    "acceptsCommandsFrom": [],
+    "aggregates": [
+      "example"
+    ],
+    "audits": [
+      {
+        "major": 1,
+        "rev": 1,
+        "type": "sample.audit.discard.v1"
+      },
+      {
+        "major": 1,
+        "rev": 1,
+        "type": "sample.audit.fixture.v1"
+      }
+    ],
+    "commandTargets": [
+      "sample-sink"
+    ],
+    "commands": [],
+    "schemaBase": "https://outer-pale.github.io/set-piece-project",
+    "subscriptions": [
+      {
+        "mode": "inTransaction",
+        "subscriber": "sample.example",
+        "topic": "ev.sample.example",
+        "types": [
+          "sample.example.created.v1",
+          "sample.example.changed.v1",
+          "sample.example.deleted.v1"
+        ]
+      }
+    ],
+    "types": [
+      {
+        "aggregate": "example",
+        "kind": "state",
+        "major": 1,
+        "rev": 1,
+        "type": "sample.example.created.v1"
+      },
+      {
+        "aggregate": "example",
+        "kind": "state",
+        "major": 1,
+        "rev": 1,
+        "type": "sample.example.changed.v1"
+      },
+      {
+        "aggregate": "example",
+        "kind": "state",
+        "major": 1,
+        "rev": 1,
+        "type": "sample.example.deleted.v1"
+      }
+    ]
+  },
   "http": {
     "port": 8080,
     "routes": [
@@ -41,13 +99,22 @@
         "path": "/v1/examples/{id}",
         "public": false,
         "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "DELETE",
+        "path": "/v1/examples/{id}",
+        "public": false,
+        "timeoutMs": 15000
       }
     ]
   },
   "schemaVersion": 1,
   "secrets": [],
   "service": {
-    "chassisVersion": "0.1.5",
+    "chassisVersion": "0.1.6",
     "name": "sample"
   },
   "uses": []

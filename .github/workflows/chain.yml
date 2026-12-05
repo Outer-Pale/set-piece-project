@@ -1,0 +1,97 @@
+name: chain
+
+# The CI chain job (plan 04-26; CONTEXT D-04, D-31): the generated connector against real Postgres 18, Kafka 4.4 and
+# Debezium Connect 3.7, clause by clause. It runs platform/chain/ci/compose.chain.yaml, a test-only stand-in for
+# Phase 1's compose.base.yaml, which is not on this branch. It installs no chassis package (platform/chain is
+# standalone), so it needs only GITHUB_TOKEN to pull the signed init image from GHCR.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  chain:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+    env:
+      CHAIN_TARGET: ci
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Pull the signed init image (IMAGE_INIT from platform/images/init/pin.env)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          set -a; . platform/images/init/pin.env; set +a
+          docker pull "$IMAGE_INIT"
+      - run: pnpm --dir platform/generate install --frozen-lockfile
+      - run: pnpm --dir platform/chain install --frozen-lockfile
+      - name: Write the stand-in's secrets (git-ignored)
+        run: bash platform/chain/ci/secrets-init.sh
+      - name: Bring up Postgres, Kafka, kafka-init and Connect
+        run: |
+          set -euo pipefail
+          # depends_on conditions order the one-shots (pg-init-services, kafka-init-base, kafka-init) before Connect.
+          platform/chain/ci/compose up -d connect
+      - name: Put the generated connector through connector-up.sh until RUNNING
+        run: platform/chain/ci/compose run --rm -T sample-connector
+      - name: Stack memory
+        run: docker stats --no-stream
+      - name: Connector-level clauses
+        run: pnpm --dir platform/chain exec vitest run --project ci --reporter=verbose
+      - name: Stack memory after the tests
+        if: always()
+        run: docker stats --no-stream
+      - name: Container logs
+        if: failure()
+        run: platform/chain/ci/compose logs --no-color --tail 300
+      - name: Stop the stack
+        if: always()
+        run: platform/chain/ci/compose down -v
+
+  # Plan 04-28: the host project cannot run in Actions (it needs the real stack on harry-msi-server, plan 04-29), so this job
+  # checks that it type-checks and that every named clause test is listed.
+  host-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: pnpm --dir platform/chain install --frozen-lockfile
+      - name: Type-check platform/chain
+        run: pnpm --dir platform/chain exec tsc --noEmit
+      - name: List the host tests and check every clause is named
+        run: |
+          set -euo pipefail
+          pnpm --dir platform/chain exec vitest list --project host | tee host-tests.txt
+          for t in duplicate-no-second-effect poison-key-parks-alone-and-redrives-in-order missing-field-parked-on-receipt \
+            undeclared-type-refused-on-compose foreign-type-dropped-on-compose outside-transaction-on-compose \
+            process-killer-parked-at-third-delivery forged-record-dropped-with-event-code undeclared-command-sender-dropped \
+            command-target-mismatch-dropped three-kinds-delivered person-actor-in-headers connector-container-ready \
+            failed-task-restarted-by-up trace-continues-across-kafka; do
+            grep -qF "$t" host-tests.txt || { echo "missing host test: $t" >&2; exit 1; }
+          done
+      - name: The faults switch is only in the override
+        run: |
+          set -euo pipefail
+          test "$(grep -c TESTING__FAULTS compose.services.yaml)" = 0
+          grep -q 'TESTING__FAULTS' platform/chain/overrides/faults.yaml

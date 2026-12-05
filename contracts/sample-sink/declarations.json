@@ -1,0 +1,120 @@
+{
+  "calls": [],
+  "database": {
+    "poolMax": 10
+  },
+  "events": {
+    "acceptsCommandsFrom": [
+      "sample"
+    ],
+    "aggregates": [
+      "example"
+    ],
+    "audits": [
+      {
+        "major": 1,
+        "rev": 1,
+        "type": "sample-sink.audit.discard.v1"
+      }
+    ],
+    "commandTargets": [],
+    "commands": [
+      {
+        "major": 1,
+        "rev": 1,
+        "type": "sample-sink.record.v1"
+      }
+    ],
+    "schemaBase": "https://outer-pale.github.io/set-piece-project",
+    "subscriptions": [
+      {
+        "mode": "outsideTransaction",
+        "subscriber": "sample-sink.commands",
+        "topic": "cmd.sample-sink",
+        "types": [
+          "sample-sink.record.v1"
+        ]
+      }
+    ],
+    "types": [
+      {
+        "aggregate": "example",
+        "kind": "state",
+        "major": 1,
+        "rev": 1,
+        "type": "sample-sink.example.created.v1"
+      },
+      {
+        "aggregate": "example",
+        "kind": "state",
+        "major": 1,
+        "rev": 1,
+        "type": "sample-sink.example.changed.v1"
+      },
+      {
+        "aggregate": "example",
+        "kind": "state",
+        "major": 1,
+        "rev": 1,
+        "type": "sample-sink.example.deleted.v1"
+      }
+    ]
+  },
+  "http": {
+    "port": 8080,
+    "routes": [
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "GET",
+        "path": "/v1/sink/examples",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "GET",
+        "path": "/v1/sink/examples/{id}",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "POST",
+        "path": "/v1/sink/examples",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "PATCH",
+        "path": "/v1/sink/examples/{id}",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "DELETE",
+        "path": "/v1/sink/examples/{id}",
+        "public": false,
+        "timeoutMs": 15000
+      }
+    ]
+  },
+  "schemaVersion": 1,
+  "secrets": [],
+  "service": {
+    "chassisVersion": "0.1.6",
+    "name": "sample-sink"
+  },
+  "uses": []
+}

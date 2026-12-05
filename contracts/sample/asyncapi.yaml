@@ -1,0 +1,107 @@
+asyncapi: 3.1.0
+channels:
+  audit.sample:
+    address: audit.sample
+    messages:
+      sample.audit.discard.v1:
+        name: sample.audit.discard.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            ceId:
+              type: string
+            kafkaOffset:
+              type: integer
+            kafkaPartition:
+              type: integer
+            partitionKey:
+              type: string
+            reason:
+              type: string
+            subscriber:
+              type: string
+            topic:
+              type: string
+          required:
+            - subscriber
+            - partitionKey
+            - topic
+            - kafkaPartition
+            - kafkaOffset
+            - ceId
+          type: object
+      sample.audit.fixture.v1:
+        name: sample.audit.fixture.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            exampleId:
+              type: string
+          required:
+            - exampleId
+          type: object
+  ev.sample.example:
+    address: ev.sample.example
+    messages:
+      sample.example.changed.v1:
+        name: sample.example.changed.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+            version:
+              type: number
+          required:
+            - id
+            - name
+            - version
+          type: object
+      sample.example.created.v1:
+        name: sample.example.created.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            id:
+              type: string
+            name:
+              type: string
+            version:
+              type: number
+          required:
+            - id
+            - name
+            - version
+          type: object
+      sample.example.deleted.v1:
+        name: sample.example.deleted.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            id:
+              type: string
+            version:
+              type: number
+          required:
+            - id
+            - version
+          type: object
+info:
+  title: sample events
+  version: 1.0.0
+operations:
+  publish.audit:
+    action: send
+    channel:
+      $ref: "#/channels/audit.sample"
+  publish.example:
+    action: send
+    channel:
+      $ref: "#/channels/ev.sample.example"
+  subscribe.sample.example:
+    action: receive
+    channel:
+      $ref: "#/channels/ev.sample.example"
+    summary: inTransaction subscription

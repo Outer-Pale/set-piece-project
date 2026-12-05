@@ -1,5 +1,15 @@
 {
   "routes": {
+    "DELETE /v1/examples/{id}": {
+      "callers": "person",
+      "service": "sample",
+      "timeoutMs": 15000
+    },
+    "DELETE /v1/sink/examples/{id}": {
+      "callers": "person",
+      "service": "sample-sink",
+      "timeoutMs": 15000
+    },
     "GET /v1/examples": {
       "callers": "person",
       "service": "sample",
@@ -10,14 +20,34 @@
       "service": "sample",
       "timeoutMs": 15000
     },
+    "GET /v1/sink/examples": {
+      "callers": "person",
+      "service": "sample-sink",
+      "timeoutMs": 15000
+    },
+    "GET /v1/sink/examples/{id}": {
+      "callers": "person",
+      "service": "sample-sink",
+      "timeoutMs": 15000
+    },
     "PATCH /v1/examples/{id}": {
       "callers": "person",
       "service": "sample",
       "timeoutMs": 15000
     },
+    "PATCH /v1/sink/examples/{id}": {
+      "callers": "person",
+      "service": "sample-sink",
+      "timeoutMs": 15000
+    },
     "POST /v1/examples": {
       "callers": "person",
       "service": "sample",
+      "timeoutMs": 15000
+    },
+    "POST /v1/sink/examples": {
+      "callers": "person",
+      "service": "sample-sink",
       "timeoutMs": 15000
     }
   },

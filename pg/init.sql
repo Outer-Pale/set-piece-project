@@ -22,4 +22,25 @@ select format('grant usage on schema public to %I, %I', 'sample_app', 'sample_cd
 select format('alter default privileges for role %I in schema public grant select, insert, update, delete on tables to %I', 'sample_owner', 'sample_app') \gexec
 select format('alter default privileges for role %I in schema public grant usage, select on sequences to %I', 'sample_owner', 'sample_app') \gexec
 \c postgres
+-- sample-sink (database sample_sink, poolMax 10)
+\set owner_scram `cat /run/secrets/pg-init/sample_sink_owner.scram`
+\set app_scram `cat /run/secrets/pg-init/sample_sink_app.scram`
+\set cdc_scram `cat /run/secrets/pg-init/sample_sink_cdc.scram`
+select format('create role %I login', r) from unnest(array['sample_sink_owner', 'sample_sink_app']) r
+  where not exists (select 1 from pg_roles where rolname = r) \gexec
+select format('create role %I login replication', 'sample_sink_cdc')
+  where not exists (select 1 from pg_roles where rolname = 'sample_sink_cdc') \gexec
+select format('alter role %I password %L', 'sample_sink_owner', :'owner_scram') \gexec
+select format('alter role %I password %L', 'sample_sink_app', :'app_scram') \gexec
+select format('alter role %I password %L', 'sample_sink_cdc', :'cdc_scram') \gexec
+select format('create database %I owner %I', 'sample_sink', 'sample_sink_owner')
+  where not exists (select 1 from pg_database where datname = 'sample_sink') \gexec
+select format('revoke all on database %I from public', 'sample_sink') \gexec
+select format('grant connect on database %I to %I, %I', 'sample_sink', 'sample_sink_app', 'sample_sink_cdc') \gexec
+\c sample_sink
+revoke all on schema public from public;
+select format('grant usage on schema public to %I, %I', 'sample_sink_app', 'sample_sink_cdc') \gexec
+select format('alter default privileges for role %I in schema public grant select, insert, update, delete on tables to %I', 'sample_sink_owner', 'sample_sink_app') \gexec
+select format('alter default privileges for role %I in schema public grant usage, select on sequences to %I', 'sample_sink_owner', 'sample_sink_app') \gexec
+\c postgres
 select pg_reload_conf();
