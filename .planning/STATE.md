@@ -1,14 +1,14 @@
 ---
 gsd_state_version: "1.0"
 milestone: v1.0
-current_phase: 4
-current_phase_name: Events through the outbox
+current_phase: 5
+current_phase_name: Permissions
 status: executing
-stopped_at: Phase 4 context gathered
-last_updated: "2026-12-01T07:52:26.420Z"
+stopped_at: Phase 5 shipped as draft PR #25; waiting for Harry
+last_updated: "2026-12-01T13:09:00.470Z"
 last_activity: 2026-12-01
 last_activity_desc: Phase 3 execution started
-state_head: 0811125ceb3147ae0f8e5285002a6124123827b6
+state_head: 1742cf2a367a689690b46b57305248900ab174b4
 progress:
   total_phases: 7
   completed_phases: 0
@@ -24,14 +24,14 @@ milestone_name: Walking skeleton
 See: .planning/PROJECT.md (updated 2026-12-01)
 
 **Core value:** Services run on one host from a clean checkout, with identity, data, events and permissions proven end to end.
-**Current focus:** Phase 3 — Tenant-scoped data
+**Current focus:** Phase 5 — Permissions (in review)
 
 ## Current Position
 
-Phase: 4 (Events through the outbox) — READY TO EXECUTE
-Plan: 1 of 22
-Status: Ready to execute
-Last activity: 2026-12-01 — Phase 3 execution started
+Phase: 5 (Permissions) — IN REVIEW (draft PR Outer-Pale/set-piece-project#25)
+Plan: 31 of 37 done (05-01 to 05-30, 05-33, plus the bug fix OUT-328); 05-31 and 05-32 wait for Harry; 05-34 to 05-37 blocked on AUTHZ-05
+Status: Waiting for Harry (host run, rulings, D-13 grant, tags)
+Last activity: 2026-12-01 — Phase 5 shipped as a draft PR
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -70,6 +70,6 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-12-01T06:44:18.471Z
-Stopped at: Phase 4 context gathered
-Resume file: .planning/phases/04-events-through-the-outbox/04-CONTEXT.md
+Last session: 2026-12-01T12:05:42.983Z
+Stopped at: Phase 5 shipped as draft PR #25; 05-31 and 05-32 wait for Harry
+Resume file: .planning/phases/05-permissions/HARRY-ACTIONS.md

@@ -20,6 +20,15 @@
         "path": "/.well-known/jwks.json",
         "public": false,
         "timeoutMs": 2000
+      },
+      {
+        "auth": "none-internal",
+        "callers": "service",
+        "idempotent": false,
+        "method": "POST",
+        "path": "/v1/service-tokens",
+        "public": false,
+        "timeoutMs": 2000
       }
     ]
   },
@@ -28,7 +37,7 @@
     "edge_auth_signing_key"
   ],
   "service": {
-    "chassisVersion": "0.1.6",
+    "chassisVersion": "0.1.8",
     "name": "edge-auth"
   },
   "uses": []

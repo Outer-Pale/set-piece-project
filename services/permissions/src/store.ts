@@ -1,0 +1,119 @@
+import { createHash } from "node:crypto";
+import type { Db, TxContext } from "@outer-pale/chassis-db";
+import type { EventsTrx } from "@outer-pale/chassis-events";
+import { sql, type Kysely } from "kysely";
+import type { DB } from "./db-types.ts";
+import { relationships } from "./db.ts";
+import { relationshipGranted, relationshipRevoked } from "./events/relationship.ts";
+
+/** One relationship: the OpenFGA tuple without its operation. */
+export interface RelationshipKey {
+  readonly object: string;
+  readonly relation: string;
+  /** The tuple's user, for example `user:<id>`. */
+  readonly subject: string;
+}
+
+/** What the version store holds for a relationship: the last version applied and whether it was a grant or a revoke. */
+export interface StoredOp {
+  readonly version: number;
+  readonly op: "grant" | "revoke";
+}
+
+export type RelationshipWrite = RelationshipKey & StoredOp;
+
+/**
+ * The namespace of the relationship aggregate's ids (UUID v5 of `object|relation|subject`). Permanent: changing it would
+ * give every existing relationship a second aggregate.
+ */
+export const RELATIONSHIP_NAMESPACE = "0b6f2f0e-6c1d-4b8e-9a51-3c7e5d2a9f40";
+
+/** UUID v5 (RFC 9562 5.5) of `object|relation|subject` in {@link RELATIONSHIP_NAMESPACE}. */
+export function relationshipId(key: RelationshipKey): string {
+  const hash = createHash("sha1")
+    .update(Buffer.from(RELATIONSHIP_NAMESPACE.replaceAll("-", ""), "hex"))
+    .update(`${key.object}|${key.relation}|${key.subject}`, "utf8")
+    .digest();
+  const b = hash.subarray(0, 16);
+  b[6] = (b[6]! & 0x0f) | 0x50;
+  b[8] = (b[8]! & 0x3f) | 0x80;
+  const h = b.toString("hex");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+
+/**
+ * The version-guarded upsert (D-21; design-checkpoint 4.5b step 2): it writes the row only when there is none or the
+ * stored version is older, and returns the version only when it wrote. The tenant comes from the transaction's
+ * `chassis.tenant_id`, so row-level security applies.
+ */
+export function versionUpsert(qb: Kysely<DB>, w: RelationshipWrite) {
+  return qb
+    .insertInto("relationship_version")
+    .values({
+      tenant_id: sql<string>`current_setting('chassis.tenant_id')`,
+      object: w.object,
+      relation: w.relation,
+      subject: w.subject,
+      version: w.version,
+      op: w.op,
+    })
+    .onConflict((oc) =>
+      oc
+        .columns(["tenant_id", "object", "relation", "subject"])
+        .doUpdateSet({ version: (eb) => eb.ref("excluded.version"), op: (eb) => eb.ref("excluded.op") })
+        .where((eb) => eb("relationship_version.version", "<", eb.ref("excluded.version"))),
+    )
+    .returning(["version"]);
+}
+
+const isUniqueViolation = (e: unknown): boolean => (e as { code?: unknown } | null)?.code === "23505";
+
+async function storeOnce(db: Db<DB>, ctx: TxContext, w: RelationshipWrite): Promise<{ changed: boolean }> {
+  return db.tx(ctx, async (plain) => {
+    // createDb does not carry the extension's types, so the handle is cast to the one that has `publish`.
+    const trx = plain as EventsTrx<DB>;
+    const written = await versionUpsert(trx, w).executeTakeFirst();
+    // Not newer than what is stored: nothing changes and nothing is published.
+    if (written === undefined) return { changed: false };
+    const id = relationshipId(w);
+    const existing = await trx.selectFrom("relationships").select("version").where("id", "=", id).executeTakeFirst();
+    const result =
+      existing === undefined
+        ? await trx.create(relationships, { id, object: w.object, relation: w.relation, subject: w.subject })
+        : await trx.change(relationships, id, Number(existing.version), () => ({}));
+    const type = w.op === "grant" ? relationshipGranted.type : relationshipRevoked.type;
+    await trx.publish(result, type, { object: w.object, relation: w.relation, subject: w.subject, version: w.version });
+    return { changed: true };
+  });
+}
+
+/**
+ * Stores a grant or a revoke in one transaction (D-21; design-checkpoint 4.5b steps 2 to 4, without the lock, which is
+ * AUTHZ-05): the version-guarded upsert on `relationship_version`, then, only when it changed a row, a change of the
+ * relationship aggregate with one `permissions.relationship.granted.v1` or `.revoked.v1` event carrying the actor of `ctx`.
+ * An older or equal version changes nothing. It never calls OpenFGA: {@link applyStored} does that after commit.
+ * Two first writes of one relationship can race on the aggregate's insert; the loser retries the whole transaction once.
+ */
+export async function storeRelationship(db: Db<DB>, ctx: TxContext, w: RelationshipWrite): Promise<{ changed: boolean }> {
+  try {
+    return await storeOnce(db, ctx, w);
+  } catch (e) {
+    if (!isUniqueViolation(e)) throw e;
+    return storeOnce(db, ctx, w);
+  }
+}
+
+/** Reads the stored `(version, op)` of a relationship in the caller's tenant, in its own short transaction. */
+export async function readStored(db: Db<DB>, ctx: TxContext, key: RelationshipKey): Promise<StoredOp | undefined> {
+  const row = await db.tx(ctx, (trx) =>
+    trx
+      .selectFrom("relationship_version")
+      .select(["version", "op"])
+      .where("object", "=", key.object)
+      .where("relation", "=", key.relation)
+      .where("subject", "=", key.subject)
+      .executeTakeFirst(),
+  );
+  if (row === undefined) return undefined;
+  return { version: Number(row.version), op: row.op === "revoke" ? "revoke" : "grant" };
+}

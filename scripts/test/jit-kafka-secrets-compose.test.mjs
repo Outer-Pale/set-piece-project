@@ -24,7 +24,7 @@ test('kafka-secrets writes exactly the svc-* secret files the committed compose.
       return name;
     })
     .sort();
-  assert.deepEqual(wanted, ['svc-sample', 'svc-sample-sink']);
+  assert.deepEqual(wanted, ['svc-permissions', 'svc-sample', 'svc-sample-sink']);
   const secrets = mkdtempSync(join(tmpdir(), 'jit-kafkasecrets-'));
   try {
     assert.deepEqual(kafkaSecrets({ secrets, root }).sort(), wanted);

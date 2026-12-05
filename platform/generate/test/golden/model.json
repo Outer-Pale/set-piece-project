@@ -1,0 +1,191 @@
+{
+  "conditions": {},
+  "schema_version": "1.2",
+  "type_definitions": [
+    {
+      "metadata": {
+        "module": "base",
+        "source_info": {
+          "file": "base.fga"
+        }
+      },
+      "relations": {},
+      "type": "app"
+    },
+    {
+      "metadata": {
+        "module": "base",
+        "relations": {
+          "tenant": {
+            "directly_related_user_types": [
+              {
+                "type": "tenant"
+              }
+            ]
+          }
+        },
+        "source_info": {
+          "file": "base.fga"
+        }
+      },
+      "relations": {
+        "tenant": {
+          "this": {}
+        }
+      },
+      "type": "floor"
+    },
+    {
+      "metadata": {
+        "module": "sample",
+        "relations": {
+          "can_change": {
+            "directly_related_user_types": []
+          },
+          "can_read": {
+            "directly_related_user_types": []
+          },
+          "can_share": {
+            "directly_related_user_types": []
+          },
+          "owner": {
+            "directly_related_user_types": [
+              {
+                "type": "user"
+              }
+            ]
+          },
+          "tenant": {
+            "directly_related_user_types": [
+              {
+                "type": "tenant"
+              }
+            ]
+          },
+          "viewer": {
+            "directly_related_user_types": [
+              {
+                "type": "user"
+              }
+            ]
+          }
+        },
+        "source_info": {
+          "file": "modules/sample.fga"
+        }
+      },
+      "relations": {
+        "can_change": {
+          "computedUserset": {
+            "relation": "owner"
+          }
+        },
+        "can_read": {
+          "union": {
+            "child": [
+              {
+                "computedUserset": {
+                  "relation": "owner"
+                }
+              },
+              {
+                "computedUserset": {
+                  "relation": "viewer"
+                }
+              }
+            ]
+          }
+        },
+        "can_share": {
+          "computedUserset": {
+            "relation": "owner"
+          }
+        },
+        "owner": {
+          "this": {}
+        },
+        "tenant": {
+          "this": {}
+        },
+        "viewer": {
+          "this": {}
+        }
+      },
+      "type": "sample_example"
+    },
+    {
+      "metadata": {
+        "module": "sample_sink",
+        "relations": {
+          "can_read": {
+            "directly_related_user_types": []
+          },
+          "owner": {
+            "directly_related_user_types": [
+              {
+                "type": "user"
+              }
+            ]
+          },
+          "tenant": {
+            "directly_related_user_types": [
+              {
+                "type": "tenant"
+              }
+            ]
+          }
+        },
+        "source_info": {
+          "file": "modules/sample-sink.fga"
+        }
+      },
+      "relations": {
+        "can_read": {
+          "computedUserset": {
+            "relation": "owner"
+          }
+        },
+        "owner": {
+          "this": {}
+        },
+        "tenant": {
+          "this": {}
+        }
+      },
+      "type": "sample_sink_item"
+    },
+    {
+      "metadata": {
+        "module": "base",
+        "relations": {
+          "member": {
+            "directly_related_user_types": [
+              {
+                "type": "user"
+              }
+            ]
+          }
+        },
+        "source_info": {
+          "file": "base.fga"
+        }
+      },
+      "relations": {
+        "member": {
+          "this": {}
+        }
+      },
+      "type": "tenant"
+    },
+    {
+      "metadata": {
+        "module": "base",
+        "source_info": {
+          "file": "base.fga"
+        }
+      },
+      "relations": {},
+      "type": "user"
+    }
+  ]
+}

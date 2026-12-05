@@ -1,0 +1,171 @@
+components:
+  schemas:
+    Problem:
+      properties:
+        code:
+          type: string
+        detail:
+          type: string
+        errors:
+          items:
+            properties:
+              detail:
+                type: string
+              pointer:
+                type: string
+            required:
+              - pointer
+              - detail
+            type: object
+          type: array
+        instance:
+          type: string
+        retryable:
+          type: boolean
+        status:
+          type: integer
+        title:
+          type: string
+        type:
+          format: uri
+          pattern: ^https:\/\/outer-pale\.github\.io\/set-piece-project\/problems\/
+          type: string
+      required:
+        - type
+        - title
+        - status
+        - code
+        - retryable
+      type: object
+info:
+  title: permissions
+  version: 1.0.0
+openapi: 3.1.0
+paths:
+  /v1/grants:
+    post:
+      operationId: postV1Grants
+      requestBody:
+        content:
+          application/json:
+            schema:
+              description: The body chassis-authz sends to permissions' POST /v1/grants after commit, with a service-context token (D-13, D-16). The same fields as permissions.grant.v1; `onBehalfOf` (the person, a UUID) is read and removed by chassis-http before the body is validated on a route that declares acceptsOnBehalfOf (05-07), so a route validating with this schema never sees it.
+              properties:
+                actor:
+                  properties:
+                    id:
+                      maxLength: 512
+                      minLength: 1
+                      type: string
+                    type:
+                      maxLength: 64
+                      minLength: 1
+                      type: string
+                  required:
+                    - type
+                    - id
+                  type: object
+                object:
+                  maxLength: 256
+                  minLength: 3
+                  pattern: ^[^:#@\s]+:[^#@\s]+$
+                  type: string
+                onBehalfOf:
+                  format: uuid
+                  type: string
+                relation:
+                  maxLength: 50
+                  minLength: 1
+                  pattern: ^[^:#@\s]+$
+                  type: string
+                user:
+                  maxLength: 512
+                  minLength: 3
+                  pattern: ^[^:#\s]+:[^#\s]+$
+                  type: string
+                version:
+                  minimum: 1
+                  type: integer
+              required:
+                - object
+                - relation
+                - user
+                - version
+              title: POST /v1/grants body
+              type: object
+        required: true
+      responses:
+        "204":
+          description: No content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Problem
+  /v1/revokes:
+    post:
+      operationId: postV1Revokes
+      requestBody:
+        content:
+          application/json:
+            schema:
+              additionalProperties: false
+              description: The body chassis-authz sends to permissions' POST /v1/revokes before the request's transaction opens, with a service-context token (D-14, D-16). `version` is the row's stored version plus one, never taken from If-Match; `key` is sha256 of the canonical JSON of the request's Idempotency-Key, the object, the relation and the subject, so a retried request sends an identical revoke. `onBehalfOf` (the person, a UUID) is read and removed by chassis-http before the body is validated on a route that declares acceptsOnBehalfOf (05-07).
+              properties:
+                actor:
+                  properties:
+                    id:
+                      maxLength: 512
+                      minLength: 1
+                      type: string
+                    type:
+                      maxLength: 64
+                      minLength: 1
+                      type: string
+                  required:
+                    - type
+                    - id
+                  type: object
+                key:
+                  pattern: ^[0-9a-f]{64}$
+                  type: string
+                object:
+                  maxLength: 256
+                  minLength: 3
+                  pattern: ^[^:#@\s]+:[^#@\s]+$
+                  type: string
+                onBehalfOf:
+                  format: uuid
+                  type: string
+                relation:
+                  maxLength: 50
+                  minLength: 1
+                  pattern: ^[^:#@\s]+$
+                  type: string
+                user:
+                  maxLength: 512
+                  minLength: 3
+                  pattern: ^[^:#\s]+:[^#\s]+$
+                  type: string
+                version:
+                  minimum: 2
+                  type: integer
+              required:
+                - object
+                - relation
+                - user
+                - version
+                - key
+              title: POST /v1/revokes body
+              type: object
+        required: true
+      responses:
+        "204":
+          description: No content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Problem

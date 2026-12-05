@@ -2,7 +2,7 @@ name: init-image
 
 on:
   push:
-    branches: [main, claude/out-197-phase-4]
+    branches: [main, claude/out-197-phase-4, claude/out-198-phase-5]
     paths:
       - platform/images/init/**
       - .github/workflows/init-image.yml
@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-      - run: shellcheck platform/images/init/connector-up.sh
+      - run: shellcheck platform/images/init/connector-up.sh platform/images/init/fga-init.sh
       - run: node --test platform/images/init/test/ scripts/test/env-dev-init-image.test.mjs
 
   image:

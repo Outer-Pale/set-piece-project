@@ -3,17 +3,25 @@ import { createChassisLogger, createLifecycle } from "@outer-pale/chassis-core";
 import { createIdempotencyStore, migrate, type Db } from "@outer-pale/chassis-db";
 import type { EventsTrx } from "@outer-pale/chassis-events";
 import { http } from "@outer-pale/chassis-http";
-import { conformance, TEST_ISSUER, type ConformanceConnection, type EventProbeContext } from "@outer-pale/chassis-testing";
+import { conformance, TENANT_A, TEST_ISSUER, type ConformanceConnection, type EventProbeContext } from "@outer-pale/chassis-testing";
+import { EXAMPLE_TYPE, registration } from "../src/authz.ts";
 import type { DB } from "../src/db-types.ts";
 import { db as serviceDb, examples, openDb } from "../src/db.ts";
 import { exampleCreated } from "../src/events/example.ts";
 import { routes } from "../src/routes/index.ts";
+import { startAuthzRig, type AuthzRig } from "./authz-rig.ts";
 
 const serviceDir = fileURLToPath(new URL("..", import.meta.url));
 const chassisMigrationsDir = fileURLToPath(new URL("../node_modules/@outer-pale/chassis-db/migrations", import.meta.url));
 const settings = (c: ConformanceConnection) => ({ host: c.host, port: c.port, poolMax: 2, connectTimeoutMs: 5000, idleInTransactionTimeoutMs: 20000, defaultStatementTimeoutMs: 10000 });
 
 let db: Db<DB> | undefined;
+// The rig build() starts; the authz checks read its fake OpenFGA's request log.
+let rig: AuthzRig | undefined;
+
+// The person the suite's tokens name (the test minter's default subject). The suite seeds its rows straight into the table,
+// so no grant was made for them: build() lets that person read tenant A's seeded rows in the fake OpenFGA.
+const SUITE_PERSON = "user:11111111-1111-4111-8111-111111111111";
 
 // The events checks run the service's own code: its db(), its aggregate and its declared event, in a db.tx that carries the
 // caller the suite names (D-32). createDb does not carry the extension's types, so the handle is cast to the one with `publish`.
@@ -25,7 +33,11 @@ conformance(
     routes,
     build: async (jwks, conn) => {
       if (conn === undefined) throw new Error("the conformance suite gave no database connection");
-      db = openDb({ service: "sample", settings: settings(conn), password: conn.password });
+      const started = await startAuthzRig();
+      rig = started;
+      db = openDb({ service: "sample", settings: settings(conn), password: conn.password, authz: started.authz });
+      const seeded = await db.tx({ caller: { tenant: TENANT_A } }, (trx) => trx.selectFrom("examples").select("id").execute());
+      for (const { id } of seeded) started.fake.allow(SUITE_PERSON, "can_read", `${EXAMPLE_TYPE}:${id}`);
       const app = await http({
         routes,
         logger: createChassisLogger({ service: "sample", write: () => undefined }),
@@ -38,6 +50,7 @@ conformance(
         close: async () => {
           await app.close();
           await db?.destroy();
+          await started.stop();
         },
       };
     },
@@ -73,6 +86,18 @@ conformance(
             await trx.create(examples, { name: "silent-probe" });
           }),
       },
+    },
+    // D-32: the authz group. The read checks can_read on the row it read, so it is the refused route (a fresh person holds
+    // no tuple) and, as tenant A on tenant B's row, the cross-tenant route; every route is for people, and none for services.
+    authz: {
+      declaration: registration.declaration,
+      fakeOpenFga: () => {
+        if (rig === undefined) throw new Error("the conformance suite has not built the service yet");
+        return rig.fake;
+      },
+      refusedRoute: { method: "GET", url: "/v1/examples/{id}" },
+      crossTenantRoute: { method: "GET", url: "/v1/examples/{id}" },
+      personRoute: { method: "GET", url: "/v1/examples/{id}" },
     },
     aggregate: {
       table: "examples",

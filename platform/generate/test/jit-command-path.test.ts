@@ -27,9 +27,10 @@ describe('jit: every declared command target is wired end to end in the generate
     expect(index.senders[target]).toContain(sender);
     // The target subscribes to its own cmd topic, and kafka-init creates it with the 30-day retention and lets the
     // target's principal read it.
-    expect((t!.events?.subscriptions ?? []).map((s) => s.topic)).toContain(`cmd.${target}`);
+    const topics = (t!.events?.subscriptions ?? []).map((s) => s.topic);
     const init = files.get('kafka/init.sh')!.split('\n');
     expect(init).toContain(`topic cmd.${target} 1 retention.ms=2592000000`);
+    expect(topics).toContain(`cmd.${target}`);
     expect(init).toContain(`acl --allow-principal User:svc-${target} --operation Read --operation Describe --topic cmd.${target}`);
     // The sender's connector lets cmd.<target> through; no other service's connector does.
     for (const d of decls.filter((x) => x.events)) {

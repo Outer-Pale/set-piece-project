@@ -1,0 +1,35 @@
+name: authz-check-lint
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# Plan 05-30: scripts/authz-check runs only on harry-msi-server (plan 05-31), so it is checked here first. --list and
+# --dry-run need no running stack and no node_modules.
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck and bash -n
+        run: |
+          shellcheck scripts/authz-check
+          bash -n scripts/authz-check
+      - name: --list names every host test
+        run: |
+          scripts/authz-check --list
+          # Run on the host and reported PASS or FAIL: the nine below. cross-tenant-denied and the three OpenFGA-stopping
+          # tests are listed with their reason (target.ts HOST_SKIPS).
+          n=$(scripts/authz-check --list | grep -cE '^(creator-owns|lost-grant-arrives-by-outbox|refusal-audit-once-per-minute|forged-if-match-412|failed-revoke-fails-request|retried-revoke-identical|foreign-type-refused-direct|fga-init-second-run|outside-record-redrives)$')
+          test "$n" = 9
+          n=$(scripts/authz-check --list | grep -cE '^(cross-tenant-denied|openfga-stopped-503|breaker-opens-and-reports-once|openfga-back-recovers) \(skipped on the host: .+\)$')
+          test "$n" = 4
+          scripts/authz-check --list | grep -qx permissions-breaker-opens-and-reports-once
+      - name: --dry-run touches nothing and exits 0
+        run: scripts/authz-check --dry-run

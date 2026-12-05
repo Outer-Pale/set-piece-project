@@ -14,6 +14,7 @@ export type Route = {
   callers: 'person' | 'service' | 'both';
   public: false;
   idempotent: boolean;
+  acceptsOnBehalfOf?: boolean;
 };
 
 export type EventsDeclaration = {
@@ -35,7 +36,8 @@ export type Declarations = {
   events?: EventsDeclaration;
   uses: string[];
   secrets: string[];
-  calls: unknown[];
+  calls: string[];
+  authz?: { model: string; relations: { type: string; relation: string; sensitive: boolean }[] };
 };
 
 export class DeclarationsError extends Error {
@@ -75,6 +77,13 @@ export function loadDeclarations(files: DeclarationsFile[]): Declarations[] {
     d.http.routes.forEach((r, i) => {
       if ((r.public as boolean) === true) {
         errors.push(`${file.path}/http/routes/${i}: public routes are refused (design-checkpoint 4.6)`);
+      }
+    });
+    d.http.routes.forEach((r, i) => {
+      if (r.acceptsOnBehalfOf !== undefined && d.service.name !== 'permissions') {
+        errors.push(
+          `${file.path}/http/routes/${i}: service "${d.service.name}" route ${r.method} ${r.path} sets acceptsOnBehalfOf; only permissions may (design-checkpoint 4.6)`,
+        );
       }
     });
     out.push(d);

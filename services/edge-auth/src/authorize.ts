@@ -3,9 +3,9 @@ import { problem } from "@outer-pale/chassis-http";
 import { errors, jwtVerify } from "jose";
 import { mintInternalToken } from "./mint.ts";
 import { resolveTenant } from "./tenant.ts";
-import type { AuthorizeInput, AuthorizeResult, Deps } from "./types.ts";
+import type { AuthorizeInput, AuthorizeResult, Deps, Refusal } from "./types.ts";
 
-const refuse = (status: number, code: string, detail: string, retryable?: boolean): AuthorizeResult => ({
+export const refuse = (status: number, code: string, detail: string, retryable?: boolean): { ok: false } & Refusal => ({
   ok: false,
   status,
   problem: problem(code, status, retryable === undefined ? { detail } : { detail, retryable }),

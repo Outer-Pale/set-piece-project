@@ -2,7 +2,7 @@ import { defineService } from "@outer-pale/chassis-core";
 import { http, routeMeta } from "@outer-pale/chassis-http";
 import { createRemoteJWKSet } from "jose";
 import { authorizeConfig, Config } from "./config.ts";
-import { loadInputs } from "./inputs.ts";
+import { loadClientSecrets, loadInputs } from "./inputs.ts";
 import { SIGNING_KEY_PATH } from "./keys.ts";
 import { createRoutes, routes } from "./routes/index.ts";
 
@@ -38,10 +38,16 @@ if (!loaded.ok) {
   process.exit(1);
 }
 const { signingKey, tenants, clients } = loaded.inputs;
+const clientSecrets = loadClientSecrets(settings.clientSecretsDir, clients);
+if ("errors" in clientSecrets) {
+  for (const line of clientSecrets.errors) process.stdout.write(`${line}\n`);
+  process.exit(1);
+}
 
 const app = await http({
   routes: createRoutes({
     publicJwk: signingKey.publicJwk,
+    clientSecrets: clientSecrets.secrets,
     deps: {
       keycloakJwks: createRemoteJWKSet(new URL(settings.keycloakJwksUrl), { timeoutDuration: 1500 }),
       clients,

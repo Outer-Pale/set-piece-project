@@ -1,5 +1,12 @@
 {
-  "ownedTypes": {},
+  "ownedTypes": {
+    "sample": [
+      "sample_example"
+    ],
+    "sample-sink": [
+      "sample_sink_item"
+    ]
+  },
   "senders": {
     "sample": [
       "sample-peer"

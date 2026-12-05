@@ -27,7 +27,10 @@ describe('golden', () => {
     expect(buildKong(sample())).toBe(readFileSync(join(here, 'golden/kong.yaml'), 'utf8'));
   });
   it('clients.json for the sample fixture matches the golden file', () => {
-    expect(buildClients(sample())).toBe(readFileSync(join(here, 'golden/clients.json'), 'utf8'));
+    const permissionsText = readFileSync(join(here, 'fixtures/declarations/permissions.json'), 'utf8');
+    const callsSample = sampleText.replace('"calls": []', '"calls": ["permissions"]');
+    const d = loadDeclarations([{ path: 'sample.json', text: callsSample }, { path: 'permissions.json', text: permissionsText }]);
+    expect(buildClients(d)).toBe(readFileSync(join(here, 'golden/clients.json'), 'utf8'));
   });
 });
 
@@ -103,7 +106,7 @@ describe('route selection and grouping', () => {
     const doc = parse(buildKong([]));
     expect(Object.keys(doc)).toEqual(['_format_version', 'services']);
     expect(doc.services.map((x: any) => x.name)).toEqual(['keycloak']);
-    expect(JSON.parse(buildClients([]))).toEqual({ routes: {}, schemaVersion: 1 });
+    expect(JSON.parse(buildClients([]))).toEqual({ calls: {}, routes: {}, schemaVersion: 1 });
   });
   it('refuses two services declaring the same route', () => {
     const other = sampleText.replace('"name": "sample"', '"name": "other"');

@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "service": { "name": "permissions", "chassisVersion": "0.1.6" },
+  "http": {
+    "port": 8080,
+    "routes": [
+      {
+        "method": "POST",
+        "path": "/v1/grants",
+        "timeoutMs": 5000,
+        "auth": "internal",
+        "callers": "service",
+        "public": false,
+        "idempotent": false,
+        "acceptsOnBehalfOf": true
+      },
+      {
+        "method": "POST",
+        "path": "/v1/revokes",
+        "timeoutMs": 5000,
+        "auth": "internal",
+        "callers": "service",
+        "public": false,
+        "idempotent": false,
+        "acceptsOnBehalfOf": true
+      }
+    ]
+  },
+  "uses": [],
+  "secrets": [],
+  "calls": []
+}
