@@ -118,7 +118,7 @@ services:
       - ./.secrets/admin.properties:/etc/kafka/admin.properties:ro
 
   connect:
-    image: quay.io/debezium/connect:3.7@sha256:4a8f4ac181fc164682fb7628b85ff853409dc96282ac13af8f18424bd1d1fb0f
+    image: quay.io/debezium/connect:3.7.1.Final@sha256:3d86856de4609a198251969679a5cafb1696e331c2199cc6d556f6287f3e48b8
     entrypoint: ["bash", "/connect/start.sh"]
     depends_on:
       kafka-init:
