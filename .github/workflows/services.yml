@@ -152,11 +152,13 @@ jobs:
       fail-fast: false
       matrix:
         service: ${{ fromJSON(needs.changed.outputs.services) }}
-    uses: Outer-Pale/chassis/.github/workflows/release.yml@v0.1.3
+    uses: Outer-Pale/chassis/.github/workflows/release.yml@v0.1.9
     with:
       context: .
       dockerfile: services/${{ matrix.service }}/Dockerfile
       image-name: ${{ matrix.service }}
+      service-directory: services/${{ matrix.service }}
+      routes: src/routes/index.ts
       publish: false
     secrets:
       package-token: ${{ secrets.GITHUB_TOKEN }}
@@ -173,11 +175,13 @@ jobs:
       fail-fast: false
       matrix:
         service: ${{ fromJSON(needs.changed.outputs.services) }}
-    uses: Outer-Pale/chassis/.github/workflows/release.yml@v0.1.3
+    uses: Outer-Pale/chassis/.github/workflows/release.yml@v0.1.9
     with:
       context: .
       dockerfile: services/${{ matrix.service }}/Dockerfile
       image-name: ${{ matrix.service }}
+      service-directory: services/${{ matrix.service }}
+      routes: src/routes/index.ts
       publish: true
     secrets:
       package-token: ${{ secrets.GITHUB_TOKEN }}
