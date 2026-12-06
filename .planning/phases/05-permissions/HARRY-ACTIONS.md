@@ -15,6 +15,7 @@ Rulings and confirmations (plan 05-32):
 
 Carried from Phase 2 (D-13 grant), still open:
 - Give `Outer-Pale/set-piece-project` read access on the eight chassis packages (Phase 2 D-13 grant: package settings, "Manage Actions access"). Without it the `services` and `authz` workflows stop at the install step, and every Setpiece proof that needs chassis packages stays pending.
+- **Done (confirmed 6 Dec 2026):** the `lockfile` run 47593182288 resolved the workspace from GitHub Packages with `GITHUB_TOKEN` (489 packages, all eight chassis packages at 0.1.8) and committed `pnpm-lock.yaml` (`b89fd32`). The earlier install failures were `ERR_PNPM_NO_LOCKFILE`: the workspace lockfile had never been resolved, because the resolver's only run was before the grant (403).
 
 ## Tags
 
