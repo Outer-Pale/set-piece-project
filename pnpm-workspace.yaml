@@ -3,6 +3,10 @@ packages:
   - contracts/*
   - platform/e2e
 
+# pnpm 12 reads these here, not from .npmrc (where it ignored them, so Node 25 installed and pnpm deploy had no injected packages).
+engineStrict: true
+injectWorkspacePackages: true
+
 # Dependency intake (chassis ADR 0019 19.1, spec REQ-2.5).
 minimumReleaseAge: 4320
 trustPolicy: no-downgrade
