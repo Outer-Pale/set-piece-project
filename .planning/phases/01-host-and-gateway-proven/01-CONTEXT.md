@@ -127,3 +127,16 @@ Questions 1, 2, 4 and 5 are answered above. Still open:
 
 *Phase: 01-host-and-gateway-proven*
 *Context gathered: 2026-12-01 via PRD Express Path*
+
+---
+
+## Re-plan, 7 December 2026: the platform stack as code
+
+Harry re-planned Phase 1 on 7 Dec 2026 (ROADMAP Phase 1, "The platform stack as code"; PR #27). The plans above stay; this section says what changed in how they run, and it wins where a plan says otherwise. The folder keeps its old slug so paths in the plans stay valid.
+
+- **Where the checks run.** Every task marked "Host - ..." runs instead in an ephemeral Docker environment: a Claude cloud session (start the daemon with `scripts/cloud-dockerd`, which sets the `mirror.gcr.io` registry mirror) or the `stack` workflow on a GitHub Actions runner (plan 01-12). Neither needs Harry. Evidence is the workflow's `exit-evidence` artifact and the run output quoted in each plan's summary. `harry-msi-server` keeps one step: `scripts/up` and the `stats` group for PLAT-02 (ROADMAP criterion 6), listed in `HARRY-ACTIONS.md`.
+- **A-5, the Compose check.** A minimum version (`platform/compose.version`, 2.24.0) instead of one exact version, because runners, cloud sessions and the host each ship their own Compose. `scripts/up` still refuses anything older and starts nothing.
+- **K-1 (b), the real client address.** Checked in the stack by two clients on `edge` that call Kong directly at the same time, as an off-host client does after the host's DNAT: each keeps its own address and its own rate-limit bucket, and a forged `X-Forwarded-For` changes neither. A client on the Docker host itself goes through docker-proxy and shows as the bridge gateway, so it cannot stand in. The off-host run from HarrySurface stays as an optional host check (`K-1b-offhost`, NOT-RUN in CI).
+- **Package gate in 01-07.** `@platformatic/kafka` 2.19.0 is already pinned by `Outer-Pale/chassis` on main (`pnpm-workspace.yaml` catalog), with the registry integrity the research recorded; that adoption is taken as the approval Task 1 asked for. Harry can still veto it at G1.
+- **`scripts/down`** (ROADMAP criterion 1) removes every container, network and volume of the project and the test overlay; secret files stay.
+- **New plan 01-12:** the `stack` workflow and `scripts/cloud-dockerd`.

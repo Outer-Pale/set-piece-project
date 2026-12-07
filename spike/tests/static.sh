@@ -3,7 +3,7 @@
 
 st_shell_files() {
   local f
-  for f in scripts/spike-check scripts/secrets-init scripts/up scripts/down spike/lib.sh spike/tests/*.sh spike/*.sh; do
+  for f in scripts/spike-check scripts/secrets-init scripts/up scripts/down scripts/cloud-dockerd spike/lib.sh spike/tests/*.sh spike/*.sh; do
     [ -f "$f" ] && printf '%s\n' "$f"
   done
   for d in kafka pg connect keycloak openfga telemetry; do
@@ -78,7 +78,7 @@ st_b4() {
 
 st_xexec() {
   local f m n=0 bad=0
-  for f in scripts/spike-check scripts/secrets-init scripts/up scripts/down; do [ -f "$f" ] && set -- "$@" "$f"; done
+  for f in scripts/spike-check scripts/secrets-init scripts/up scripts/down scripts/cloud-dockerd; do [ -f "$f" ] && set -- "$@" "$f"; done
   while IFS= read -r f; do [ "$f" = spike/lib.sh ] || set -- "$@" "$f"; done < <(find spike -maxdepth 1 -name '*.sh')
   while IFS= read -r f; do set -- "$@" "$f"; done < <(find kafka pg connect keycloak openfga telemetry -name '*.sh' 2>/dev/null)
   for f in "$@"; do

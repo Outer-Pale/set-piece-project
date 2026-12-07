@@ -12,6 +12,9 @@ ov_up() {
   dco up -d --wait "${svcs[@]}" || return 1
   dco run --rm spike-init || return 1
   dco run --rm spike-kafka-init || return 1
-  docker exec -u postgres setpiece-postgres-1 psql -tAc 'select pg_reload_conf()'
+  docker exec -u postgres setpiece-postgres-1 psql -tAc 'select pg_reload_conf()' || return 1
+  # Kong looked up the overlay's upstream names before they existed and caches a failed lookup for
+  # dns_not_found_ttl (30 s). A restart starts it with an empty cache.
+  dco restart kong > /dev/null && dco up -d --wait kong
 }
 check overlay-up "test fixtures in place; base and overlay long-running services healthy" ov_up
