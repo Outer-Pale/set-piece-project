@@ -28,7 +28,8 @@ export function grantEnvelope(opts: { source: string; tenant: string; person: st
   };
 }
 
-const HEADER_SEPARATOR = "|";
+// The console producer splits on these with Java's String.split, a regex: "|" would match between every character.
+const HEADER_SEPARATOR = ";";
 const HEADER_KEY_SEPARATOR = "~";
 
 /** Writes one record with the given headers, key and JSON body to `topic`, through the broker's console producer. */
