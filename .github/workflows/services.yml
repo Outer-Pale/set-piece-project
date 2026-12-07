@@ -146,11 +146,13 @@ jobs:
       - name: Vendored declarations schema equals the installed chassis-core's
         run: cmp platform/generate/schema/declarations.v1.json "services/${{ matrix.service }}/node_modules/@outer-pale/chassis-core/schema/declarations.v1.json"
       - name: Two-process edge-auth to sample test
-        # sample and chassis migrate read the database password from the platform's secret path.
+        # sample and chassis migrate read the database password from the platform's secret path. sample also reads
+        # its Kafka password at start (Phase 4); no broker runs here, and Kafka is informational in /readyz.
         run: |
           set -euo pipefail
           sudo mkdir -p /run/secrets/chassis
           printf 'test-password' | sudo tee /run/secrets/chassis/db-password >/dev/null
+          printf 'test-password' | sudo tee /run/secrets/chassis/kafka-password >/dev/null
           pnpm --filter platform-e2e test
 
   kysely-types:
