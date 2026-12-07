@@ -155,6 +155,9 @@ jobs:
           sudo mkdir -p /run/secrets/chassis
           printf 'test-password' | sudo tee /run/secrets/chassis/db-password >/dev/null
           printf 'test-password' | sudo tee /run/secrets/chassis/kafka-password >/dev/null
+          # Phase 5: sample reads its OpenFGA preshared key and its edge-auth client secret at start.
+          printf 'test-password' | sudo tee /run/secrets/chassis/openfga-key >/dev/null
+          printf 'test-password' | sudo tee /run/secrets/chassis/client-secret >/dev/null
           pnpm --filter platform-e2e test
 
   kysely-types:
