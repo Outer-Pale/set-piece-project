@@ -5,7 +5,7 @@ name: lockfile
 
 # workflow_dispatch only works once this file is on the default branch, so on a feature branch the run is
 # started by pushing a change to this file (the push trigger below; the commit it makes does not retrigger it).
-# Last started on this branch on 7 Dec 2026, moving the chassis to 0.1.10 (OAuth token names in the camelCase rule).
+# Last started on this branch on 7 Dec 2026, moving the chassis to 0.1.11 (a header with no value reads as absent; commands carry no aggregateversion).
 on:
   workflow_dispatch:
   push:
