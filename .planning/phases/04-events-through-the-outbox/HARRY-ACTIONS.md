@@ -49,7 +49,8 @@ Review items raised during execution:
    - 04-18: delivery counting on in-place retries (now once per Kafka delivery).
    - 04-26: the connector container command passed an extra argument (the image ENTRYPOINT is `connector-up.sh`).
    - 04-37: `scripts/slot-recovery` used bash-only `${@:2}` under dash in the Postgres container (commit cbf59e4).
-7. **OQ-6 answered in CI (04-37):** Debezium 3.7 accepted `DELETE /connectors/cdc-sample/offsets` on a stopped connector (run 46638012664). The runbook's unproven fallback was not needed. Not yet shown on the host.
+7. **Chassis 0.1.11 (Harry, 7 Dec 2026):** Phase 4 moved from 0.1.6 to 0.1.11. On 0.1.6, `sample-sink`'s command consumer threw on Debezium's null `ce_aggregateversion` header and retried each command in place forever, logging nothing (fixed in Outer-Pale/chassis#75; chassis ADR 0012, required per kind). 0.1.9 also accepts `/.well-known/jwks.json` in the contract rule. `@outer-pale/*` is in `minimumReleaseAgeExclude`, as on Phase 5, so a chassis release has no 3-day buffer and is trusted on its own CI.
+8. **OQ-6 answered in CI (04-37):** Debezium 3.7 accepted `DELETE /connectors/cdc-sample/offsets` on a stopped connector (run 46638012664). The runbook's unproven fallback was not needed. Not yet shown on the host.
 
 ## Reconcile with Phases 1 and 2
 
