@@ -29,6 +29,8 @@ secrets:
   openfga_config:
     file: ./secrets/openfga_config
 
+  keycloak_conf:
+    file: ./secrets/keycloak_conf
   kafka_admin:
     file: ./secrets/kafka_admin
   kafka_connect:
@@ -247,4 +249,33 @@ services:
       timeout: 10s
       retries: 6
       start_period: 90s
+      start_interval: 5s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3 # quay.io/keycloak/keycloak:26.8.2
+    networks: [idp]
+    # Keycloak only takes a config file whose name ends in .conf.
+    command: ["--config-file=/run/secrets/keycloak.conf", "start", "--import-realm"]
+    volumes:
+      - ./keycloak/realm.json:/opt/keycloak/data/import/realm.json:ro
+    secrets:
+      - source: keycloak_conf
+        target: keycloak.conf
+    environment:
+      JAVA_OPTS_KC_HEAP: -Xms256m -Xmx768m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      pg-init:
+        condition: service_completed_successfully
+    cap_drop: [ALL]
+    # cap_add: none
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bash", "-c", "{ printf 'HEAD /health/ready HTTP/1.0\\r\\n\\r\\n' >&0; grep -q 'HTTP/1.0 200'; } 0<>/dev/tcp/localhost/9000"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 120s
       start_interval: 5s

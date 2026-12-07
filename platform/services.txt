@@ -4,3 +4,4 @@ postgres
 openfga
 kafka
 connect
+keycloak
