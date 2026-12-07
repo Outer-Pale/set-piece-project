@@ -88,7 +88,10 @@ services:
       interval: 5s
       retries: 30
       start_period: 20s
-    mem_limit: 1g
+    # The broker's 512m heap plus its metaspace and buffers use about 700m; a CLI the tests exec in this container adds
+    # kafka-run-class's 256m default heap and its own JVM overhead. 1g left no room for both, and Kafka was killed with no
+    # shutdown log mid-run (Phase 5 chain run 47881547946, with 454 MiB in use before the tests).
+    mem_limit: 1536m
 
   # The hand-written ACLs of 4.10 (Phase 1's kafka-init).
   kafka-init-base:
