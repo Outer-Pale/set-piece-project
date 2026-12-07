@@ -32,7 +32,7 @@ decisions:
   - "testing_effects has primary key (tenant_id, seq), not seq alone: the tenancy conformance check requires tenant_id to lead every primary key"
   - "Fault state is a module switch set once by configureFaults(config.settings.testing); the redrive wiring never calls it, so redrive and discard run with faults off"
   - "The image carries sample's own schemas at /app/contracts/sample/schemas; subscriptions.ts uses that folder when it exists, else the repository's contracts/sample/schemas"
-status: partial
+status: complete
 completed: 2026-12-01
 plan_head_before: 6f09e832d30d14745a0a55d932d42474dcbbfd7f
 plan_head_after: cc762243646d921c3094348595ca53909ef85529
@@ -85,7 +85,18 @@ actuals:
 
 None.
 
-## Pending
+## Closed in CI (7 Dec 2026)
+
+The pending items below were blocked only on the `services` workflow, which now runs. Status moved from partial to complete; the host proofs were never this plan's and stay with 04-28 and 04-29.
+
+Every workflow on `8531bca` (chassis 0.1.11) is green: `services` run [47921823644](https://github.com/Outer-Pale/set-piece-project/actions/runs/47921823644), `generate` [47921822958](https://github.com/Outer-Pale/set-piece-project/actions/runs/47921822958), `compose` [47921822986](https://github.com/Outer-Pale/set-piece-project/actions/runs/47921822986), `chain` [47921822960](https://github.com/Outer-Pale/set-piece-project/actions/runs/47921822960). Read from the job logs on 7 Dec 2026 by REST (`actions/jobs/<id>/logs`).
+
+- `checks (sample)`: all seven Postgres cases in `test/faults.test.ts` pass, including `effects written only when faults on`, `a fail: name throws and leaves no effect row`, `undeclared write refused` and `undeclared write off by default`.
+- The sample image with the schema copy built in Docker (`contract-gates (sample) / image`, digest above in 04-23's note).
+- `/tmp` is writable in the hardened container: the generated `sample` entry in `compose.services.yaml` has `read_only: true` with `tmpfs: [/tmp]`, so the `/tmp/faults-off` switch needs no change.
+- Still host-only, owned by 04-28 and 04-29: the subscription consuming sample's own events on Compose.
+
+## Pending (as written on 1 Dec)
 
 - Database cases in `test/faults.test.ts` (`effects written only when faults on`, `a fail: name throws and leaves no effect row`, `undeclared write refused`, `undeclared write off by default`) were written but not run: no Docker here, and the `services` workflow cannot start until the chassis tags and the D-13 grant exist (02-20, HARRY-ACTIONS.md). They run in Setpiece CI then. Not proven.
 - The Docker build of the sample image with the schema copy was not run. `/tmp/faults-off` assumes a writable `/tmp` in the container (the hardened entry has not been checked for a `/tmp` tmpfs); 04-28 meets this on the host and must add a tmpfs or another flag path if `/tmp` is read-only.

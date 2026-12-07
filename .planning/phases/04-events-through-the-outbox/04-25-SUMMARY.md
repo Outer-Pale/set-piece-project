@@ -31,7 +31,7 @@ decisions:
   - "The command's schema lives with the receiver (contracts/sample-sink/schemas/sample-sink.record.v1/1.json), as 04-32's trx.command reads it"
   - "subscriptions.ts exports subscriptionsFor(platformIndex?) rather than a constant: cmd. topics need the index (04-15), and service.start() refuses to start without it (P-13)"
   - "Duplicate-route check ignores path parameter names: /v1/x/{id} and /v1/x/{key} are the same route"
-status: partial
+status: complete
 completed: 2026-12-01
 plan_head_before: 886ded66f85bebcea383970d298330c72148c994
 plan_head_after: 3c5e1b0dc44dffa92507f591b1a435d9839b6d35
@@ -86,7 +86,17 @@ actuals:
 
 None.
 
-## Pending
+## Closed in CI (7 Dec 2026)
+
+The pending items below were blocked only on the `services` workflow, which now runs. Status moved from partial to complete; the host proofs were never this plan's and stay with 04-28 and 04-29.
+
+Every workflow on `8531bca` (chassis 0.1.11) is green: `services` run [47921823644](https://github.com/Outer-Pale/set-piece-project/actions/runs/47921823644), `generate` [47921822958](https://github.com/Outer-Pale/set-piece-project/actions/runs/47921822958), `compose` [47921822986](https://github.com/Outer-Pale/set-piece-project/actions/runs/47921822986), `chain` [47921822960](https://github.com/Outer-Pale/set-piece-project/actions/runs/47921822960). Read from the job logs on 7 Dec 2026 by REST (`actions/jobs/<id>/logs`).
+
+- `checks (sample-sink)`: Test Files 5 passed (5), Tests 32 passed (32): `events.test.ts` (6), `example.test.ts` (6), the 18 `conformance: sample-sink` checks, `schemas.test.ts` and `migrations.test.ts`.
+- `contract-gates (sample-sink) / image`: the sample-sink image built in Docker (`ghcr.io/outer-pale/sample-sink@sha256:2107d9f977f34cb753350b9ed1d1dedfb00119c8920bc4bf99eddac0ccf67994`, not published).
+- Still host-only, owned by 04-28 and 04-29: `outside-transaction-on-compose` and the sender check against the real index. The 04-33 known gap (`OUTSIDE_NOT_RETRIABLE`) stays a review item in HARRY-ACTIONS.md.
+
+## Pending (as written on 1 Dec)
 
 - sample-sink's database tests (`example`, `conformance`, `events`) were not run: no Docker here, and the `services` workflow cannot start until the chassis tags and the D-13 grant exist (02-20, HARRY-ACTIONS.md). Not proven.
 - Not proven here: the Docker build of the sample-sink image; the host proof that a command from sample reaches the handler outside a transaction and its inbox row is committed (`outside-transaction-on-compose`, plans 04-28 and 04-29); the sender check dropping an undeclared sender against the real index (04-28).

@@ -27,7 +27,7 @@ key-files:
 decisions:
   - "pnpm-lock.yaml not touched: lockfile.yml (02-20) resolves it from GitHub Packages after the D-13 grant"
   - "release.yml stays pinned @v0.1.3 (02-20 owns it); the tag does not exist yet"
-status: partial
+status: complete
 completed: 2026-12-01
 plan_head_before: a4b2d2c44d1f66cf6437f689cfbeda966f46ab3a
 plan_head_after: c89afbcd69ad16183cacbac305a24907fa364da3
@@ -78,7 +78,18 @@ actuals:
 
 **4. [Rule 3] pnpm scripts need `npm_config_verify_deps_before_run=false`** locally, because the pre-run dependency check tries the registry without a token. Binaries were run from `node_modules/.bin`.
 
-## Pending
+## Closed in CI (7 Dec 2026)
+
+The pending items below were blocked only on the `services` workflow, which now runs. Status moved from partial to complete; the host proofs were never this plan's and stay with 04-28 and 04-29.
+
+Every workflow on `8531bca` (chassis 0.1.11) is green: `services` run [47921823644](https://github.com/Outer-Pale/set-piece-project/actions/runs/47921823644), `generate` [47921822958](https://github.com/Outer-Pale/set-piece-project/actions/runs/47921822958), `compose` [47921822986](https://github.com/Outer-Pale/set-piece-project/actions/runs/47921822986), `chain` [47921822960](https://github.com/Outer-Pale/set-piece-project/actions/runs/47921822960). Read from the job logs on 7 Dec 2026 by REST (`actions/jobs/<id>/logs`).
+
+- `checks (sample)`: Test Files 8 passed (8), Tests 52 passed (52), including `events.test.ts` (6 cases), `schemas.test.ts` "schema revision gates (EVT-04) > schema revisions unchanged (EVT-04)", `example.test.ts` (6), `migrations.test.ts` and the 18 `conformance: sample` checks with the five `events:` checks.
+- `kysely-types` job: success.
+- `contract-gates (sample) / image`: the sample image with template v4 built in Docker (`ghcr.io/outer-pale/sample@sha256:0ec93ee1017d2a4dae26efcc0127e542edb3bde890cd50d2beb84e8a4700cf49`, not published).
+- Still host-only, owned by 04-29: sample on the real stack.
+
+## Pending (as written on 1 Dec)
 
 - Named-check evidence (sample's `events`, `schemas`, `conformance` events checks, `example` and `migrations` tests by name in Setpiece CI) and `kysely-types`: pending on **02-20** (Harry's D-13 grant, the `lockfile` run, and the chassis tags), exactly as 03-20 recorded. The plan's green `services` run cannot happen until then.
 - Database and Kafka tests (`example`, `conformance`, `events` files) were not run locally: no Docker. Host proof is later in the phase.
