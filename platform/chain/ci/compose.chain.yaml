@@ -78,8 +78,8 @@ services:
   kafka:
     image: apache/kafka:4.4.0@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f
     entrypoint: ["bash", "/kafka/start.sh"]
-    environment:
-      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+    # The broker's heap is set in kafka-start.sh, not here: an environment value would also reach every CLI JVM the
+    # tests exec in this container, and broker plus one 512m CLI was killed by the 1g limit.
     secrets:
       - kafka_admin
       - connect
@@ -128,7 +128,7 @@ services:
       - ./.secrets/admin.properties:/etc/kafka/admin.properties:ro
 
   connect:
-    image: quay.io/debezium/connect:3.7.1.Final@sha256:3d86856de4609a198251969679a5cafb1696e331c2199cc6d556f6287f3e48b8
+    image: quay.io/debezium/connect:3.7.0.Final@sha256:b9b983eda59570c526ddffa86ff73e56c53180d2676158ba5a5184cfd1b59a79
     entrypoint: ["bash", "/connect/start.sh"]
     depends_on:
       kafka-init:

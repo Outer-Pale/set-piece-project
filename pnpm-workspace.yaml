@@ -3,6 +3,10 @@ packages:
   - contracts/*
   - platform/e2e
 
+# pnpm 12 reads these here, not from .npmrc (where it ignored them, so Node 25 installed and pnpm deploy had no injected packages).
+engineStrict: true
+injectWorkspacePackages: true
+
 # Dependency intake (chassis ADR 0019 19.1, spec REQ-2.5).
 minimumReleaseAge: 4320
 trustPolicy: no-downgrade
@@ -19,14 +23,14 @@ allowBuilds:
 
 # The catalog the service template needs (chassis:template/copier.yml).
 catalog:
-  "@outer-pale/chassis-authz": 0.1.8
-  "@outer-pale/chassis-core": 0.1.8
-  "@outer-pale/chassis-db": 0.1.8
-  "@outer-pale/chassis-events": 0.1.8
-  "@outer-pale/chassis-http": 0.1.8
-  "@outer-pale/chassis-testing": 0.1.8
-  "@outer-pale/chassis-tsconfig": 0.1.8
-  "@outer-pale/chassis-eslint-config": 0.1.8
+  "@outer-pale/chassis-authz": 0.1.9
+  "@outer-pale/chassis-core": 0.1.9
+  "@outer-pale/chassis-db": 0.1.9
+  "@outer-pale/chassis-events": 0.1.9
+  "@outer-pale/chassis-http": 0.1.9
+  "@outer-pale/chassis-testing": 0.1.9
+  "@outer-pale/chassis-tsconfig": 0.1.9
+  "@outer-pale/chassis-eslint-config": 0.1.9
   "@types/node": ^26.0.0
   eslint: ^10.16.0
   jose: ^6.2.16

@@ -32,4 +32,5 @@ PROPS
   --add-scram "SCRAM-SHA-512=[name=connect,password=$(cat "$s/connect")]" \
   --add-scram "SCRAM-SHA-512=[name=connect-producer,password=$(cat "$s/connect_producer")]"
 
-exec /opt/kafka/bin/kafka-server-start.sh "$props"
+# The heap is for the broker only; CLIs exec'd in this container keep kafka-run-class's own default.
+KAFKA_HEAP_OPTS="-Xms512m -Xmx512m" exec /opt/kafka/bin/kafka-server-start.sh "$props"

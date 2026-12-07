@@ -113,7 +113,7 @@
   "schemaVersion": 1,
   "secrets": [],
   "service": {
-    "chassisVersion": "0.1.8",
+    "chassisVersion": "0.1.9",
     "name": "sample-sink"
   },
   "uses": []

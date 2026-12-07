@@ -4,10 +4,9 @@ Written during the unattended run of 1 to 2 Dec 2026.
 
 ## Needs Harry
 - Host runs (plan 03-21): `harry-msi-server` with Phase 1's stack and Phase 2's host plans done.
-- Tags on `Outer-Pale/chassis`:
-  - `git tag v0.1.4 7846be5d097bbf7657396dc394da399c34e421bf && git push origin v0.1.4`
-  - `git tag v0.1.5 801c2b78766ccc495d1807cb825c9e170b0ce9d4 && git push origin v0.1.5` (chassis 0.1.5, a TxContext typing fix that template v3 found)
-  - `git tag template-v3 59f4b866f6cac38994d3dc46c6655f86ca00b07e && git push origin template-v3`
+
+## Done
+- Tags on `Outer-Pale/chassis` (checked 7 Dec 2026): `v0.1.4` at 7846be5, `v0.1.5` at 801c2b7 and `template-v3` at 59f4b86.
 
 ## For review
 - **One-way decisions taken under the unattended rule:**
