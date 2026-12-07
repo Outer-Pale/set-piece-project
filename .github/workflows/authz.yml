@@ -72,6 +72,17 @@ jobs:
       - name: Stack memory after the tests
         if: always() && steps.stack.outcome != 'skipped'
         run: docker stats --no-stream
+      # Where an outbox record stopped: on the topic, at the consumer group's offset, or in permissions' inbox or parking.
+      - name: Event path state
+        if: failure() && steps.stack.outcome != 'skipped'
+        run: |
+          c=platform/chain/ci/compose
+          k=/opt/kafka/bin
+          $c exec -T kafka $k/kafka-consumer-groups.sh --bootstrap-server localhost:9092 --command-config /etc/kafka/admin.properties --describe --group permissions.commands || true
+          $c exec -T kafka timeout 20 $k/kafka-console-consumer.sh --bootstrap-server localhost:9092 --consumer.config /etc/kafka/admin.properties \
+            --topic cmd.permissions --from-beginning --property print.headers=true --property print.key=true || true
+          $c exec -T postgres psql -U postgres -d sample -c "select topic, type, count(*) from chassis_outbox group by 1, 2" || true
+          $c exec -T postgres psql -U postgres -d permissions -c "select * from chassis_inbox" -c "select * from chassis_parked" || true
       - name: Container logs
         if: failure() && steps.stack.outcome != 'skipped'
         run: platform/chain/ci/compose --profile authz --profile fga logs --no-color --tail 300
