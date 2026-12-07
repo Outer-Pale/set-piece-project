@@ -58,3 +58,5 @@ Expect the first real `services` run to trip over the root `package.json` having
 
 - `protobufjs` was added to chassis `allowBuilds` (plan 02-06). Its postinstall only prints a version warning, and the script was read before it was allowed.
 - `.work/claude-md-proposal.md` (plan 02-31) holds a proposed project CLAUDE.md change.
+
+- **Chassis 0.1.11 (Harry, 7 Dec 2026):** moved from 0.1.3 to 0.1.11 so the contract gate accepts `/.well-known/jwks.json` (fixed in chassis 0.1.9). This phase now carries the later phases' chassis releases too, and `@outer-pale/*` is in `minimumReleaseAgeExclude`, so a chassis release has no 3-day buffer and is trusted on its own CI.
