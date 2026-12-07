@@ -179,9 +179,11 @@ jobs:
           set -euo pipefail
           export PGPASSWORD=test-password
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c "create role sample_owner login password 'test-password'" \
-            -c "create role sample_app login password 'test-password'"
+            -c "create role sample_app login password 'test-password'" \
+            -c "create role sample_cdc login replication password 'test-password'"
           psql -h localhost -U postgres -v ON_ERROR_STOP=1 -c "create database sample owner sample_owner"
-          psql -h localhost -U postgres -d sample -v ON_ERROR_STOP=1 -c "grant usage on schema public to sample_owner, sample_app" \
+          # sample_cdc as pg/init.sql makes it: chassis-db's 0002_events migration grants it the outbox and heartbeat.
+          psql -h localhost -U postgres -d sample -v ON_ERROR_STOP=1 -c "grant usage on schema public to sample_owner, sample_app, sample_cdc" \
             -c "alter default privileges for role sample_owner in schema public grant select, insert, update, delete on tables to sample_app"
           sudo mkdir -p /run/secrets/chassis
           printf 'test-password' | sudo tee /run/secrets/chassis/db-password >/dev/null
