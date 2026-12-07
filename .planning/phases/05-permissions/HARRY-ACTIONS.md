@@ -43,7 +43,7 @@ Plan 05-32 stops here for Harry (D-27, D-39). Each answer is recorded verbatim w
 
 | # | Question | Answer (verbatim) | Date |
 |---|----------|-------------------|------|
-| 1 | **AUTHZ-05 (D-27):** accept §4.5b through OUT-5, or waive; a waiver ships a known race: a late grant can undo a revoke under concurrent writes to one relationship. Accept runs plans 05-34 to 05-37 (the lock, the session seam, a chassis release and the race gate). | | |
+| 1 | **AUTHZ-05 (D-27):** accept §4.5b through OUT-5, or waive; a waiver ships a known race: a late grant can undo a revoke under concurrent writes to one relationship. Accept runs plans 05-34 to 05-37 (the lock, the session seam, a chassis release and the race gate). | "Waive for the skeleton" (Harry's choice on the decision card "Accept §4.5b for AUTHZ-05, or waive it for the skeleton?"). AUTHZ-05 is waived: Phase 5 ships the known race, and plans 05-34 to 05-37 do not run. | 2026-12-07 |
 | 2 | **D-11:** keep the refusal audit type `<svc>.audit.refusal.v1` (for sample, `sample.audit.refusal.v1`), or rename. | | |
 | 3 | **D-17:** keep the command `permissions.grant.v1` on `cmd.permissions` and the events `permissions.relationship.granted.v1` and `permissions.relationship.revoked.v1` on `ev.permissions.relationship`, or rename. | | |
 | 4 | **D-30:** keep the OpenFGA store name `setpiece`, or rename. | | |
