@@ -18,6 +18,19 @@ secrets:
     file: ./secrets/kong_tls.key
   edge_auth_signing_key:
     file: ./secrets/edge_auth_signing_key
+  postgres_password:
+    file: ./secrets/postgres_password
+  keycloak_db_password:
+    file: ./secrets/keycloak_db_password
+  openfga_db_password:
+    file: ./secrets/openfga_db_password
+  monitor_db_password:
+    file: ./secrets/monitor_db_password
+  openfga_config:
+    file: ./secrets/openfga_config
+
+volumes:
+  pg-data: {}
 
 services:
   kong:
@@ -66,4 +79,92 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
+      start_period: 5s
+
+  postgres:
+    image: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 # postgres:18.7-trixie
+    networks: [idp, services, data]
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=16
+      - -c
+      - max_wal_senders=16
+      - -c
+      - max_slot_wal_keep_size=10GB
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    volumes:
+      - pg-data:/var/lib/postgresql
+      - ./pg/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./pg/hba.d:/etc/postgresql/hba.d:ro
+    secrets: [postgres_password]
+    cap_drop: [ALL]
+    # §4.12b: the entrypoint chowns the data folder and drops to the postgres user.
+    cap_add: [CHOWN, SETUID, SETGID, DAC_OVERRIDE, FOWNER]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+
+  pg-init:
+    image: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 # postgres:18.7-trixie
+    user: "65532:65532"
+    networks: [services]
+    entrypoint: ["/pg/pg-init.sh"]
+    volumes:
+      - ./pg:/pg:ro
+    secrets: [postgres_password, keycloak_db_password, openfga_db_password, monitor_db_password]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    cap_drop: [ALL]
+    # cap_add: none - psql client only
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+
+  openfga-migrate:
+    image: openfga/openfga@sha256:2a1b4ef95f2f27e6d420f11cf14390b4f537e699de8d18b6a07d8b355e11cf02 # openfga/openfga:v1.23.0
+    networks: [services]
+    command: ["migrate"]
+    working_dir: /run/secrets
+    secrets:
+      - source: openfga_config
+        target: config.yaml
+    depends_on:
+      pg-init:
+        condition: service_completed_successfully
+    cap_drop: [ALL]
+    # cap_add: none
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+
+  openfga:
+    image: openfga/openfga@sha256:2a1b4ef95f2f27e6d420f11cf14390b4f537e699de8d18b6a07d8b355e11cf02 # openfga/openfga:v1.23.0
+    networks: [services]
+    command: ["run"]
+    working_dir: /run/secrets
+    secrets:
+      - source: openfga_config
+        target: config.yaml
+    depends_on:
+      openfga-migrate:
+        condition: service_completed_successfully
+    cap_drop: [ALL]
+    # cap_add: none
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "grpc_health_probe", "-addr=127.0.0.1:8081"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
       start_period: 5s

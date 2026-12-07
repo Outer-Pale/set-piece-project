@@ -1,2 +1,4 @@
 kong
 edge-auth
+postgres
+openfga
