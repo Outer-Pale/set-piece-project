@@ -129,3 +129,38 @@ services:
                     kong.service.request.set_header("x-chassis-correlation-id", res.headers["x-chassis-correlation-id"])
                     kong.service.request.set_header("x-chassis-budget-ms", res.headers["x-chassis-budget-ms"])
                   end
+  - name: spike-k2
+    host: spike-k2
+    port: 8080
+    protocol: http
+    retries: 0
+    routes:
+      - name: spike-k2
+        paths: [/spike/k2]
+        strip_path: false
+upstreams:
+  - name: spike-k2
+    algorithm: round-robin
+    targets:
+      - target: target-a:8080
+        weight: 100
+      - target: target-b:8080
+        weight: 100
+    healthchecks:
+      active:
+        type: http
+        http_path: /readyz
+        healthy:
+          interval: 1
+          successes: 2
+        unhealthy:
+          interval: 1
+          http_failures: 2
+          http_statuses: [500, 502, 503]
+          tcp_failures: 2
+          timeouts: 2
+      passive:
+        type: http
+        unhealthy:
+          http_failures: 2
+          http_statuses: [500, 502, 503]
