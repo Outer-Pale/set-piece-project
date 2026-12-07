@@ -57,3 +57,35 @@ services:
       timeout: 5s
       retries: 6
       start_period: 5s
+  spike-init:
+    image: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 # postgres:18.7-trixie
+    user: "65532:65532"
+    networks: [services]
+    entrypoint: ["/spike/spike-init.sh"]
+    volumes:
+      - ./spike:/spike:ro
+    secrets: [postgres_password, spike_owner, spike_cdc]
+    cap_drop: [ALL]
+    # cap_add: none - psql client only
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+  spike-kafka-init:
+    image: apache/kafka@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f # apache/kafka:4.4.0
+    networks: [data]
+    entrypoint: ["/spike/kafka-init.spike.sh"]
+    volumes:
+      - ./spike:/spike:ro
+    tmpfs: [/tmp]
+    secrets: [kafka_admin]
+    cap_drop: [ALL]
+    # cap_add: none
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+  connect:
+    secrets: [kafka_connect, kafka_connect_producer, spike_cdc]
+
+secrets:
+  spike_owner:
+    file: ./secrets/spike_owner
+  spike_cdc:
+    file: ./secrets/spike_cdc
