@@ -8,7 +8,6 @@ const base = {
   method: "GET",
   auth: "internal",
   callers: "person",
-  idempotent: true,
   schema: { response: { 200: nothing } },
 } as const;
 

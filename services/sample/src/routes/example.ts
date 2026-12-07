@@ -7,7 +7,6 @@ export const example: RouteDeclaration = {
   path: "/v1/examples/{id}",
   auth: "internal",
   callers: "person",
-  idempotent: true,
   schema: {
     params: Type.Object({ id: Type.String({ minLength: 1 }) }),
     response: { 200: Type.Object({ id: Type.String(), tenant: Type.String() }) },
