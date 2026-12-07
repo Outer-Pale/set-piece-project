@@ -29,8 +29,20 @@ secrets:
   openfga_config:
     file: ./secrets/openfga_config
 
+  kafka_admin:
+    file: ./secrets/kafka_admin
+  kafka_connect:
+    file: ./secrets/kafka_connect
+  kafka_connect_producer:
+    file: ./secrets/kafka_connect_producer
+  kafka_svc_collector:
+    file: ./secrets/kafka_svc_collector
+  kafka_svc_spike:
+    file: ./secrets/kafka_svc_spike
+
 volumes:
   pg-data: {}
+  kafka-data: {}
 
 services:
   kong:
@@ -168,3 +180,71 @@ services:
       timeout: 5s
       retries: 12
       start_period: 5s
+
+  kafka:
+    image: apache/kafka@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f # apache/kafka:4.4.0
+    networks: [services, data]
+    entrypoint: ["/kafka-setpiece/start.sh"]
+    volumes:
+      - ./kafka:/kafka-setpiece:ro
+      - kafka-data:/var/lib/kafka/data
+    tmpfs: [/tmp]
+    environment:
+      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+    secrets: [kafka_admin, kafka_connect, kafka_connect_producer]
+    cap_drop: [ALL]
+    # cap_add: none - runs as appuser on unprivileged ports
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-broker-api-versions.sh", "--bootstrap-server", "kafka:9092", "--command-config", "/tmp/admin.properties"]
+      interval: 30s
+      timeout: 20s
+      retries: 5
+      start_period: 60s
+      start_interval: 5s
+
+  kafka-init:
+    image: apache/kafka@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f # apache/kafka:4.4.0
+    networks: [data]
+    entrypoint: ["/kafka-setpiece/init.base.sh"]
+    volumes:
+      - ./kafka:/kafka-setpiece:ro
+    tmpfs: [/tmp]
+    secrets: [kafka_admin, kafka_svc_collector, kafka_svc_spike]
+    depends_on:
+      kafka:
+        condition: service_healthy
+    cap_drop: [ALL]
+    # cap_add: none
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+
+  connect:
+    # 3.7.0.Final, not 3.7.1: the 3.7 tag moved to a build hours old when this was pinned.
+    image: quay.io/debezium/connect@sha256:b9b983eda59570c526ddffa86ff73e56c53180d2676158ba5a5184cfd1b59a79 # quay.io/debezium/connect:3.7.0.Final
+    networks: [data]
+    # The image's own entrypoint maps CONNECT_* env vars into the config; bypassing it keeps every
+    # SASL value out of the environment (spec B-6).
+    entrypoint: ["/kafka/bin/connect-distributed.sh", "/connect-setpiece/worker.properties"]
+    volumes:
+      - ./connect:/connect-setpiece:ro
+    environment:
+      KAFKA_HEAP_OPTS: -Xms512m -Xmx512m
+    secrets: [kafka_connect, kafka_connect_producer]
+    depends_on:
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    cap_drop: [ALL]
+    # cap_add: none
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8083 && printf 'GET /connectors HTTP/1.0\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
+      interval: 15s
+      timeout: 10s
+      retries: 6
+      start_period: 90s
+      start_interval: 5s
