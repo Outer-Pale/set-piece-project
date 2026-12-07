@@ -24,7 +24,7 @@ decisions:
   - "Callers of release.yml must grant packages, id-token and attestations write on the calling job even with publish=false (a read-only caller fails at startup)"
   - "Tamper mode passes only when gh attestation verify refuses the changed tarball; later jobs are skipped, so the fixture run can be green"
   - "The fixture is its own pnpm workspace root so the chassis install and CI never read the registry for it"
-status: partial
+status: complete
 metrics:
   tasks: 2
   completed: 2026-12-01
@@ -107,3 +107,14 @@ None. T-02-07 (tampered tarball) and T-02-08 (token in image) are mitigated and 
 ## Self-Check: PASSED (for the parts delivered)
 
 Chassis `main` contains `2408d3f` and `5b2659d`; the workflow files and fixture exist there; the fixture, lint and ci runs are green. The base-image tag run, cosign verify and imagetools checks are not done and are listed under "Needs Harry: tags".
+
+## Resumed 7 Dec 2026: base image checks
+
+The tags exist now (`v0.1.0` to `v0.1.9`), so the remaining steps were checked against the digest the chassis pins.
+
+1. The pinned digest `ghcr.io/outer-pale/chassis-base@sha256:c28435683f9605cf596c785ee8b142396a652a0198203772f6b9e1e03c23c1a4` was built by `release.yml` at tag `v0.1.8` (chassis run 47133391858, job `publish / image`, log line `exporting manifest list sha256:c28435...`). Later `base-image` runs at `v0.1.9` (47828323805) are green too.
+2. Step 5 is done: `fixtures/svc/Dockerfile` and `template/services/{{name}}/Dockerfile.jinja` on chassis main both use that digest, so the Known Stub below is gone.
+3. Signature: the same job ran `cosign sign --yes "$IMAGE@$DIGEST"` and logged `Pushing signature to: ghcr.io/outer-pale/chassis-base`. `gh attestation verify oci://<digest> --repo Outer-Pale/chassis` exits 0, and its Sigstore certificate names `https://github.com/Outer-Pale/chassis/.github/workflows/release.yml@refs/tags/v0.1.8`, which matches the plan's identity regex.
+4. `docker buildx imagetools inspect <digest> --format '{{json .SBOM}}'` and `'{{json .Provenance}}'` both return documents (SPDX and SLSA).
+
+**Deviation:** `cosign verify` itself was not run. Downloading the cosign binary into this session was refused by the permission policy, so step 3 rests on the signing log and `gh attestation verify` (same Fulcio identity and issuer). A one-line `cosign verify` on `harry-msi-server` during plan 02-24 would close it exactly.
