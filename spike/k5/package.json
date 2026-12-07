@@ -1,0 +1,11 @@
+{
+  "name": "spike-k5",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "dependencies": {
+    "@platformatic/kafka": "2.19.0"
+  }
+}
