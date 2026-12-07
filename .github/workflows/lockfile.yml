@@ -5,6 +5,7 @@ name: lockfile
 
 # workflow_dispatch only works once this file is on the default branch, so on a feature branch the run is
 # started by pushing a change to this file (the push trigger below; the commit it makes does not retrigger it).
+# Last started on this branch on 6 Dec 2026, after the D-13 grant and the move of engineStrict and injectWorkspacePackages.
 on:
   workflow_dispatch:
   push:
