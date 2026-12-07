@@ -16,14 +16,14 @@ Pages, schema URL, retention and the gate (plan 04-30):
 - Confirm D-24 as implemented (see "For review").
 - Gate G3: see "Gate G3" below.
 
-Carried from earlier phases and still open (plan 04-23): Setpiece's `services` workflow cannot start, and sample's named checks cannot show in Setpiece CI, until Phase 2's plan 02-20 items are done: the chassis read grant for this repository (Phase 2 D-13, not the schema base above), the `lockfile` run, and the chassis tags below plus `v0.1.3` (the `release.yml` pin).
+Carried from earlier phases (plan 04-23): done. Setpiece's `services` workflow now runs, and sample's and sample-sink's named checks passed in run 47921823644 on commit 8531bca (7 Dec 2026); 04-23, 04-24 and 04-25 are complete.
 
 ## Tags
 
 This session cannot create tags, so each entry carries the tag name and the exact commit SHA. Run in a checkout of `Outer-Pale/chassis`.
 
-- Chassis 0.1.6 (plan 04-21): `git tag v0.1.6 7f48c714a74993a8da08652cd5012e6488f4176b && git push origin v0.1.6`
-- Template v4 (plan 04-35, part 2 of the template; 04-22 was part 1): `git tag template-v4 d19ee71d5551eae085f1dc7f8e83cd85c985d95d && git push origin template-v4`
+- Chassis 0.1.6 (plan 04-21): `git tag v0.1.6 7f48c714a74993a8da08652cd5012e6488f4176b && git push origin v0.1.6` Done: the tag exists at this SHA (checked 7 Dec 2026).
+- Template v4 (plan 04-35, part 2 of the template; 04-22 was part 1): `git tag template-v4 d19ee71d5551eae085f1dc7f8e83cd85c985d95d && git push origin template-v4` Done: the tag exists at this SHA (checked 7 Dec 2026).
 - `v0.1.7`: not released, so no tag. Review item 2 below is the reason one may be needed.
 - Earlier tags (`v0.1.3` and the Phase 2 and 3 ones) are listed in the Phase 2 and 3 files and in 04-23-SUMMARY; `services` needs them.
 
