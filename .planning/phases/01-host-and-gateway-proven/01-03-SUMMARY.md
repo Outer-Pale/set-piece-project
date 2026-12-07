@@ -11,3 +11,5 @@ where_checked: Claude cloud session with dockerd (scripts/cloud-dockerd); the st
 Upstream `spike-k2` with active `/readyz` and passive 5xx checks, targets `target-a` and `target-b` in the overlay, the `k2` group.
 
 **Check:** `scripts/spike-check overlay k2`: 6 PASS. Before: a=10 b=10. `/readyz` 503 on target-a: a=0 b=20. Back: a=10 b=10. Passive (500s with `/readyz` at 200): a=0 b=18 err=2. Recovered by the active check: a=10 b=10.
+
+**Finding (exit run, 7 Dec):** in one full run the passive check let 3 errors through (a=0 b=17 err=3), over the test's bound of 2. Kong's 2 workers share the failure counter, but the "unhealthy" state reaches the other worker by an async worker event, so a request or two can still reach target-a there. The bound is now `http_failures` + 2 (at most 4 errors) with the last 10 requests all on target-b, and `k2_hits` prints the per-request order (`seq=`) so the evidence shows it. This does not change K-2's conclusion: target-a is taken out and stays out. For Phase 2: with `retries: 0`, a person can see up to 4 failures from a failing target before Kong stops sending to it.
