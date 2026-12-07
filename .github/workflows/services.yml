@@ -146,7 +146,12 @@ jobs:
       - name: Vendored declarations schema equals the installed chassis-core's
         run: cmp platform/generate/schema/declarations.v1.json "services/${{ matrix.service }}/node_modules/@outer-pale/chassis-core/schema/declarations.v1.json"
       - name: Two-process edge-auth to sample test
-        run: pnpm --filter platform-e2e test
+        # sample and chassis migrate read the database password from the platform's secret path.
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /run/secrets/chassis
+          printf 'test-password' | sudo tee /run/secrets/chassis/db-password >/dev/null
+          pnpm --filter platform-e2e test
 
   kysely-types:
     # DB-5: sample's committed src/db-types.ts is what kysely-codegen makes of its migrated schema; any difference fails.
