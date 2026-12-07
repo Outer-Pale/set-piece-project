@@ -2,6 +2,19 @@
 # (setpiece_<net>) and volume names; changing it later renames both.
 name: setpiece
 
+# Every container but the two that receive logs sends its stdout to the Collector (§4.10). Async and
+# non-blocking, so a container starts and runs while the Collector is down (spec I-2).
+x-logging: &fluent
+  driver: fluentd
+  options:
+    fluentd-address: "tcp://127.0.0.1:${FLUENT_PORT:-24224}"
+    fluentd-async: "true"
+    fluentd-buffer-limit: "65536"
+    fluentd-sub-second-precision: "true"
+    mode: non-blocking
+    max-buffer-size: 4m
+    tag: "{{.Name}}"
+
 networks:
   edge: {}
   idp:
@@ -31,6 +44,8 @@ secrets:
 
   keycloak_conf:
     file: ./secrets/keycloak_conf
+  grafana_admin_password:
+    file: ./secrets/grafana_admin_password
   kafka_admin:
     file: ./secrets/kafka_admin
   kafka_connect:
@@ -45,10 +60,12 @@ secrets:
 volumes:
   pg-data: {}
   kafka-data: {}
+  lgtm-data: {}
 
 services:
   kong:
     image: kong@sha256:e9b87ddd0e6087792586e2cbba5ce91eadcbdd3d3673249aa4606f7207408c0d # kong:3.9.5
+    logging: *fluent
     networks: [edge, idp, services, ops]
     environment:
       KONG_DATABASE: "off"
@@ -78,6 +95,7 @@ services:
 
   edge-auth:
     image: node@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996 # node:26.13.1
+    logging: *fluent
     user: "65532:65532"
     networks: [services, idp]
     command: ["node", "/app/server.mjs"]
@@ -97,6 +115,7 @@ services:
 
   postgres:
     image: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 # postgres:18.7-trixie
+    logging: *fluent
     networks: [idp, services, data]
     command:
       - postgres
@@ -131,6 +150,7 @@ services:
 
   pg-init:
     image: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 # postgres:18.7-trixie
+    logging: *fluent
     user: "65532:65532"
     networks: [services]
     entrypoint: ["/pg/pg-init.sh"]
@@ -147,6 +167,7 @@ services:
 
   openfga-migrate:
     image: openfga/openfga@sha256:2a1b4ef95f2f27e6d420f11cf14390b4f537e699de8d18b6a07d8b355e11cf02 # openfga/openfga:v1.23.0
+    logging: *fluent
     networks: [services]
     command: ["migrate"]
     working_dir: /run/secrets
@@ -163,6 +184,7 @@ services:
 
   openfga:
     image: openfga/openfga@sha256:2a1b4ef95f2f27e6d420f11cf14390b4f537e699de8d18b6a07d8b355e11cf02 # openfga/openfga:v1.23.0
+    logging: *fluent
     networks: [services]
     command: ["run"]
     working_dir: /run/secrets
@@ -185,6 +207,7 @@ services:
 
   kafka:
     image: apache/kafka@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f # apache/kafka:4.4.0
+    logging: *fluent
     networks: [services, data]
     entrypoint: ["/kafka-setpiece/start.sh"]
     volumes:
@@ -208,6 +231,7 @@ services:
 
   kafka-init:
     image: apache/kafka@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f # apache/kafka:4.4.0
+    logging: *fluent
     networks: [data]
     entrypoint: ["/kafka-setpiece/init.base.sh"]
     volumes:
@@ -225,6 +249,7 @@ services:
   connect:
     # 3.7.0.Final, not 3.7.1: the 3.7 tag moved to a build hours old when this was pinned.
     image: quay.io/debezium/connect@sha256:b9b983eda59570c526ddffa86ff73e56c53180d2676158ba5a5184cfd1b59a79 # quay.io/debezium/connect:3.7.0.Final
+    logging: *fluent
     networks: [data]
     # The image's own entrypoint maps CONNECT_* env vars into the config; bypassing it keeps every
     # SASL value out of the environment (spec B-6).
@@ -253,6 +278,7 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3 # quay.io/keycloak/keycloak:26.8.2
+    logging: *fluent
     networks: [idp]
     # Keycloak only takes a config file whose name ends in .conf.
     command: ["--config-file=/run/secrets/keycloak.conf", "start", "--import-realm"]
@@ -278,4 +304,99 @@ services:
       timeout: 5s
       retries: 6
       start_period: 120s
+      start_interval: 5s
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f # otel/opentelemetry-collector-contrib:0.166.0
+    logging: { driver: local }
+    networks: [services, ops]
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel/collector.yaml:/etc/otelcol/config.yaml:ro
+    ports:
+      - "127.0.0.1:${FLUENT_PORT:-24224}:24224"
+    read_only: true
+    cap_drop: [ALL]
+    # cap_add: none - runs as the image's uid 10001
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+  otel-collector-health:
+    image: node@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996 # node:26.13.1
+    logging: *fluent
+    user: "65532:65532"
+    network_mode: service:otel-collector
+    command: ["node", "-e", "setInterval(() => {}, 1 << 30)"]
+    depends_on: [otel-collector]
+    cap_drop: [ALL]
+    # cap_add: none
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:13133/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+
+  otel-hostmetrics:
+    image: otel/opentelemetry-collector-contrib@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f # otel/opentelemetry-collector-contrib:0.166.0
+    logging: *fluent
+    user: "10002:10002"
+    networks: [ops]
+    command: ["--config=/etc/otelcol/config.yaml"]
+    volumes:
+      - ./otel/hostmetrics.yaml:/etc/otelcol/config.yaml:ro
+    read_only: true
+    cap_drop: [ALL]
+    # cap_add: none
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+  otel-hostmetrics-health:
+    image: node@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996 # node:26.13.1
+    logging: *fluent
+    user: "65532:65532"
+    network_mode: service:otel-hostmetrics
+    command: ["node", "-e", "setInterval(() => {}, 1 << 30)"]
+    depends_on: [otel-hostmetrics]
+    cap_drop: [ALL]
+    # cap_add: none
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:13133/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+
+  otel-lgtm:
+    image: grafana/otel-lgtm@sha256:79dbbe04d810bfe93fd0310610a1643ba4ed420e7432143a810e71e9cba2541e # grafana/otel-lgtm:0.41.2
+    logging: { driver: local }
+    networks: [ops]
+    volumes:
+      - lgtm-data:/data
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      # The __FILE suffix is handled by Grafana's own image entrypoint, which otel-lgtm doesn't use;
+      # Grafana's $__file{} expansion reads the file itself. $$ keeps Compose from expanding it.
+      GF_SECURITY_ADMIN_PASSWORD: $$__file{/run/secrets/grafana_admin_password}
+      PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=35d
+      LOKI_EXTRA_ARGS: -store.retention=168h -compactor.retention-enabled=true -compactor.delete-request-store=filesystem
+      # Tempo 3 moved retention from the compactor to the backend worker.
+      TEMPO_EXTRA_ARGS: -backend-worker.compaction.block-retention=168h
+    secrets: [grafana_admin_password]
+    cap_drop: [ALL]
+    # cap_add: none
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "/otel-lgtm/docker/healthcheck.sh"]
+      interval: 15s
+      timeout: 5s
+      retries: 8
+      start_period: 60s
       start_interval: 5s
