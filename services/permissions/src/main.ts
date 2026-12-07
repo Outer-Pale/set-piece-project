@@ -48,5 +48,11 @@ const app = await http({
 });
 // Subscriptions start in the background and Kafka shows in /readyz without ever failing it. permissions consumes its own
 // cmd.permissions (the outbox path of the grant, D-22) with the same store, apply and ownership check as the routes.
-startEvents({ service: "permissions", db, lifecycle, subscriptions: subscriptionsFor(index) });
+// The consumer's drops, parks and retries reach the service's log only through these; without them they are silent
+// (chassis-events defaults to a no-op logger). The consumer calls (message, fields); pino takes (fields, message).
+const loopLogger = {
+  warn: (message: string, fields?: Record<string, unknown>) => logger.warn(fields ?? {}, message),
+  error: (message: string, fields?: Record<string, unknown>) => logger.error(fields ?? {}, message),
+};
+startEvents({ service: "permissions", db, lifecycle, subscriptions: subscriptionsFor(index), logger: loopLogger, reportLogger: logger });
 await app.listen({ port: 8080, host: "0.0.0.0" });
