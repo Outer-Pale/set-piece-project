@@ -37,7 +37,7 @@
     "edge_auth_signing_key"
   ],
   "service": {
-    "chassisVersion": "0.1.9",
+    "chassisVersion": "0.1.10",
     "name": "edge-auth"
   },
   "uses": []
