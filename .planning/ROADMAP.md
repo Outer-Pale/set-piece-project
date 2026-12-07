@@ -16,7 +16,7 @@ The phases are derived from the 40 v1 requirements in `REQUIREMENTS.md` (Harry, 
 
 **Chassis work is in scope** (Harry, 1 Dec 2026): each phase plans the `Outer-Pale/chassis` capabilities it needs, named under "Chassis capabilities". Platform work in this repository is named under "Platform work".
 
-**Where checks run:** every phase needs Docker, which the cloud dev environment lacks. Success criteria are checked on `harry-msi-server` (stacks in `/opt/stacks`); Phase 7's fresh-host deploy needs a second, clean host.
+**Where checks run:** the platform is code: from Phase 1, `scripts/up` brings the stack up on any Docker host, so success criteria are checked in an ephemeral environment (a GitHub Actions runner, or a Claude cloud session, which can run Docker) unless a criterion names the host (Harry, 7 Dec 2026). `harry-msi-server` is needed for host capacity (PLAT-02) and the real deploys; Phase 7's fresh-host deploy needs a second, clean host.
 
 ## Gates (go/no-go stops for Harry)
 
@@ -32,7 +32,7 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
 
 ## Phases
 
-- [ ] **Phase 1: Host and gateway proven** - The host carries the full off-the-shelf stack and Kong 3.9 does the edge work; ends at gate G1
+- [ ] **Phase 1: The platform stack as code** - The full off-the-shelf stack comes up from code on any Docker host, checked in CI, and Kong 3.9 does the edge work; ends at gate G1
 - [ ] **Phase 2: A person reaches a chassis service through the edge** - First chassis release, `sample` from the template, real `edge-auth` and generators; S1's identity half; ends at gate G2
 - [ ] **Phase 3: Tenant-scoped data** - Database per service, row-level tenancy, versioned changes, idempotent creates, migrate containers
 - [ ] **Phase 4: Events through the outbox** - Outbox, Debezium, inbox, sender checks, parking, schema revisions, slot recovery; S2's event half; ends at gate G3
@@ -42,21 +42,22 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
 
 ## Phase Details
 
-### Phase 1: Host and gateway proven
-**Goal**: Harry knows `harry-msi-server` can carry the platform's full off-the-shelf stack, safely isolated, and that Kong 3.9 open source can do the edge work the design relies on, before any chassis code is written.
+### Phase 1: The platform stack as code
+**Goal**: The platform's whole off-the-shelf stack is defined in this repository and comes up from a clean checkout with one command on any Docker host, safely isolated, and Kong 3.9 open source is proven to do the edge work the design relies on, before chassis code depends on it. Nothing is installed by hand: a GitHub Actions runner, a Claude cloud session and `harry-msi-server` all run the same files (Harry, 7 Dec 2026).
 **Depends on**: Nothing (first phase). G0 met.
 **Requirements**: PLAT-02, PLAT-04, PLAT-05, PLAT-06, IDN-03
-**Why this boundary**: it matches §6 step 1 (host spike) because the order is forced by risk, not by habit: R-0 option B changes the gateway, the generator and the edge for every later phase, and a host that cannot carry the stack stops the milestone. The scope is narrower than §6 step 1: only the host, isolation and Kong requirements are verified here.
+**Why this boundary**: it matches §6 step 1 because the order is forced by risk: R-0 option B changes the gateway, the generator and the edge for every later phase. It differs from §6 step 1 in where the proof runs: an ephemeral environment built from code, checked in CI, rather than a host set up by hand (Harry, 7 Dec 2026). Only host capacity (PLAT-02) needs the real host.
 **Chassis capabilities**: none. The stub `edge-auth` is plain Node in this repository.
-**Platform work**: `compose.base.yaml` on the networks in design-checkpoint §4.12; `scripts/secrets-init`; the first `scripts/up`; `pg-init` for Keycloak and OpenFGA; `openfga-migrate`; Kafka format; a hand-written Keycloak realm; `kafka-init` with the §4.10 ACLs; Kong 3.9 with the `pre-function`/`post-function` Lua (R-0 option A); the stub `edge-auth`.
-**Reference**: design-checkpoint §6 step 1, §4.12, §4.12b, ruling R-0; `epics/E03-prove-the-host/notes/spec.md` and `plan.md`.
+**Platform work**: `compose.base.yaml` on the networks in design-checkpoint §4.12, every image pinned by digest; `scripts/secrets-init`; `scripts/up` and `scripts/down`, which need only Docker with Compose and work unchanged on a CI runner, a Claude cloud session and the host; `pg-init` for Keycloak and OpenFGA; `openfga-migrate`; Kafka format; a hand-written Keycloak realm; `kafka-init` with the §4.10 ACLs; Kong 3.9 with the `pre-function`/`post-function` Lua (R-0 option A); the stub `edge-auth`; a `stack` workflow that brings the stack up on a GitHub Actions runner and runs the K-1 to K-6 checks against it; how to start the Docker daemon in a cloud session, and the registry mirror it needs (Docker Hub rate-limits the shared proxy).
+**Reference**: design-checkpoint §6 step 1, §4.12, §4.12b, ruling R-0; `epics/E03-prove-the-host/notes/spec.md` and `plan.md` (reference; their host setup steps are replaced by code).
 **Success Criteria** (what must be TRUE):
-  1. On `harry-msi-server`, `scripts/up` from a clean checkout brings every off-the-shelf container (Postgres, Kafka, Connect, Keycloak, OpenFGA, Kong, Collector, LGTM) to healthy, and `docker stats` output with memory per container is recorded in the phase folder.
-  2. A request through Kong has its identity headers stripped, is rate-limited by the real client address, and reaches the upstream carrying the header the stub `edge-auth` returned (K-1); stopping an upstream's health takes it out of service (K-2).
-  3. Every secret file exists on the host before any container starts, has no trailing newline, and each container (including off-the-shelf products and a non-root container) can read its own mounted secrets and no other's.
-  4. A stand-in container on `services` or `ops`, and Keycloak, cannot reach Connect's REST API (8083) or Kafka's admin listener (9093); no Collector can reach the Docker socket, container log files or `./secrets`, or holds an added capability; every base image is pinned by digest (K-6).
-  5. Risk probes, before any chassis code (Harry, 1 Dec 2026): a hand-made outbox table, publication and connector deliver a row to Kafka with every `ce_*` header and the stamped `ce_source`, and a row naming another service's topic is dropped (K-3); a Keycloak token from the hand-written realm carries `typ: at+jwt`, the edge client in `aud`, `client_id` and `tenant_id` (K-4); `@platformatic/kafka` on Node 26 reads as a read-only principal that cannot produce (K-5).
-**Gate**: **G1 (go or no-go for Harry).** Stop rule applies. If K-1 fails, Harry chooses R-0 option B before Phase 2 is planned.
+  1. From a clean checkout, `scripts/up` brings every off-the-shelf container (Postgres, Kafka, Connect, Keycloak, OpenFGA, Kong, Collector, LGTM) to healthy in the `stack` workflow on a GitHub Actions runner and in a Claude cloud session; a second run changes nothing, and `scripts/down` removes every container, network and volume it made.
+  2. In the `stack` workflow, a request through Kong has its identity headers stripped, is rate-limited by the real client address, and reaches the upstream carrying the header the stub `edge-auth` returned (K-1); stopping an upstream's health takes it out of service (K-2).
+  3. In the `stack` workflow, every secret file exists before any container starts, has no trailing newline, and each container (including off-the-shelf products and a non-root container) can read its own mounted secrets and no other's.
+  4. In the `stack` workflow, a stand-in container on `services` or `ops`, and Keycloak, cannot reach Connect's REST API (8083) or Kafka's admin listener (9093); no Collector can reach the Docker socket, container log files or `./secrets`, or holds an added capability; every image is pinned by digest (K-6).
+  5. In the `stack` workflow, the risk probes pass before any chassis code depends on them (Harry, 1 Dec 2026): a hand-made outbox table, publication and connector deliver a row to Kafka with every `ce_*` header and the stamped `ce_source`, and a row naming another service's topic is dropped (K-3); a Keycloak token from the hand-written realm carries `typ: at+jwt`, the edge client in `aud`, `client_id` and `tenant_id` (K-4); `@platformatic/kafka` on Node 26 reads as a read-only principal that cannot produce (K-5).
+  6. On `harry-msi-server`, the same `scripts/up` brings the stack to healthy and `docker stats` output with memory per container is recorded in the phase folder (PLAT-02). This is the phase's only host step.
+**Gate**: **G1 (go or no-go for Harry)**, on the `stack` workflow's evidence and the host's `docker stats`. Stop rule applies. If K-1 fails, Harry chooses R-0 option B.
 **Plans**: TBD
 
 ### Phase 2: A person reaches a chassis service through the edge
@@ -163,7 +164,7 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Host and gateway proven | 0/TBD | Not started | - |
+| 1. The platform stack as code | 0/TBD | Not started | - |
 | 2. A person reaches a chassis service through the edge | 0/TBD | Not started | - |
 | 3. Tenant-scoped data | 0/TBD | Not started | - |
 | 4. Events through the outbox | 0/TBD | Not started | - |
