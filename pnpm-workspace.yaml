@@ -9,6 +9,9 @@ injectWorkspacePackages: true
 
 # Dependency intake (chassis ADR 0019 19.1, spec REQ-2.5).
 minimumReleaseAge: 4320
+# Our own chassis packages skip the 3-day wait, as they skip trustPolicy (chassis ADR 0019 19.7; Harry, 7 Dec 2026).
+minimumReleaseAgeExclude:
+  - "@outer-pale/*"
 trustPolicy: no-downgrade
 trustPolicyExclude:
   - "@outer-pale/*"

@@ -5,7 +5,7 @@ name: lockfile
 
 # workflow_dispatch only works once this file is on the default branch, so on a feature branch the run is
 # started by pushing a change to this file (the push trigger below; the commit it makes does not retrigger it).
-# Last started on this branch on 7 Dec 2026, after merging Phase 4 and moving the chassis to 0.1.9.
+# Last started on this branch on 7 Dec 2026, after excluding @outer-pale/* from minimumReleaseAge for chassis 0.1.9.
 on:
   workflow_dispatch:
   push:
