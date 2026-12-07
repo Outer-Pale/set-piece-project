@@ -41,6 +41,7 @@ Each one is recorded in 05-CONTEXT.md; the items below are costly to change once
 - **D-21:** the plain versioned store in `permissions` before OUT-5, without the §4.5b lock.
 - **D-27:** the AUTHZ-05 handling (also a stop above).
 - **D-30:** the store name `setpiece` (also a stop above).
+- **Release age (Harry, 7 Dec 2026):** `@outer-pale/*` is in `minimumReleaseAgeExclude` in the root `pnpm-workspace.yaml`, so a chassis release is installable the same day (chassis ADR 0019 19.7). The cost: a bad chassis publish reaches services with no 3-day buffer, so a chassis release is trusted on its own CI.
 
 ## Reconcile with Phase 1
 
