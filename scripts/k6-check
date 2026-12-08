@@ -35,8 +35,7 @@ esac
 sub=$1
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
-# ASSUMPTION: Phase 1 is not merged. scripts/compose (plan 03-13), the service name `connect` and the network
-# name ending `_data` (design-checkpoint 4.12) are guesses; plan 03-21 reconciles them on the host.
+# Phase 1's names: the service `connect` and the network `data`, so `setpiece_data` (design-checkpoint 4.12).
 compose=${COMPOSE:-$root/scripts/compose}
 services_file=${SERVICES_FILE:-$root/compose.services.yaml}
 connect=${CONNECT_SERVICE:-connect}

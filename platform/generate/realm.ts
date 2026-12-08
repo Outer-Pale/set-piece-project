@@ -4,6 +4,9 @@ export const REALM_NAME = 'setpiece';
 export const EDGE_CLIENT_ID = 'setpiece-edge';
 export const EDGE_SCOPE_NAME = 'setpiece-edge-claims';
 export const ORGANIZATION_SCOPE_NAME = 'organization';
+/** Keycloak's own name for the scope that adds `sub`. A realm imported with its own clientScopes has no
+ * built-in scopes, so it is defined here; edge-auth requires `sub` (plan 02-25's edge run found it missing). */
+export const BASIC_SCOPE_NAME = 'basic';
 export const ACCESS_TOKEN_ALG = 'RS256';
 
 /**
@@ -46,7 +49,7 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
     serviceAccountsEnabled: false,
     redirectUris: [],
     protocolMappers: [clientIdMapper(EDGE_CLIENT_ID)],
-    defaultClientScopes: [ORGANIZATION_SCOPE_NAME, EDGE_SCOPE_NAME],
+    defaultClientScopes: [BASIC_SCOPE_NAME, ORGANIZATION_SCOPE_NAME, EDGE_SCOPE_NAME],
     attributes: {
       'access.token.header.type.rfc9068': 'true',
       'access.token.signed.response.alg': ACCESS_TOKEN_ALG,
@@ -69,6 +72,20 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
           'access.token.claim': 'true',
           'introspection.token.claim': 'true',
         },
+      },
+    ],
+  };
+
+  const basicScope = {
+    name: BASIC_SCOPE_NAME,
+    protocol: 'openid-connect',
+    attributes: { 'include.in.token.scope': 'false', 'display.on.consent.screen': 'false' },
+    protocolMappers: [
+      {
+        name: 'sub',
+        protocol: 'openid-connect',
+        protocolMapper: 'oidc-sub-mapper',
+        config: { 'access.token.claim': 'true', 'introspection.token.claim': 'true' },
       },
     ],
   };
@@ -98,7 +115,7 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
     enabled: true,
     organizationsEnabled: true,
     defaultSignatureAlgorithm: ACCESS_TOKEN_ALG,
-    clientScopes: [edgeScope, organizationScope],
+    clientScopes: [basicScope, edgeScope, organizationScope],
     clients: [edgeClient],
     organizations: tenants.tenants.map((t) => ({
       alias: t.alias,
@@ -145,7 +162,7 @@ export function buildTestRealm(tenants: Tenants): Record<string, unknown> {
     name: OTHER_CLIENT_ID,
     protocolMappers: [clientIdMapper(OTHER_CLIENT_ID)],
     directAccessGrantsEnabled: true,
-    defaultClientScopes: [ORGANIZATION_SCOPE_NAME],
+    defaultClientScopes: [BASIC_SCOPE_NAME, ORGANIZATION_SCOPE_NAME],
   };
 
   const negativeOrgs = [

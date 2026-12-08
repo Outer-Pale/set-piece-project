@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Build every service image from this checkout and record the tags in .env.dev (plan 02-22, REQ-5.19).
+# The tag is a hash of what goes into the image, so an unchanged tree gives the same tag and Docker's
+# cache the same image. The package token reaches the build only as the BuildKit secret `npm`.
+# Token: $SETPIECE_PACKAGES_TOKEN_FILE, default ~/.config/setpiece/packages-token (read:packages).
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+token=${SETPIECE_PACKAGES_TOKEN_FILE:-$HOME/.config/setpiece/packages-token}
+[ -s "$token" ] || { echo "scripts/build-local: no package token at $token" >&2; exit 2; }
+
+out=$(mktemp)
+trap 'rm -f "$out"' EXIT
+for dir in services/*/; do
+  svc=$(basename "$dir")
+  hash=$( { git ls-files -s -- "services/$svc" "contracts/$svc" pnpm-lock.yaml pnpm-workspace.yaml .npmrc
+            git diff --no-ext-diff -- "services/$svc" "contracts/$svc" pnpm-lock.yaml pnpm-workspace.yaml .npmrc; } \
+          | sha256sum | cut -c1-16)
+  tag="setpiece/$svc:$hash"
+  echo "== $svc -> $tag"
+  if ! docker buildx build -f "services/$svc/Dockerfile" --secret "id=npm,src=$token" --load -t "$tag" .; then
+    echo "scripts/build-local: build failed for $svc" >&2
+    exit 1
+  fi
+  printf 'IMAGE_%s=%s\n' "$(printf '%s' "$svc" | tr 'a-z-' 'A-Z_')" "$tag" >> "$out"
+done
+mv "$out" .env.dev
+trap - EXIT
+# The signed init image the generated connector containers run (plan 04-04): its pin from platform/images/init/pin.env.
+node scripts/env-dev-init-image.mjs --root .
+echo "wrote .env.dev"

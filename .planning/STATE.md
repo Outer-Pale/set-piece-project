@@ -61,7 +61,7 @@ None.
 
 ### Blockers/Concerns
 
-- Docker is not available in the cloud dev environment; every phase's checks run on `harry-msi-server` (Phase 7's fresh-host deploy on a second, clean host).
+- The platform is code, not installed services (Harry, 7 Dec 2026): checks run in an ephemeral Docker environment (GitHub Actions, or a Claude cloud session, where `dockerd` starts and pulls go through `mirror.gcr.io` because Docker Hub rate-limits the proxy). `harry-msi-server` is for host capacity (PLAT-02) and real deploys; Phase 7's fresh-host deploy needs a second, clean host.
 - Phase 1 stop rule: if the host cannot carry the containers, or K-1 fails, stop and bring it to Harry; R-0 option B would change Phase 2's generator and edge, so Phase 2 work on those is reworked if it comes to that.
 - OUT-5 (permissions write path, §4.5b) blocks AUTHZ-05 in Phase 5. OUT-5 is archived in Linear, so it isn't set as a blocker relation; Harry rules on it (accept 4.5b or waive, decision log D-003) when Phase 5 is planned.
 - Alert channel and outside check (ADR 0029) are still open; the milestone stops at the alert firing (OPS-03 is v2).

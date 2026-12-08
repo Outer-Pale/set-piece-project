@@ -8,14 +8,17 @@ import { fileURLToPath } from 'node:url';
 import { kafkaSecrets } from '../kafka-secrets.mjs';
 
 const require = createRequire(new URL('../../platform/generate/package.json', import.meta.url));
-const { parse } = require('yaml');
+// repo-checks runs scripts/test/ without an install, so skip there; the generate workflow installs yaml and runs it.
+let parse;
+try { ({ parse } = require('yaml')); } catch {}
+const skip = parse ? false : 'yaml is not installed (the generate workflow runs this test)';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
 
 // secrets-init writes the Kafka password files; the generated Compose file names them as ./secrets/svc-<name>. Compose
 // refuses to start when a named secret file is missing, so the two lists must be the same for the committed contracts.
-test('kafka-secrets writes exactly the svc-* secret files the committed compose.services.yaml points at', () => {
+test('kafka-secrets writes exactly the svc-* secret files the committed compose.services.yaml points at', { skip }, () => {
   const compose = parse(readFileSync(join(root, 'compose.services.yaml'), 'utf8'));
   const wanted = Object.entries(compose.secrets ?? {})
     .filter(([name]) => name.startsWith('svc-'))

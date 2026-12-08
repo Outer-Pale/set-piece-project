@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# Deploy a signed platform release (plans 07-07 and 07-08; E09 spec REQ-09, REQ-11 to REQ-15; design-checkpoint
+# 4.10 "Deploy"). First it fetches the release and verifies release.json and every image it names, refusing anything
+# unsigned or signed by the wrong workflow, repository, ref or trigger; nothing is started on any failure. Then it
+# checks out the signed commit, writes the images into .env, keeps the release in /etc/setpiece/release, writes the
+# deployed-host marker and runs scripts/up. It never runs scripts/build-local.
+# Verification needs no network beyond fetching the release: every signature is checked from its Sigstore bundle
+# against the trusted root that `scripts/deploy --init` caches (R12 design M-4).
+# Needs bash, curl, jq, cosign, git, openssl and Docker with Compose; runs from a clone of this repository.
+set -Eeuo pipefail
+# The body is one group, read whole before it runs, because the checkout below rewrites this file.
+{
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+REPO=Outer-Pale/set-piece-project
+ISSUER=https://token.actions.githubusercontent.com
+WORKFLOWS="https://github.com/$REPO/.github/workflows"
+# The host's deploy state lives in /etc/setpiece; SETPIECE_ETC moves it, for the tests.
+ETC=${SETPIECE_ETC:-/etc/setpiece}
+TRUSTED_ROOT=$ETC/trusted_root.json
+# Read on a fresh host for `docker login ghcr.io` (E09 REQ-15, design-checkpoint 4.10 "Building images on the host").
+PACKAGES_TOKEN=$HOME/.config/setpiece/packages-token
+# Images are signed by the chassis reusable workflow at a version tag; a chassis upgrade changes the tag (S6).
+CHASSIS_IDENTITY_RE='^https://github\.com/Outer-Pale/chassis/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$'
+IMAGE_RE='^ghcr\.io/outer-pale/[a-z0-9-]+@sha256:[0-9a-f]{64}$'
+
+die() { echo "scripts/deploy: $*" >&2; exit 1; }
+
+usage() {
+  echo "Usage: scripts/deploy <version>    for example scripts/deploy 1.0.0 or scripts/deploy v1.0.0-rc.1" >&2
+  echo "       scripts/deploy --init       once, online: cache the Sigstore trusted root in $TRUSTED_ROOT" >&2
+  exit 2
+}
+
+# A deploy never runs the dev overlay (E09 REQ-13).
+for a in "$@"; do
+  case "$a" in
+    --dev) die "--dev is refused: a deploy runs only signed release images" ;;
+    *compose.dev.yaml*) die "compose.dev.yaml is refused: a deploy runs only signed release images" ;;
+  esac
+done
+case "${COMPOSE_FILE:-}" in *compose.dev.yaml*) die "COMPOSE_FILE names compose.dev.yaml, which a deploy refuses" ;; esac
+[ "$#" -eq 1 ] || usage
+
+# --init fetches the trusted root through Sigstore's TUF repository, which checks it against the root of trust
+# that cosign ships. Re-run it after Sigstore rotates its keys.
+if [ "$1" = --init ]; then
+  cosign initialize
+  install -D -m 0644 "$HOME/.sigstore/root/tuf-repo-cdn.sigstore.dev/targets/trusted_root.json" "$TRUSTED_ROOT"
+  echo "cached the Sigstore trusted root in $TRUSTED_ROOT"
+  exit 0
+fi
+
+version=$1
+[[ "$version" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || die "'$version' is not a release version"
+tag=v${version#v}
+[ -f "$TRUSTED_ROOT" ] || die "no trusted root in $TRUSTED_ROOT: run scripts/deploy --init once, online"
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# fetch <asset>: a GitHub Release asset that platform-release.yml publishes.
+fetch() {
+  curl -fsSL --retry 3 -o "$work/$1" "https://github.com/$REPO/releases/download/$tag/$1" \
+    || die "could not fetch $1 for $tag"
+}
+
+# 1. release.json is signed by Setpiece's own release workflow at exactly this tag.
+fetch release.json
+fetch release.json.sigstore.json
+cosign verify-blob "$work/release.json" --new-bundle-format \
+  --bundle "$work/release.json.sigstore.json" \
+  --trusted-root "$TRUSTED_ROOT" \
+  --certificate-identity "$WORKFLOWS/platform-release.yml@refs/tags/$tag" \
+  --certificate-oidc-issuer "$ISSUER" \
+  --certificate-github-workflow-repository "$REPO" \
+  --certificate-github-workflow-ref "refs/tags/$tag" \
+  --certificate-github-workflow-trigger push \
+  || die "release.json for $tag is not signed by $REPO's platform-release.yml at refs/tags/$tag"
+
+[ "$(jq -r .version "$work/release.json")" = "$tag" ] || die "release.json names version $(jq -r .version "$work/release.json"), not $tag"
+init=$(jq -r '.images.IMAGE_INIT // empty' "$work/release.json")
+[ -n "$init" ] || die "release.json names no IMAGE_INIT"
+# scripts/up starts the services only when IMAGE_EDGE_AUTH is set, so a release without it would come up empty.
+[ -n "$(jq -r '.images.IMAGE_EDGE_AUTH // empty' "$work/release.json")" ] || die "release.json names no IMAGE_EDGE_AUTH"
+
+# 2. Every image is checked from its bundle before anything starts: the bundle's signed statement must name the
+#    image's digest; services are signed by the chassis workflow and the init image by Setpiece's own
+#    init-image.yml, both called from this repository on main (design-checkpoint 4.10, R14-R M5).
+mapfile -t entries < <(jq -r '.images | to_entries[] | "\(.key) \(.value)"' "$work/release.json")
+for entry in "${entries[@]}"; do
+  name=${entry%% *} ref=${entry#* }
+  [[ "$ref" =~ $IMAGE_RE ]] || die "$name: $ref is not an image by digest"
+  [[ "$name" =~ ^IMAGE_[A-Z0-9_]+$ ]] || die "release.json names an image variable '$name'"
+  if [ "$name" = IMAGE_INIT ]; then
+    identity=(--certificate-identity "$WORKFLOWS/init-image.yml@refs/heads/main")
+  else
+    identity=(--certificate-identity-regexp "$CHASSIS_IDENTITY_RE")
+  fi
+  fetch "$name.sigstore.json"
+  cosign verify-blob-attestation --new-bundle-format \
+    --bundle "$work/$name.sigstore.json" \
+    --trusted-root "$TRUSTED_ROOT" \
+    --type https://sigstore.dev/cosign/sign/v1 \
+    --digest "${ref##*@sha256:}" --digestAlg sha256 \
+    "${identity[@]}" \
+    --certificate-oidc-issuer "$ISSUER" \
+    --certificate-github-workflow-repository "$REPO" \
+    --certificate-github-workflow-ref refs/heads/main \
+    --certificate-github-workflow-trigger push \
+    > /dev/null \
+    || die "$name: $ref is not signed as a $REPO build on main"
+  echo "verified $name $ref"
+done
+
+echo "release $tag verified: release.json and ${#entries[@]} images"
+
+# 3. Check out the signed commit, whatever the tag points at now, and check its tree is the signed one
+#    (design-checkpoint 4.10 step 3, R10 design M-1). --force discards local edits to tracked files.
+commit=$(jq -r .commit "$work/release.json") tree=$(jq -r .tree "$work/release.json")
+[[ "$commit" =~ ^[0-9a-f]{40}$ && "$tree" =~ ^[0-9a-f]{40}$ ]] || die "release.json has no commit and tree id"
+git fetch --quiet origin main "+refs/tags/$tag:refs/tags/$tag" || die "could not fetch main and $tag from origin"
+# The tree is checked before the checkout, so a refusal leaves the working tree as it was.
+[ "$(git rev-parse "$commit^{tree}")" = "$tree" ] || die "the tree of $commit is not the signed tree $tree"
+git checkout --quiet --force --detach "$commit" || die "could not check out $commit"
+
+# 4. .env names exactly the release's images; its other settings (PUBLIC_URL, KONG_PUBLISH_PORT) are kept.
+{ if [ -f .env ]; then grep -Ev '^[[:space:]]*(export[[:space:]]+)?IMAGE_' .env || true; fi; for entry in "${entries[@]}"; do echo "${entry%% *}=${entry#* }"; done; } > .env.deploy
+mv .env.deploy .env
+
+# 5. Mark the host as deployed (E09 REQ-11), before anything starts, so --dev is refused from here on.
+install -d -m 0755 "$ETC"
+touch "$ETC/deployed"
+
+# 6. Bring it up with the release's images.
+if [ -f "$PACKAGES_TOKEN" ]; then
+  docker login ghcr.io --username setpiece --password-stdin < "$PACKAGES_TOKEN" > /dev/null || die "docker login ghcr.io failed"
+fi
+for entry in "${entries[@]}"; do export "${entry%% *}=${entry#* }"; done
+# scripts/up checks the tree and the images against this release (plan 07-09), staged until it is up.
+rm -rf "$ETC/release.new"
+install -d -m 0755 "$ETC/release.new"
+cp "$work/release.json" "$work/"*.sigstore.json "$ETC/release.new/"
+SETPIECE_RELEASE=$ETC/release.new scripts/up
+
+# 7. Only once it is up, keep the release the host now runs (design-checkpoint 4.10 "Where the release comes from").
+rm -rf "$ETC/release"
+mv "$ETC/release.new" "$ETC/release"
+
+# 8. Say loudly when Kong serves the self-signed certificate secrets-init wrote (E09 REQ-14).
+if openssl x509 -in secrets/kong_tls.crt -noout -subject 2>/dev/null | grep -q 'setpiece self-signed'; then
+  echo "WARNING: Kong is serving the self-signed certificate secrets-init wrote (secrets/kong_tls.crt)." >&2
+  echo "WARNING: browsers and clients will not trust it; replace secrets/kong_tls.crt and kong_tls.key with a real one." >&2
+fi
+echo "release $tag is deployed"
+exit 0
+}

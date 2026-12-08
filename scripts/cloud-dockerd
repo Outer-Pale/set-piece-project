@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Start the Docker daemon in a Claude cloud session, which has the binaries but no running daemon.
+# Pulls go through mirror.gcr.io because Docker Hub rate-limits the session's shared proxy.
+# Not for harry-msi-server or CI runners, where Docker already runs.
+set -Eeuo pipefail
+if docker info > /dev/null 2>&1; then echo "dockerd already running"; exit 0; fi
+mkdir -p /etc/docker
+[ -s /etc/docker/daemon.json ] || echo '{"registry-mirrors":["https://mirror.gcr.io"]}' > /etc/docker/daemon.json
+nohup dockerd > /tmp/dockerd.log 2>&1 &
+for _ in $(seq 1 30); do docker info > /dev/null 2>&1 && { echo "dockerd up: $(docker version --format '{{.Server.Version}}')"; exit 0; }; sleep 1; done
+echo "dockerd did not start; see /tmp/dockerd.log" >&2
+exit 1

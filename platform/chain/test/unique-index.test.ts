@@ -1,15 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { exampleRow, insertSql } from '../src/outbox-row.ts';
-import { psql } from '../src/psql.ts';
+import { psql, psqlExec } from '../src/psql.ts';
 import { composeStream } from '../src/target.ts';
 
 // One psql session as sample_owner, run in the background: resolves with its exit code and what it printed.
 function session(sql: string): Promise<{ code: number | null; stderr: string }> {
-  const child = composeStream([
-    'exec', '-T', 'postgres', 'psql', '-X', '-q', '-t', '-A', '-v', 'ON_ERROR_STOP=1', '-v', 'VERBOSITY=verbose',
-    '-U', 'sample_owner', '-d', 'sample', '-c', sql,
-  ]);
+  const p = psqlExec('sample_owner', 'sample', sql, ['-v', 'VERBOSITY=verbose']);
+  const child = composeStream([...p.args, '-c', p.sql]);
   let stderr = '';
   child.stderr.on('data', (d: Buffer) => (stderr += d.toString()));
   return new Promise((resolve) => child.on('close', (code) => resolve({ code, stderr })));

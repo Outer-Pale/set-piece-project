@@ -5,6 +5,25 @@
         "display.on.consent.screen": "false",
         "include.in.token.scope": "false"
       },
+      "name": "basic",
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "config": {
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          },
+          "name": "sub",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-sub-mapper"
+        }
+      ]
+    },
+    {
+      "attributes": {
+        "display.on.consent.screen": "false",
+        "include.in.token.scope": "false"
+      },
       "name": "setpiece-edge-claims",
       "protocol": "openid-connect",
       "protocolMappers": [
@@ -53,6 +72,7 @@
       },
       "clientId": "setpiece-edge",
       "defaultClientScopes": [
+        "basic",
         "organization",
         "setpiece-edge-claims"
       ],

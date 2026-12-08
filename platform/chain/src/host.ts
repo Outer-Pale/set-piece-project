@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { count, q, SAMPLE_DB, SINK_DB, sql } from './hostdb.ts';
 import { consume, type Principal, type Rec } from './kafka-cli.ts';
-import { compose, sleep } from './target.ts';
+import { compose, sleep, KAFKA_TOOLS } from './target.ts';
 
 /**
  * Tags every row a host test creates: example names carry it, hand-made records use it in their key, and scripts/chain-check
@@ -90,7 +90,7 @@ printf 'security.protocol=SASL_PLAINTEXT\\nsasl.mechanism=SCRAM-SHA-512\\nsasl.j
 exec /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:9092 --producer.config "$f" --topic "$1" \\
   --property parse.headers=true --property parse.key=true \\
   --property headers.delimiter='~D~' --property headers.separator='~H~' --property headers.key.separator='~K~' --property key.separator='~F~'`;
-  const r = compose(['exec', '-T', 'kafka', 'bash', '-c', script, '_', p.topic], line);
+  const r = compose(['exec', '-T', KAFKA_TOOLS, 'bash', '-c', script, '_', p.topic], line);
   if (r.status !== 0) throw new Error(`produce to ${p.topic} failed (${r.status}): ${r.stderr.trim().slice(-400)}`);
   return ceId;
 }

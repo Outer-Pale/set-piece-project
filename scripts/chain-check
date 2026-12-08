@@ -17,8 +17,8 @@ Usage: scripts/chain-check [--list | --dry-run]
 Environment (defaults in brackets):
   COMPOSE                  the Compose wrapper [scripts/compose]; it must accept `-f <file>` before the sub-command
   EDGE_BASE_URL            Kong's public base URL [https://localhost]
-  EDGE_CACERT              Kong's self-signed certificate, verified on every request [secrets/kong-tls.crt]
-  EDGE_TEST_PASSWORD_FILE  the test users' password file [secrets/keycloak-test-password]
+  EDGE_CACERT              Kong's self-signed certificate, verified on every request [secrets/kong_tls.crt]
+  EDGE_TEST_PASSWORD_FILE  the test users' password file [secrets/keycloak_test_user_password]
   CHAIN_SAMPLE_DB          sample's database [sample]
   CHAIN_SINK_DB            sample-sink's database [sample_sink]
   CHAIN_TESTS              only these host test files, relative to platform/chain [every host test]
@@ -26,8 +26,8 @@ Environment (defaults in brackets):
   PG_SUPERUSER             the Postgres superuser [postgres]
   PG_SUPERUSER_SECRET      its password file inside the postgres container [/run/secrets/postgres_password]
   CHAIN_LOGS_CONTAINER, CHAIN_LOGS_URL, CHAIN_LOGS_SELECTOR, CHAIN_TRACES_URL
-                           where the host tests read Loki and Tempo [lgtm, http://localhost:3100,
-                           {service_name="{service}"}, http://localhost:3200]
+                           where the host tests read Loki and Tempo [otel-lgtm, http://localhost:3100,
+                           {service_name=~".+"} |= `"service":"{service}"`, http://localhost:3200]
 EOF
 }
 
@@ -50,6 +50,7 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 chain=$root/platform/chain
 vitest=$chain/node_modules/.bin/vitest
 override=$chain/overrides/faults.yaml
+tools=$chain/overrides/kafka-tools.yaml
 compose=${COMPOSE:-$root/scripts/compose}
 sample_db=${CHAIN_SAMPLE_DB:-sample}
 sink_db=${CHAIN_SINK_DB:-sample_sink}
@@ -77,6 +78,8 @@ do_() {
 }
 
 if [ "$dry" = 0 ]; then
+  # The failed-task test runs scripts/up --dev, which seeds test users (T-02-62): never on a deployed host.
+  [ -e /etc/setpiece/deployed ] && { echo "FAIL setup: refused on a deployed host (/etc/setpiece/deployed exists)" >&2; exit 2; }
   for tool in node jq docker; do
     command -v "$tool" >/dev/null || { echo "FAIL setup: $tool is required" >&2; exit 2; }
   done
@@ -85,6 +88,7 @@ fi
 
 tmp=$(mktemp -d)
 faults_applied=0
+tools_started=0
 start_ts=
 
 # psql_su <db>: SQL on stdin, run as the superuser over TCP inside the postgres container. The password goes from the secret
@@ -101,6 +105,16 @@ cleanup() {
   local code=$?
   trap - EXIT
   set +e
+  if [ "$tools_started" = 1 ]; then
+    echo "STEP delete the topics the tests made, and remove chain-kafka"
+    # shellcheck disable=SC2016  # runs inside chain-kafka
+    "$compose" -f "$tools" exec -T chain-kafka bash -c 'f=$(mktemp)
+      printf "security.protocol=SASL_PLAINTEXT\nsasl.mechanism=SCRAM-SHA-512\nsasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username=\"admin\" password=\"%s\";\n" "$(cat /run/secrets/kafka_admin)" > "$f"
+      for t in ev.x audit.x cmd.x other.x ev.other.thing; do
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --command-config "$f" --delete --if-exists --topic "$t"
+      done' >/dev/null 2>&1 || echo "WARN cleanup: the test topics may remain" >&2
+    "$compose" -f "$tools" rm -sf chain-kafka >/dev/null 2>&1 || echo "WARN cleanup: run: $compose -f $tools rm -sf chain-kafka" >&2
+  fi
   if [ "$faults_applied" = 1 ]; then
     # D-29: sample must not stay up with testing.faults on. Recreating it without -f drops the override.
     echo "STEP restore sample without the faults override"
@@ -150,6 +164,10 @@ step "apply $override to sample (outside scripts/up)"
 [ "$dry" = 0 ] && faults_applied=1
 do_ "$compose" -f "$override" up -d --no-deps --force-recreate sample
 if [ "$dry" = 0 ]; then wait_healthy; fi
+
+step "start chain-kafka from $tools, where the tests run the Kafka console tools"
+[ "$dry" = 0 ] && tools_started=1
+do_ "$compose" -f "$tools" up -d --no-deps chain-kafka
 
 step "run the host tests (CHAIN_TARGET=host)"
 if [ "$dry" = 1 ]; then

@@ -1,0 +1,118 @@
+name: edge
+
+# Phase 2's end-to-end checks on an Actions runner (plans 02-24 and 02-25, re-planned 8 Dec 2026 to run
+# from code like Phase 1's stack and Phase 4's chain): scripts/up --dev builds sample and edge-auth from
+# this checkout and starts the whole stack, then the real edge is checked with scripts/edge-check.
+on:
+  pull_request:
+    paths:
+      - compose.*.yaml
+      - scripts/**
+      - services/**
+      - contracts/**
+      - kong/**
+      - keycloak/**
+      - deploy/**
+      - platform/**
+      - pnpm-lock.yaml
+      - .github/workflows/edge.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  edge:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # 8443, as in the stack workflow: a runner once had 443 in use already.
+      KONG_PUBLISH_PORT: "8443"
+      PUBLIC_URL: https://localhost:8443
+      EDGE_BASE_URL: https://localhost:8443
+      EDGE_AUTH_CONTAINER: setpiece-edge-auth-1
+      SAMPLE_CONTAINER: setpiece-sample-1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Package token for scripts/build-local
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          install -d -m 700 ~/.config/setpiece
+          (umask 077; printf '%s' "$TOKEN" > ~/.config/setpiece/packages-token)
+      - name: Log in to GHCR for the signed init image (the connector containers run it; plan 04-04)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - name: scripts/up --dev
+        id: up
+        run: scripts/up --dev
+      - name: edge-check
+        run: |
+          set -o pipefail
+          mkdir -p .work
+          {
+            rc=0
+            for sub in s1 refusals token-shape expired; do
+              echo "== edge-check $sub"
+              scripts/edge-check "$sub" 2>&1 || rc=1
+            done
+            exit "$rc"
+          } | tee .work/edge-evidence.txt
+      # Plan 03-21, re-planned 8 Dec 2026 to run from code like 02-24/02-25: Phase 3's data and K-6 checks
+      # against the same stack. .env.dev holds the image tags scripts/compose needs for the services file.
+      - name: data-check and k6-check
+        if: (success() || failure()) && steps.up.outcome == 'success'
+        run: |
+          set -o pipefail
+          set -a; . ./.env.dev; set +a
+          mkdir -p .work
+          {
+            rc=0
+            for sub in tenant etag idempotency order readiness; do
+              echo "== data-check $sub"
+              scripts/data-check "$sub" 2>&1 || rc=1
+            done
+            echo "== k6-check run"
+            scripts/k6-check run 2>&1 || rc=1
+            exit "$rc"
+          } | tee .work/data-evidence.txt
+      # Plan 07-11: Keycloak's rebuild by pg_restore keeps every person id, on the same stack. It restarts Keycloak
+      # and runs scripts/up again, so it comes before service-check, which stops and starts the Collector: a restarted
+      # Collector leaves otel-collector-health on the old network namespace, unhealthy, and the next scripts/up fails.
+      - name: keycloak-restore-check
+        if: (success() || failure()) && steps.up.outcome == 'success'
+        run: |
+          set -o pipefail
+          set -a; . ./.env.dev; set +a
+          scripts/keycloak-restore-check --dev 2>&1 | tee .work/keycloak-restore-evidence.txt
+      - name: service-check
+        if: (success() || failure()) && steps.up.outcome == 'success'
+        run: scripts/service-check .work/service-evidence.md
+      - name: Container state on failure
+        if: failure()
+        run: |
+          . scripts/compose
+          docker compose -f compose.base.yaml -f compose.services.yaml ps -a || true
+          for c in setpiece-edge-auth-1 setpiece-sample-1 setpiece-kong-1 setpiece-keycloak-init-1; do
+            echo "== $c"; docker logs --tail 80 "$c" 2>&1 || true
+          done
+          echo "== Kong's health checker, DNS and balancer lines"
+          docker logs setpiece-kong-1 2>&1 | grep -E 'healthcheck|dns|balancer|target' | tail -80 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: edge-evidence
+          path: |
+            .work/edge-evidence.txt
+            .work/service-evidence.md
+            .work/keycloak-restore-evidence.txt
+          if-no-files-found: ignore
+          include-hidden-files: true
+      - name: Down
+        if: always()
+        run: scripts/down

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { compose } from '../src/target.ts';
+import { compose, KAFKA_TOOLS } from '../src/target.ts';
 
-const ADMIN = '--bootstrap-server kafka:9092 --command-config /etc/kafka/admin.properties';
+// The admin client config, written from the admin password mounted where the tools run (as principals.test.ts does).
+const ADMIN = `f=$(mktemp); printf 'security.protocol=SASL_PLAINTEXT\\nsasl.mechanism=SCRAM-SHA-512\\nsasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="admin" password="%s";\\n' "$(cat /run/secrets/kafka_admin)" > "$f"`;
 
 function kafkaTool(tool: string, args: string): string {
-  const r = compose(['exec', '-T', 'kafka', 'bash', '-c', `/opt/kafka/bin/${tool} ${ADMIN} ${args}`]);
+  const r = compose(['exec', '-T', KAFKA_TOOLS, 'bash', '-c', `${ADMIN}; /opt/kafka/bin/${tool} --bootstrap-server kafka:9092 --command-config "$f" ${args}`]);
   expect(r.status, r.stderr).toBe(0);
   return r.stdout;
 }

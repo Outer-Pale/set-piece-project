@@ -1,0 +1,15 @@
+connect
+edge-auth
+kafka
+keycloak
+kong
+openfga
+otel-collector
+otel-collector-health
+otel-hostmetrics
+otel-hostmetrics-health
+otel-lgtm
+permissions
+postgres
+sample
+sample-sink
