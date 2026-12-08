@@ -9,9 +9,9 @@ Host (plan 05-31):
 
 Rulings and confirmations (plan 05-32):
 - **AUTHZ-05 ruling (D-27):** done. You waived it for the skeleton on 7 Dec 2026 (Rulings 1); plans 05-34 to 05-37 are canceled.
-- **Refusal audit type (D-11):** confirm `<svc>.audit.refusal.v1`.
-- **Command and event types (D-17):** confirm the command `permissions.grant.v1` on `cmd.permissions` and the events `permissions.relationship.granted.v1` and `permissions.relationship.revoked.v1` on `ev.permissions.relationship`. `ce_type` values are permanent once an event carries them.
-- **Store name (D-30), for review:** `setpiece`. Renaming it later makes `fga-init` create a new, empty store and leaves the tuples behind.
+- **Refusal audit type (D-11):** done. You kept `<svc>.audit.refusal.v1` on 8 Dec 2026 (Rulings 2).
+- **Command and event types (D-17):** done. You kept them on 8 Dec 2026 (Rulings 3): the command `permissions.grant.v1` on `cmd.permissions` and the events `permissions.relationship.granted.v1` and `permissions.relationship.revoked.v1` on `ev.permissions.relationship`. `ce_type` values are permanent once an event carries them.
+- **Store name (D-30):** done. You kept `setpiece` on 8 Dec 2026 (Rulings 4). Renaming it later makes `fga-init` create a new, empty store and leaves the tuples behind.
 
 Carried from Phase 4:
 - **title rule (carried from Phase 4):** `<type>(<phase>): <what> (<OUT-NNN>)` for GSD phase work versus CLAUDE.md's `docs(<EPIC>)` form. Phase 5 used `<type>(05): <what> (OUT-198)`. Please rule which form wins.
@@ -43,9 +43,9 @@ Plan 05-32 stops here for Harry (D-27, D-39). Each answer is recorded verbatim w
 | # | Question | Answer (verbatim) | Date |
 |---|----------|-------------------|------|
 | 1 | **AUTHZ-05 (D-27):** accept §4.5b through OUT-5, or waive; a waiver ships a known race: a late grant can undo a revoke under concurrent writes to one relationship. Accept runs plans 05-34 to 05-37 (the lock, the session seam, a chassis release and the race gate). | "Waive for the skeleton" (Harry's choice on the decision card "Accept §4.5b for AUTHZ-05, or waive it for the skeleton?"). AUTHZ-05 is waived: Phase 5 ships the known race, and plans 05-34 to 05-37 do not run. | 2026-12-07 |
-| 2 | **D-11:** keep the refusal audit type `<svc>.audit.refusal.v1` (for sample, `sample.audit.refusal.v1`), or rename. | | |
-| 3 | **D-17:** keep the command `permissions.grant.v1` on `cmd.permissions` and the events `permissions.relationship.granted.v1` and `permissions.relationship.revoked.v1` on `ev.permissions.relationship`, or rename. | | |
-| 4 | **D-30:** keep the OpenFGA store name `setpiece`, or rename. | | |
+| 2 | **D-11:** keep the refusal audit type `<svc>.audit.refusal.v1` (for sample, `sample.audit.refusal.v1`), or rename. | "Keep it" (Harry's choice on the decision card "Keep the refusal audit event type <service>.audit.refusal.v1 (D-11)?"). | 2026-12-08 |
+| 3 | **D-17:** keep the command `permissions.grant.v1` on `cmd.permissions` and the events `permissions.relationship.granted.v1` and `permissions.relationship.revoked.v1` on `ev.permissions.relationship`, or rename. | "Keep them" (Harry's choice on the decision card "Keep the grant command and relationship event names (D-17)?"). The three names are permanent. | 2026-12-08 |
+| 4 | **D-30:** keep the OpenFGA store name `setpiece`, or rename. | "Keep it" (Harry's choice on the decision card "Keep the OpenFGA store name setpiece (D-30)?"). | 2026-12-08 |
 | 5 | **Host run (05-31):** after the Phase 1 re-plan, run Phase 5's host checks (`scripts/authz-check`) in an ephemeral stack (the Phase 1 `stack` workflow or a cloud session with Docker), keeping `harry-msi-server` for capacity and real deploys; or keep 05-31 on `harry-msi-server` as planned. Either way it waits for Phase 1's stack. | Answered by the standing decision (Harry, 7 Dec 2026; PROJECT.md Key Decisions on main): checks run in an ephemeral environment unless a criterion names the host. 05-31 re-planned to Actions. | 2026-12-08 |
 
 A rename in 2, 3 or 4 stops the phase for a replan before the PR merges.
