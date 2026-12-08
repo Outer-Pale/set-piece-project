@@ -24,7 +24,7 @@ Environment (defaults in brackets):
   PG_SUPERUSER             the Postgres superuser [postgres]
   PG_SUPERUSER_SECRET      its password file inside the postgres container [/run/secrets/postgres_password]
   CHAIN_LOGS_CONTAINER, CHAIN_LOGS_URL, CHAIN_LOGS_SELECTOR, CHAIN_TRACES_URL
-                           where the host tests read Loki and Tempo [lgtm, http://localhost:3100,
+                           where the host tests read Loki and Tempo [otel-lgtm, http://localhost:3100,
                            {service_name="{service}"}, http://localhost:3200]
 EOF
 }

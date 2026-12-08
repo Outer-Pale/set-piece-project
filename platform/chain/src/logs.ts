@@ -17,7 +17,7 @@ export interface LogQuery {
 
 /** The log lines of `service` containing `code` since the given time. Empty when there are none; throws when Loki cannot be asked. */
 export function findLogLines(q: LogQuery): string[] {
-  const container = env('CHAIN_LOGS_CONTAINER', 'lgtm');
+  const container = env('CHAIN_LOGS_CONTAINER', 'otel-lgtm');
   const url = env('CHAIN_LOGS_URL', 'http://localhost:3100');
   const r = compose([
     'exec', '-T', container, 'curl', '-sS', '-G', `${url}/loki/api/v1/query_range`,
