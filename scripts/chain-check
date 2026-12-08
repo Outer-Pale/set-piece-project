@@ -17,7 +17,7 @@ Usage: scripts/chain-check [--list | --dry-run]
 Environment (defaults in brackets):
   COMPOSE                  the Compose wrapper [scripts/compose]; it must accept `-f <file>` before the sub-command
   EDGE_BASE_URL            Kong's public base URL [https://localhost]
-  EDGE_CACERT              Kong's self-signed certificate, verified on every request [secrets/kong-tls.crt]
+  EDGE_CACERT              Kong's self-signed certificate, verified on every request [secrets/kong_tls.crt]
   EDGE_TEST_PASSWORD_FILE  the test users' password file [secrets/keycloak_test_user_password]
   CHAIN_SAMPLE_DB          sample's database [sample]
   CHAIN_SINK_DB            sample-sink's database [sample_sink]

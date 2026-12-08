@@ -9,7 +9,7 @@ import { ROOT } from './target.ts';
 const env = (name: string, fallback: string): string => process.env[name] ?? fallback;
 
 const base = () => new URL(env('EDGE_BASE_URL', 'https://localhost'));
-const cacert = () => readFileSync(env('EDGE_CACERT', `${ROOT}secrets/kong-tls.crt`));
+const cacert = () => readFileSync(env('EDGE_CACERT', `${ROOT}secrets/kong_tls.crt`));
 const password = () => readFileSync(env('EDGE_TEST_PASSWORD_FILE', `${ROOT}secrets/keycloak_test_user_password`), 'utf8').replace(/\r?\n$/, '');
 export const EXAMPLES_PATH = env('EXAMPLES_PATH', '/v1/examples');
 
