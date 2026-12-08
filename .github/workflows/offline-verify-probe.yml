@@ -1,0 +1,56 @@
+name: offline-verify-probe
+# Throwaway probe (07-07 offline design): which cosign v3.1.5 form verifies a published service image with no network.
+on:
+  push:
+    branches: [claude/project-thread-um69ox]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    env:
+      REF: ghcr.io/outer-pale/sample@sha256:bcad75bb901e41457147bea0d16157d0709019463adef90b026962a93a6f4bbc
+    steps:
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: What is attached
+        run: cosign version; cosign tree "$REF" || true
+      - name: Online, with scripts/deploy's image pins
+        run: |
+          cosign verify "$REF" \
+            --certificate-identity-regexp '^https://github\.com/Outer-Pale/chassis/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-repository Outer-Pale/set-piece-project \
+            --certificate-github-workflow-ref refs/heads/main \
+            --certificate-github-workflow-trigger push | jq -c '.[0].optional // .' | head -c 2000; echo
+      - name: Trusted root
+        run: |
+          cosign initialize
+          find ~/.sigstore -name 'trusted_root.json' | head; cp "$(find ~/.sigstore -name 'trusted_root.json' | head -1)" trusted_root.json
+      - name: Save the image with its signatures
+        run: cosign save "$REF" --dir img && find img -maxdepth 3 | head -30 && du -sh img
+      - name: Download the signature bundle only
+        run: |
+          cosign download signature "$REF" > sig.json 2>err.txt || cat err.txt
+          head -c 1500 sig.json; echo
+          ls -la
+      - name: Offline A, --local-image with --trusted-root, no network
+        run: |
+          sudo unshare -n env HOME="$HOME" PATH="$PATH" cosign verify --local-image img --trusted-root trusted_root.json \
+            --certificate-identity-regexp '^https://github\.com/Outer-Pale/chassis/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-repository Outer-Pale/set-piece-project \
+            --certificate-github-workflow-ref refs/heads/main \
+            --certificate-github-workflow-trigger push > /dev/null && echo "OFFLINE A PASS" || echo "OFFLINE A FAIL"
+      - name: Offline A', --local-image with --offline and the cached TUF root, no network
+        run: |
+          sudo unshare -n env HOME="$HOME" PATH="$PATH" cosign verify --local-image img --offline \
+            --certificate-identity-regexp '^https://github\.com/Outer-Pale/chassis/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null && echo "OFFLINE A' PASS" || echo "OFFLINE A' FAIL"
+      - name: Offline B, does a wrong identity fail offline too
+        run: |
+          sudo unshare -n env HOME="$HOME" PATH="$PATH" cosign verify --local-image img --trusted-root trusted_root.json \
+            --certificate-identity-regexp '^https://github\.com/Outer-Pale/other/' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null && echo "OFFLINE B WRONGLY PASSED" || echo "OFFLINE B refused as expected"
+      - name: Size of the signature artifacts alone
+        run: |
+          ls img; cat img/index.json | jq . | head -40
