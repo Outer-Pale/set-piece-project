@@ -212,7 +212,7 @@ jobs:
       fail-fast: false
       matrix:
         service: ${{ fromJSON(needs.changed.outputs.services) }}
-    uses: Outer-Pale/chassis/.github/workflows/release.yml@16c2ef5f118ff5ce8ab4c128500de66b8dac5879 # chassis PR 76, until a tag (OUT-377)
+    uses: Outer-Pale/chassis/.github/workflows/release.yml@3054da8c0448d1f1b2db00ddcf8aa489e17a478d # chassis main after PR 76, by commit until Harry tags it (OUT-377); the signing job below stays on a tag (identity anchor)
     with:
       context: .
       dockerfile: services/${{ matrix.service }}/Dockerfile
@@ -235,7 +235,7 @@ jobs:
       fail-fast: false
       matrix:
         service: ${{ fromJSON(needs.changed.outputs.services) }}
-    uses: Outer-Pale/chassis/.github/workflows/release.yml@16c2ef5f118ff5ce8ab4c128500de66b8dac5879 # chassis PR 76, until a tag (OUT-377)
+    uses: Outer-Pale/chassis/.github/workflows/release.yml@v0.1.9
     with:
       context: .
       dockerfile: services/${{ matrix.service }}/Dockerfile
