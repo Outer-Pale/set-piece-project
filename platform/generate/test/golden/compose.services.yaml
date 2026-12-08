@@ -279,6 +279,11 @@ services:
   kong:
     labels:
       setpiece.config-hash: c8d75a97d8d3815b246ec1c177fee61b8f16f80e0cbc7ee7cbaea52ec83f6a37
+    depends_on:
+      sample:
+        condition: service_healthy
+      sample-peer:
+        condition: service_healthy
   pg-init-services:
     image: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     entrypoint:
