@@ -56,8 +56,8 @@ check A-5 "scripts/up refuses a Compose older than platform/compose.version and 
 
 _tr1=$(mktemp)
 check A-1-up1 "scripts/up from nothing" bash -c "bash -x scripts/up 2> '$_tr1' | tail -n 5"
-check A-2 "no compose.services.yaml or fga/fga.mod, so neither is used" \
-  bash -c "[ ! -e compose.services.yaml ] && [ ! -e fga/fga.mod ] && ! grep -E '^\+ docker compose ' '$_tr1' | grep -q 'compose.services.yaml\|fga-init'"
+check A-2 "no IMAGE_EDGE_AUTH and no fga/fga.mod, so neither compose.services.yaml nor fga-init is used" \
+  bash -c "[ -z \"\${IMAGE_EDGE_AUTH:-}\" ] && [ ! -e fga/fga.mod ] && ! grep -E '^\+ docker compose ' '$_tr1' | grep -q 'compose.services.yaml\|fga-init'"
 ut_a3() {
   local first_secrets first_up waits
   first_secrets=$(grep -n 'scripts/secrets-init' "$_tr1" | head -n1 | cut -d: -f1)
