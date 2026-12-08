@@ -57,7 +57,7 @@ export function readInputs(root: string): Inputs {
     tenantsYaml: readFileSync(join(root, 'deploy/tenants.yaml'), 'utf8'),
     declarations: readDeclarationFiles(root),
     maxConnections: readMaxConnections(root),
-    baseYaml: readFileSync(join(root, 'compose.base.yaml'), 'utf8'),
+    baseYaml: existsSync(join(root, 'compose.base.yaml')) ? readFileSync(join(root, 'compose.base.yaml'), 'utf8') : undefined,
   };
 }
 
