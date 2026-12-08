@@ -37,8 +37,8 @@ export const HOST_SKIP_PATTERN = new RegExp(`^(?!.*(?:^|\\s)(?:${Object.keys(HOS
 /** Where the host stack is reached; the defaults are those of scripts/edge-check, scripts/chain-check and scripts/data-check. */
 export const HOST = {
   baseUrl: () => new URL(env("EDGE_BASE_URL", "https://localhost")),
-  cacert: () => env("EDGE_CACERT", `${ROOT}secrets/kong-tls.crt`),
-  passwordFile: () => env("EDGE_TEST_PASSWORD_FILE", `${ROOT}secrets/keycloak-test-password`),
+  cacert: () => env("EDGE_CACERT", `${ROOT}secrets/kong_tls.crt`),
+  passwordFile: () => env("EDGE_TEST_PASSWORD_FILE", `${ROOT}secrets/keycloak_test_user_password`),
   /** The dev tenant's test users (keycloak/realm.test.json): the first is each test's first person, the second its second. */
   users: () => env("AUTHZ_HOST_USERS", "test-dev test-dev-2").split(/\s+/).filter(Boolean),
   /** edge-auth's signing key on the host (Compose secret `edge_auth_signing_key`), for the foreign-type token only. */
