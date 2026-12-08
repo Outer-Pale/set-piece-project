@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Remove every container, network and volume scripts/up made (and the test overlay's, if any).
+# Secret files in ./secrets are kept; delete the folder by hand to start from nothing.
+set -Eeuo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+files=(-f compose.base.yaml)
+[ -f compose.services.yaml ] && files+=(-f compose.services.yaml)
+files+=(-f spike/compose.spike.yaml)
+docker compose "${files[@]}" down --volumes --remove-orphans

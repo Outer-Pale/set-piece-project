@@ -1,0 +1,10 @@
+db=postgres
+db-url=jdbc:postgresql://postgres:5432/keycloak
+db-username=keycloak
+db-password={{secret:keycloak_db_password}}
+bootstrap-admin-username=admin
+bootstrap-admin-password={{secret:keycloak_admin_password}}
+health-enabled=true
+http-enabled=true
+hostname=http://keycloak:8080
+hostname-strict=false
