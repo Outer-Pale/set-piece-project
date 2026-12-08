@@ -28,7 +28,7 @@ done <<< "$_compose_hashes"
 unset _var _paths _compose_hashes
 
 # The signed init image fga-init and the connector containers run (plans 04-04, 05-18), from its pin unless set.
-if [ -z "${IMAGE_INIT:-}" ]; then
+if [ -z "${IMAGE_INIT:-}" ] && [ -f "$_compose_root/platform/images/init/pin.env" ]; then
   IMAGE_INIT=$(sed -n 's/^IMAGE_INIT=//p' "$_compose_root/platform/images/init/pin.env")
   export IMAGE_INIT
 fi
