@@ -44,11 +44,18 @@ jobs:
           for dir in services/*/; do
             svc=$(basename "$dir")
             [ -f "$dir/Dockerfile" ] || continue
-            run=""
+            # Every page, read before the loop so a failed call stops the step. Among the runs whose commit the tag
+            # contains, the one at the latest commit wins (most commits behind it), not the newest artifact: runs can
+            # finish out of order or be re-run.
+            pages=$(gh api --paginate --slurp "repos/$REPO/actions/artifacts?name=image-$svc&per_page=100")
+            list=$(jq -r '[.[].artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")] | .[] | "\(.workflow_run.id) \(.workflow_run.head_sha)"' <<< "$pages")
+            run="" best=-1
             while read -r id sha; do
-              if git merge-base --is-ancestor "$sha" "$GITHUB_SHA" 2>/dev/null; then run=$id; break; fi
-            done < <(gh api "repos/$REPO/actions/artifacts?name=image-$svc&per_page=100" \
-              --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")] | sort_by(.created_at) | reverse | .[] | "\(.workflow_run.id) \(.workflow_run.head_sha)"')
+              [ -n "$id" ] || continue
+              git merge-base --is-ancestor "$sha" "$GITHUB_SHA" 2>/dev/null || continue
+              n=$(git rev-list --count "$sha")
+              if [ "$n" -gt "$best" ]; then run=$id best=$n; fi
+            done <<< "$list"
             if [ -n "$run" ]; then
               gh run download "$run" -R "$REPO" -n "image-$svc" -D "published/image-$svc"
               echo "$svc: $(cat "published/image-$svc/image-ref.txt") (run $run)"
