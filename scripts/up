@@ -33,7 +33,9 @@ fi
 
 # Tokens carry Keycloak's public URL as iss, and edge-auth expects the same (design-checkpoint 4.12): a Kong
 # published on another port needs PUBLIC_URL to say so, or every token is refused.
-env_val() { awk -F= -v k="$1" '$1 == k { v = substr($0, length(k) + 2) } END { print v }' .env 2>/dev/null; }
+env_val() {
+  if [ -f .env ]; then awk -F= -v k="$1" '$1 == k { v = substr($0, length(k) + 2) } END { print v }' .env; fi
+}
 port=${KONG_PUBLISH_PORT:-$(env_val KONG_PUBLISH_PORT)}
 url=${PUBLIC_URL:-$(env_val PUBLIC_URL)}
 if [ "${port:-443}" != 443 ] && [[ ${url:-https://localhost} != *:"$port" ]]; then
