@@ -364,7 +364,7 @@ Plans:
 | 1. The platform stack as code | 11/12 | Awaiting host run and gate G1 | - |
 | 2. A person reaches a chassis service through the edge | 31/31 | Complete (gate G2 passed 8 Dec 2026) | 2026-12-08 |
 | 3. Tenant-scoped data | 0/22 | Not started | - |
-| 4. Events through the outbox | 0/37 | Not started | - |
+| 4. Events through the outbox | 37/37 | Complete (gate G3 passed 8 Dec 2026) | 2026-12-08 |
 | 5. Permissions | 0/TBD | Not started | - |
 | 6. Failure behaviour and alerts | 0/TBD | Not started | - |
 | 7. Release, deploy and upgrade | 0/TBD | Not started | - |
