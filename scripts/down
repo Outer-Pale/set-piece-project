@@ -10,5 +10,5 @@ files=(-f compose.base.yaml)
 [ -f compose.services.yaml ] && [ -n "${IMAGE_EDGE_AUTH:-}" ] && files+=(-f compose.services.yaml)
 # The test overlay's edge-auth stub and the generated edge-auth cannot be loaded together (newer Compose refuses the
 # merged security_opt), and the overlay declares no volumes, so --remove-orphans removes its containers either way.
-[ "${#files[@]}" -eq 2 ] || files+=(-f spike/compose.spike.yaml)
+[ "${#files[@]}" -gt 2 ] || files+=(-f spike/compose.spike.yaml)
 docker compose "${files[@]}" down --volumes --remove-orphans
