@@ -1,12 +1,10 @@
 # Phase 4: actions and notes for Harry
 
-Written during the unattended run of 1 to 2 Dec 2026. Plans 04-21, 04-22, 04-29 and 04-30 add to it as they land. Exit evidence: [04-EXIT-EVIDENCE.md](04-EXIT-EVIDENCE.md) (the CI rows carry run ids; every host row is pending until plan 04-29 runs on `harry-msi-server`).
+Written during the unattended run of 1 to 2 Dec 2026. Plans 04-21, 04-22, 04-29 and 04-30 add to it as they land. Exit evidence: [04-EXIT-EVIDENCE.md](04-EXIT-EVIDENCE.md) (the CI rows carry run ids; every stack row is pending until plan 04-29's `stack-chain` job runs in Actions).
 
 ## Needs Harry (stops, D-37)
 
-Host and GHCR (plan 04-29):
-- Make `harry-msi-server` available for the host chain run (branch `claude/out-197-phase-4` checked out under `/opt/stacks`, Phase 1's stack up).
-- GHCR pull for the init image `ghcr.io/outer-pale/setpiece-init`. The package is private by default. Either log the host in with a `read:packages` token (`docker login ghcr.io`), or make the package public in the GitHub package settings.
+Host and GHCR (plan 04-29): no longer needed. Harry chose on 7 Dec 2026 to run the chain in GitHub Actions on Phase 1's stack (the `stack-chain` job), so no host has to be made available, and the runner pulls the private init image with `GITHUB_TOKEN`. Plan 04-29 now waits only on Phase 1's stack code reaching this branch (PR #27 and the plans after it).
 
 Pages, schema URL, retention and the gate (plan 04-30):
 - Enable GitHub Pages for `Outer-Pale/set-piece-project` (plan 04-27's `.github/workflows/pages.yml` is ready): Settings, Pages, Source "GitHub Actions" (D-16). The `github-pages` environment is created by GitHub when you do; the chassis `pages.yml` deploy job (plan 04-11) uses it and runs only from `main`.
@@ -75,7 +73,7 @@ Review items raised during execution:
 
 Question: **go on events as the backbone for grants and audit?** (ROADMAP gate G3: transactional outbox through Debezium, no loss, no forgery, slot recovery.)
 
-Evidence: [04-EXIT-EVIDENCE.md](04-EXIT-EVIDENCE.md). At the time of writing, the CI rows are proven and the host rows are pending plan 04-29 on `harry-msi-server`. Harry's answers below are recorded verbatim with the date.
+Evidence: [04-EXIT-EVIDENCE.md](04-EXIT-EVIDENCE.md). At the time of writing, the CI rows are proven and the stack rows are pending plan 04-29's `stack-chain` job in Actions. Harry's answers below are recorded verbatim with the date.
 
 | Item | Answer | Date |
 |------|--------|------|
