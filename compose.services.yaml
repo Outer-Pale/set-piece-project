@@ -324,7 +324,7 @@ services:
       setpiece.config-hash: 87d53ebc170fe6579984f0c79792a794c253748e843a3b4ca0b9732b5049cee8
   kong:
     labels:
-      setpiece.config-hash: a27daa1b51c9d0290ff75284226e1a97e29465c113dba67388b15673702aad03
+      setpiece.config-hash: c7fda13cfa8f093ffaffa9d7f2351de3572f1d7fa9d24b44b25a40a4730d46e2
     depends_on:
       sample:
         condition: service_healthy

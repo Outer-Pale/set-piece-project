@@ -64,12 +64,17 @@ k6_b() {
   for c in otel-collector otel-hostmetrics; do
     j=$(docker inspect "setpiece-$c-1")
     jq -r --arg c "$c" '.[0] | "\($c): mounts=\([.Mounts[].Source]) capadd=\(.HostConfig.CapAdd)"' <<< "$j"
-    jq -e --arg s "$ROOT/secrets" '.[0] | ([.Mounts[].Source] | all(. != "/var/run/docker.sock" and (startswith("/var/lib/docker/containers") | not) and (startswith($s) | not)))
+    # The OTel Collector holds its own two secret files for the slot and consumer-lag receivers (06-06); never the
+    # secrets folder or another's file (K-6 "can read its own mounted secrets and no other's").
+    own='[]'
+    [ "$c" = otel-collector ] && own=$(jq -nc --arg s "$ROOT/secrets" '[$s + "/monitor_db_password", $s + "/kafka_svc_collector"]')
+    jq -e --arg s "$ROOT/secrets" --argjson own "$own" '.[0] | ([.Mounts[].Source] | all(. != "/var/run/docker.sock" and (startswith("/var/lib/docker/containers") | not)
+        and ((startswith($s) | not) or (. as $m | $own | index($m) != null))))
       and ((.HostConfig.CapAdd // []) | length == 0)' <<< "$j" > /dev/null || bad=1
   done
   return "$bad"
 }
-check K-6b "the Collectors mount no Docker socket, container logs or secrets, and add no capability" k6_b
+check K-6b "the Collectors mount no Docker socket, container logs or secrets beyond their own, and add no capability" k6_b
 
 k6_c() {
   local c bnd bad=0
