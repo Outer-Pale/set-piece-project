@@ -42,7 +42,8 @@ describe('host: duplicates', () => {
     await sleep(300);
     compose(['kill', 'sample']);
     const results = await Promise.all(burst);
-    await ensureSampleUp();
+    // 90 s, not the default 180 s, so a sample that does not come back fails here with its state, inside the test's own 180 s.
+    await ensureSampleUp(90_000);
     const created = results.filter((r) => r.status === 201).length;
 
     const since = `handled_at >= ${q(start)}`;
