@@ -83,6 +83,9 @@ services:
       KONG_UNTRUSTED_LUA: sandbox
       KONG_UNTRUSTED_LUA_SANDBOX_REQUIRES: resty.http
       KONG_NGINX_WORKER_PROCESSES: "2"
+      # Docker's DNS answers with a 600 s TTL, so a restarted upstream that comes back on a new
+      # address stays unreachable for ten minutes. 5 s keeps Kong's targets in step (plan 03-13; edge Q5).
+      KONG_DNS_VALID_TTL: "5"
     volumes:
       - ./kong/kong.yaml:/etc/kong/kong.yaml:ro  # generated (plan 02-07); the spike overlay mounts kong/kong.spike.yaml instead
     secrets: [kong_tls.crt, kong_tls.key]

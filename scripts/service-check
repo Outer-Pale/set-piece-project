@@ -133,6 +133,7 @@ start_sample_test() {
   docker run -d --name "$sample_test" --network setpiece_services --user 65532:65532 --read-only --tmpfs /tmp \
     --cap-drop ALL --security-opt no-new-privileges:true --stop-timeout 30 \
     -e AUTH__ISSUER=http://edge-auth:8080 -e AUTH__JWKS_URL=http://edge-auth:8080/.well-known/jwks.json \
+    -v "$PWD/secrets/sample_app:/run/secrets/chassis/db-password:ro" \
     -e OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318 -e OTEL_SERVICE_NAME=sample "$tag" >/dev/null
   for i in $(seq 1 45); do
     [ "$(docker inspect --format '{{.State.Health.Status}}' "$sample_test")" = healthy ] && { echo "test target healthy after ${i}x2 s"; return 0; }
@@ -237,7 +238,7 @@ kong_retries_and_passive() { # RESEARCH Q5: retries 0 (one token.issued per requ
   # The test client's tokens live 30 s and a request to a stopped upstream can wait for Kong's timeout,
   # so each request gets a fresh token.
   local since codes issued i code more="" out=0
-  via_kong() { curl -sS -o /dev/null -w '%{http_code}' --cacert secrets/kong_tls.crt -H "Authorization: Bearer $(access_token)" "${PUBLIC_URL:-https://localhost}/v1/examples/42"; }
+  via_kong() { curl -sS -o /dev/null -w '%{http_code}' --cacert secrets/kong_tls.crt -H "Authorization: Bearer $(access_token)" "${PUBLIC_URL:-https://localhost}/v1/examples"; }
   docker stop "$(container sample)" >/dev/null
   since=$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)
   codes="$(via_kong) $(via_kong) $(via_kong)"
