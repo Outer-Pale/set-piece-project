@@ -18,6 +18,7 @@ on:
       - connect/**
       - keycloak/**
       - otel/**
+      - grafana/**
       - edge-auth-stub/**
       - .github/workflows/stack.yml
   workflow_dispatch:

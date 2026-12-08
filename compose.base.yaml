@@ -446,6 +446,10 @@ services:
     networks: [ops]
     volumes:
       - lgtm-data:/data
+      # The alert rules and the services dashboard, as files (ADR 0029, §4.14; plan 06-09).
+      - ./grafana/alerting/setpiece.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/setpiece.yaml:ro
+      - ./grafana/dashboards/provider.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/setpiece.yaml:ro
+      - ./grafana/dashboards/services.json:/otel-lgtm/setpiece-dashboards/services.json:ro
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
     environment:
