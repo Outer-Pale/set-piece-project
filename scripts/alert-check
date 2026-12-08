@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2317  # the check functions run through until_true
+# shellcheck disable=SC2317,SC2329  # the check functions run through until_true
 # Plan 07-06's check (E09 spec REQ-04 to REQ-06), against a running stack with sample behind Kong:
 # Kong's metrics reach Prometheus, the gateway recording rules load and record, Grafana evaluates all seven
 # alert rules, and "Gateway errors" fires while sample is stopped and requests through Kong fail.
