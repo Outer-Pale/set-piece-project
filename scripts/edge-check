@@ -146,9 +146,10 @@ cmd_s1() {
   local access since issued n cid seen
   access=$(access_for "$test_client" "$dev_user")
   since=$(now)
-  call -H "Authorization: Bearer $access" "$base/v1/examples/42"
+  # Phase 3 (template v3): the list route answers 200 with no row to set up; {id} must be a UUID.
+  call -H "Authorization: Bearer $access" "$base/v1/examples"
   if [ "$STATUS" != 200 ]; then
-    fail s1 "GET /v1/examples/42 through Kong gave $STATUS, want 200; problem: $(problem_of "$tmp/body")"
+    fail s1 "GET /v1/examples through Kong gave $STATUS, want 200; problem: $(problem_of "$tmp/body")"
     return
   fi
   issued=$(edge_auth_lines "$since" | jq -cR 'fromjson? | select(.event == "token.issued")')
@@ -169,10 +170,10 @@ cmd_s1() {
       fail s1 "no sample request line carries correlation id $cid"
       return
     fi
-  elif ! grep -qF "/v1/examples/42" <<<"$seen"; then
+  elif ! grep -qF "/v1/examples" <<<"$seen"; then
     # ASSUMPTION: the issue line may not carry correlation_id (edge-auth generates it after the line's
     # context is set); then the proof is the time window plus the request path in sample's own log.
-    fail s1 "no sample request line for /v1/examples/42 since the call"
+    fail s1 "no sample request line for /v1/examples since the call"
     return
   fi
   pass "s1 (200, one token.issued: aud sample, tenant $dev_alias, lifetime 60, sample saw the request)"
@@ -182,7 +183,7 @@ cmd_refusals() {
   local good idtok bad
   good=$(access_for "$test_client" "$dev_user")
   idtok=$(login "$test_client" "$dev_user" | jq -er .id_token)
-  local url=$base/v1/examples/42
+  local url=$base/v1/examples
 
   expect_refused no-token 401 "$url"
   expect_refused malformed-token 401 -H "Authorization: Bearer not.a.jwt" "$url"
@@ -196,7 +197,7 @@ cmd_refusals() {
   expect_refused two-organizations 403 -H "Authorization: Bearer $(access_for "$test_client" test-two-orgs)" "$url"
   expect_refused two-tenant-ids 403 -H "Authorization: Bearer $(access_for "$test_client" test-two-ids)" "$url"
   # Pitfall 5: a trailing segment must not match the {id} route. Kong's own 404 is not a Problem.
-  expect_refused trailing-segment 404 -H "Authorization: Bearer $good" "$url/extra"
+  expect_refused trailing-segment 404 -H "Authorization: Bearer $good" "$url/00000000-0000-4000-8000-000000000042/extra"
 
   # A valid token plus every forged header: still 200, and the forged values never reach sample.
   local since seen
@@ -221,7 +222,7 @@ cmd_expired() {
   start=$SECONDS
   # setpiece-test tokens live 30 s in the test realm; edge-auth allows 30 s of clock tolerance.
   sleep 65
-  expect_refused expired-token 401 -H "Authorization: Bearer $access" "$base/v1/examples/42"
+  expect_refused expired-token 401 -H "Authorization: Bearer $access" "$base/v1/examples"
   took=$((SECONDS - start))
   echo "expired: ${took} s elapsed between getting the token and the refusal"
 }
