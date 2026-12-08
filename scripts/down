@@ -4,6 +4,8 @@
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 files=(-f compose.base.yaml)
-[ -f compose.services.yaml ] && files+=(-f compose.services.yaml)
+# Stopgap until Phase 2's 02-21/02-22: the generated services file needs built images, so it is
+# used only when IMAGE_EDGE_AUTH names one.
+[ -f compose.services.yaml ] && [ -n "${IMAGE_EDGE_AUTH:-}" ] && files+=(-f compose.services.yaml)
 files+=(-f spike/compose.spike.yaml)
 docker compose "${files[@]}" down --volumes --remove-orphans
