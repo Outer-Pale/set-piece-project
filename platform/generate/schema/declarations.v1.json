@@ -1,0 +1,395 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "authz": {
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "pattern": "^[^\\s]+\\.fga$",
+          "type": "string"
+        },
+        "relations": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "relation": {
+                "pattern": "^[a-z][a-z0-9_]*$",
+                "type": "string"
+              },
+              "sensitive": {
+                "type": "boolean"
+              },
+              "type": {
+                "pattern": "^[a-z][a-z0-9_]*$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "relation",
+              "sensitive"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "model",
+        "relations"
+      ],
+      "type": "object"
+    },
+    "calls": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9-]*$",
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
+    "database": {
+      "additionalProperties": false,
+      "properties": {
+        "poolMax": {
+          "maximum": 100,
+          "minimum": 1,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "poolMax"
+      ],
+      "type": "object"
+    },
+    "events": {
+      "additionalProperties": false,
+      "properties": {
+        "acceptsCommandsFrom": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "aggregates": {
+          "items": {
+            "pattern": "^(?!audit$)[a-z][a-z0-9-]*$",
+            "type": "string"
+          },
+          "type": "array",
+          "uniqueItems": true
+        },
+        "audits": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "major": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "rev": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "type": {
+                "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9-]+)+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "major",
+              "rev"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "commandTargets": {
+          "items": {
+            "pattern": "^[a-z][a-z0-9-]*$",
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "commands": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "major": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "rev": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "type": {
+                "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9-]+)+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "major",
+              "rev"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "schemaBase": {
+          "pattern": "^https?://.*[^/]$",
+          "type": "string"
+        },
+        "subscriptions": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "anyOf": [
+                  {
+                    "const": "inTransaction",
+                    "type": "string"
+                  },
+                  {
+                    "const": "outsideTransaction",
+                    "type": "string"
+                  }
+                ]
+              },
+              "subscriber": {
+                "pattern": "^[a-z][a-z0-9-]*\\.[A-Za-z0-9._-]+$",
+                "type": "string"
+              },
+              "topic": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "types": {
+                "items": {
+                  "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9-]+)+$",
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "subscriber",
+              "topic",
+              "mode",
+              "types"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "types": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "aggregate": {
+                "pattern": "^(?!audit$)[a-z][a-z0-9-]*$",
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "notification",
+                  "state"
+                ]
+              },
+              "major": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "rev": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "type": {
+                "pattern": "^[a-z][a-z0-9-]*(\\.[a-z0-9-]+)+$",
+                "type": "string"
+              }
+            },
+            "required": [
+              "type",
+              "aggregate",
+              "kind",
+              "major",
+              "rev"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "schemaBase",
+        "aggregates",
+        "types",
+        "commands",
+        "audits",
+        "subscriptions",
+        "commandTargets",
+        "acceptsCommandsFrom"
+      ],
+      "type": "object"
+    },
+    "http": {
+      "additionalProperties": false,
+      "properties": {
+        "port": {
+          "default": 8080,
+          "maximum": 65535,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "routes": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "acceptsOnBehalfOf": {
+                "type": "boolean"
+              },
+              "auth": {
+                "anyOf": [
+                  {
+                    "const": "internal",
+                    "type": "string"
+                  },
+                  {
+                    "const": "none-internal",
+                    "type": "string"
+                  }
+                ]
+              },
+              "callers": {
+                "anyOf": [
+                  {
+                    "const": "person",
+                    "type": "string"
+                  },
+                  {
+                    "const": "service",
+                    "type": "string"
+                  },
+                  {
+                    "const": "both",
+                    "type": "string"
+                  }
+                ]
+              },
+              "idempotent": {
+                "type": "boolean"
+              },
+              "method": {
+                "anyOf": [
+                  {
+                    "const": "GET",
+                    "type": "string"
+                  },
+                  {
+                    "const": "POST",
+                    "type": "string"
+                  },
+                  {
+                    "const": "PUT",
+                    "type": "string"
+                  },
+                  {
+                    "const": "PATCH",
+                    "type": "string"
+                  },
+                  {
+                    "const": "DELETE",
+                    "type": "string"
+                  }
+                ]
+              },
+              "path": {
+                "pattern": "^(/|(/([A-Za-z0-9._~-]+|\\{[A-Za-z][A-Za-z0-9_]*\\}))+)$",
+                "type": "string"
+              },
+              "public": {
+                "const": false,
+                "type": "boolean"
+              },
+              "timeoutMs": {
+                "default": 15000,
+                "maximum": 18000,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "method",
+              "path",
+              "timeoutMs",
+              "auth",
+              "callers",
+              "public",
+              "idempotent"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "port",
+        "routes"
+      ],
+      "type": "object"
+    },
+    "schemaVersion": {
+      "const": 1,
+      "type": "number"
+    },
+    "secrets": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9_-]*$",
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    },
+    "service": {
+      "additionalProperties": false,
+      "properties": {
+        "chassisVersion": {
+          "pattern": "^\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.-]+)?$",
+          "type": "string"
+        },
+        "name": {
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "chassisVersion"
+      ],
+      "type": "object"
+    },
+    "uses": {
+      "items": {
+        "pattern": "^[a-z][a-z0-9-]*$",
+        "type": "string"
+      },
+      "type": "array",
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "service",
+    "http",
+    "uses",
+    "secrets",
+    "calls"
+  ],
+  "title": "Chassis service declarations, schema version 1",
+  "type": "object"
+}

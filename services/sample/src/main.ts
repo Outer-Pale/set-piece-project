@@ -1,0 +1,19 @@
+import { defineService } from "@outer-pale/chassis-core";
+import { http, routeMeta } from "@outer-pale/chassis-http";
+import { Config } from "./config.ts";
+import { routes } from "./routes/index.ts";
+
+const service = defineService({
+  name: "sample",
+  config: { schema: Config, file: new URL("../config/config.yaml", import.meta.url).pathname },
+  http: { routes: routeMeta(routes) },
+});
+
+// The service is ready once it listens; /livez and /readyz exist from the start.
+const { config, logger } = await service.start();
+const app = await http({
+  routes,
+  logger,
+  auth: { audience: "sample", ...config.settings.auth },
+});
+await app.listen({ port: 8080, host: "0.0.0.0" });

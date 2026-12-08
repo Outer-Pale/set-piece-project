@@ -4,3 +4,7 @@ __pycache__/
 /.env
 /pg/hba.d/*.conf
 /spike/k5/node_modules/
+node_modules/
+.env.dev
+.work/
+.turbo/

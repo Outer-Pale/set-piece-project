@@ -139,7 +139,7 @@ GitHub's npm registry requires the scope to be the owning account. "Package name
 | Setting | Value | Source |
 |---|---|---|
 | pnpm | **pnpm 12** (current; pnpm 11 replaced `onlyBuiltDependencies` with `allowBuilds`) | [pnpm build settings](https://pnpm.io/settings/build) |
-| `minimumReleaseAge` | 4320 minutes (3 days) | Matches the reference code's Renovate delay |
+| `minimumReleaseAge` | 4320 minutes (3 days), with `@outer-pale/*` in `minimumReleaseAgeExclude` so a chassis release reaches services the same day (Harry, 7 Dec 2026) | Matches the reference code's Renovate delay |
 | `trustPolicy` | `no-downgrade`: install fails if a package's trust level drops | [pnpm 10.21](https://pnpm.io/blog/releases/10.21) |
 | Build scripts | `strictDepBuilds` on, with an explicit `allowBuilds` list | Blocks install scripts by default |
 | Renovate | The hosted app. Weekly. Chassis packages grouped, minor and patch automerge on green including conformance. Majors on approval (ADR 4, V-4). 3-day release age | Kept from augur |
