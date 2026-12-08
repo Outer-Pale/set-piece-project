@@ -5,7 +5,10 @@ import { compose, sleep } from './target.ts';
 const env = (name: string, fallback: string): string => process.env[name] ?? fallback;
 
 /** Matches a service's log stream; `{service}` is replaced. Reconcile against the real Collector labels on the host. */
-const selector = (service: string) => env('CHAIN_LOGS_SELECTOR', '{service_name="{service}"}').replaceAll('{service}', service);
+// Phase 1's stack ships the lines through fluentd, so Loki's service_name label is not the service: select every stream
+// and match the line's own "service" field, as scripts/service-check does (plan 04-29).
+const selector = (service: string) =>
+  env('CHAIN_LOGS_SELECTOR', '{service_name=~".+"} |= `"service":"{service}"`').replaceAll('{service}', service);
 
 export interface LogQuery {
   service: string;

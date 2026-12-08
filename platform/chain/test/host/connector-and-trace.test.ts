@@ -60,6 +60,8 @@ describe('host: actor, connector and trace', () => {
     expect(up.status, (up.stderr ?? '').slice(-400)).toBe(0);
     const faults = compose(['-f', `${ROOT}platform/chain/overrides/faults.yaml`, 'up', '-d', '--no-deps', '--wait', '--force-recreate', 'sample'], undefined, 180_000);
     expect(faults.status, faults.stderr.slice(-400)).toBe(0);
+    // Kong's health checker marked the recreated sample down; it routes again after two good checks.
+    await waitFor('Kong routes to sample again', async () => (await createExample(`chain-${RUN}-back`)).status === 201, 60_000, 2000);
     await waitForState('cdc-sample', 'RUNNING', 120_000);
   });
 

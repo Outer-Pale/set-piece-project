@@ -81,7 +81,7 @@ jobs:
           # The services log to the Collector, not to Docker: their lines are in Loki.
           for svc in sample sample-sink; do
             scripts/compose exec -T otel-lgtm curl -sS -G http://localhost:3100/loki/api/v1/query_range \
-              --data-urlencode "query={service_name=\"$svc\"}" --data-urlencode limit=5000 --data-urlencode since=1h \
+              --data-urlencode "query={service_name=~\".+\"} |= \`\"service\":\"$svc\"\`" --data-urlencode limit=5000 --data-urlencode since=1h \
               > ".work/$svc-loki.json" 2>&1 || true
           done
       - uses: actions/upload-artifact@v4
