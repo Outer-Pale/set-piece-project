@@ -473,7 +473,7 @@ services:
       setpiece.config-hash: 87d53ebc170fe6579984f0c79792a794c253748e843a3b4ca0b9732b5049cee8
   kong:
     labels:
-      setpiece.config-hash: d04e7b2f67ac903cf0acdb99474ccaa96053ac635450b28ec11ade7abb40fb5c
+      setpiece.config-hash: 647938e1302ff359de1c524b66d3ecf1f92564bb2f6c5c8db9c491d4d079ad91
   pg-init-services:
     image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     entrypoint:
