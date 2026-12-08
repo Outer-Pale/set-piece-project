@@ -23,7 +23,9 @@ export function eventsDrill(step: "kafka" | "connect"): void {
     save(`${step}-ids`, ids);
   });
 
-  it.runIf(PHASE === "up")(`${step}-up-every-event-arrives-once: every event written while ${step} was down is handled once`, async () => {
+  // The inbox holds one row per event id, so this shows every event arrived; it cannot tell a resumed consumer from one that
+  // re-read the topic (06-11 SUMMARY).
+  it.runIf(PHASE === "up")(`${step}-up-every-event-arrives: every event written while ${step} was down is handled`, async () => {
     const ids = load<string[]>(`${step}-ids`);
     const events = psql("sample", `select id from chassis_outbox where kind = 'event' and aggregateid in (${sqlList(ids)})`)
       .split("\n")
