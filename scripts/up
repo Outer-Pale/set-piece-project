@@ -117,9 +117,10 @@ mapfile -t names < <(grep -Fxf <(docker compose "${files[@]}" config --services)
 # Each Collector's probe sidecar shares its network namespace (network_mode: service:<name>, plan 01-09). A Collector
 # stopped and started outside Compose comes back in a new namespace and leaves its sidecar probing the old one,
 # unhealthy for good, so a sidecar started before its Collector is restarted, which joins the current one.
-docker compose -f compose.base.yaml up -d otel-collector otel-hostmetrics
+# Compose itself recreates a sidecar whose Collector it recreates, so both are brought up together first.
+docker compose -f compose.base.yaml up -d otel-collector otel-collector-health otel-hostmetrics otel-hostmetrics-health
 for c in otel-collector otel-hostmetrics; do
-  sidecar=$(docker compose -f compose.base.yaml ps -a -q "$c-health")
+  sidecar=$(docker compose -f compose.base.yaml ps -q "$c-health")
   [ -n "$sidecar" ] || continue
   started() { date -d "$(docker inspect -f '{{.State.StartedAt}}' "$1")" +%s%N; }
   if [ "$(started "$sidecar")" -lt "$(started "$(docker compose -f compose.base.yaml ps -q "$c")")" ]; then
