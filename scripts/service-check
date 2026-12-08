@@ -87,6 +87,27 @@ token_free() { # REQ-3.4, T-02-71: the package token is in no layer or history e
   [ "$h" = 0 ] && [ "$s" = 0 ]
 }
 
+config_errors() { # SVC-02: a bad config stops sample and lists every error
+  local img out rc
+  img=$(image_of sample)
+  out=$(docker run --rm --network none -e AUTH__ISSUER= -e AUTH__JWKS_URL= "$img" 2>&1); rc=$?
+  printf '%s\nexit %s\n' "$out" "$rc"
+  [ "$rc" -ne 0 ] && grep -q '/auth/issuer' <<<"$out" && grep -q '/auth/jwksUrl' <<<"$out"
+}
+config_describe() { # SVC-02: config describe lists every setting with its source (sample declares no secrets)
+  docker exec "$(container sample)" /nodejs/bin/node --import @outer-pale/chassis-core/register \
+    /app/node_modules/@outer-pale/chassis-core/bin/chassis.js config describe --service /app/src/main.ts | tee /dev/stderr |
+    grep -q 'auth.issuer'
+}
+logs_in_store() { # SVC-01, REQ-3.9: sample's log lines reach Loki with trace_id as a field
+  local n
+  n=$(docker exec setpiece-otel-lgtm-1 curl -sS -G localhost:3100/loki/api/v1/query_range \
+    --data-urlencode 'query={service_name=~".+"} |= `"service":"sample"` |= `"trace_id":"`' \
+    --data-urlencode since=15m | jq '[.data.result[].values[]] | length')
+  echo "sample lines with a trace_id in Loki: ${n:-0}"
+  [ "${n:-0}" -gt 0 ]
+}
+
 for svc in "${services[@]}"; do
   section "$svc is healthy" healthy "$svc"
   section "$svc health check is exec form, 5 s, 3 retries, 60 s start" healthcheck_shape "$svc"
@@ -96,5 +117,8 @@ for svc in "${services[@]}"; do
   section "$svc image holds no package token" token_free "$svc"
 done
 section "a second scripts/build-local gives the same image ids" reproducible
+section "a bad config stops sample and lists both errors" config_errors
+section "config describe lists sample's settings and sources" config_describe
+section "sample's logs reach Loki with trace_id" logs_in_store
 
 exit "$failed"
