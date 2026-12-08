@@ -211,7 +211,10 @@ logs_after_collector_down() { # REQ-3.10: sample started while the Collector is 
     [ "${n:-0}" -gt 0 ] && { echo "$n start-up lines from the restart reached Loki after ${i}x5 s"; return 0; }
     sleep 5
   done
-  echo "no start-up line from the restart after 180 s"; return 1
+  echo "no start-up line from the restart after 180 s"
+  echo "sample's own start-up lines:"; docker logs --since "$since" "$(container sample)" 2>&1 | grep 'Server listening' | head -3
+  echo "the Collector's last lines:"; docker logs --tail 30 setpiece-otel-collector-1 2>&1 | cut -c1-300
+  return 1
 }
 kc_orgs() {
   docker exec -i setpiece-keycloak-1 bash -c '/opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 \
