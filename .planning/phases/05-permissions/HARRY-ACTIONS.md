@@ -60,6 +60,7 @@ Each one is recorded in 05-CONTEXT.md; the items below are costly to change once
 - **D-16:** the wire contract: `chassis-authz` owns the grant command schema and the `/v1/grants` and `/v1/revokes` bodies; `contracts/permissions/` carries copies, and CI fails if they differ.
 - **D-17:** the type names (also a stop above).
 - **D-20:** type ownership: each service owns types starting with its own name in underscore form; the generator fills `ownedTypes` and `permissions` refuses a foreign type.
+- **Kong passive health (05-31, 8 Dec 2026):** the generated Kong passive check counts 500 and 502, not 503, so a service answering 503 for a down dependency is not ejected. Narrows design-checkpoint §4.6 "passive on 5xx" (`platform/generate/kong.ts`).
 - **D-21:** the plain versioned store in `permissions` before OUT-5, without the §4.5b lock.
 - **D-27:** the AUTHZ-05 handling (also a stop above).
 - **D-30:** the store name `setpiece` (also a stop above).
