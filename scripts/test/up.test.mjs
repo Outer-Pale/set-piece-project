@@ -121,8 +121,33 @@ test('an IMAGE_ in .env that is not the release\'s is refused', () => {
 });
 
 test('an IMAGE_ the release does not name is refused, in .env or in the environment', () => {
-  refused(up(host({ env: `export IMAGE_EDGE_AUTH=${EDGE}\nIMAGE_INIT=${INIT}\nIMAGE_SAMPLE=${SAMPLE}\n  IMAGE_EXTRA=x\n` })), /IMAGE_EXTRA is not in the release/);
+  refused(up(host({ env: `IMAGE_EDGE_AUTH=${EDGE}\nIMAGE_INIT=${INIT}\nIMAGE_SAMPLE=${SAMPLE}\nIMAGE_EXTRA=x\n` })), /IMAGE_EXTRA is not in the release/);
   refused(up(host(), [], { IMAGE_OTHER: 'x' }), /IMAGE_OTHER is not in the release/);
+});
+
+test('an IMAGE_ line Compose would read differently from the guard is refused', () => {
+  const lines = { IMAGE_EDGE_AUTH: EDGE, IMAGE_INIT: INIT, IMAGE_SAMPLE: SAMPLE };
+  const good = Object.entries(lines).map(([k, v]) => `${k}=${v}`).join('\n');
+  const other = `ghcr.io/outer-pale/sample@sha256:${d('c')}`;
+  for (const line of [`  IMAGE_SAMPLE=${other}`, `IMAGE_SAMPLE = ${other}`, `IMAGE_SAMPLE: ${other}`, `\texport IMAGE_SAMPLE=${other}`, `export IMAGE_SAMPLE=${SAMPLE}`, `IMAGE_SAMPLE=${SAMPLE} # pinned`]) {
+    refused(up(host({ env: `${good}\n${line}\n` })), /is not IMAGE_<NAME>=<image> as scripts\/deploy writes it/);
+  }
+});
+
+test('the release images in .env with Windows line ends still come up', () => {
+  const h = host({ env: Object.entries(IMAGES).map(([k, v]) => `${k}=${v}\r\n`).join('') });
+  assert.equal(up(h).status, 0);
+});
+
+test('COMPOSE_ENV_FILES or COMPOSE_PROJECT_DIR, which move where Compose reads .env, is refused', () => {
+  refused(up(host(), [], { COMPOSE_ENV_FILES: 'other.env' }), /COMPOSE_ENV_FILES is set/);
+  refused(up(host(), [], { COMPOSE_PROJECT_DIR: '/tmp' }), /COMPOSE_PROJECT_DIR is set/);
+});
+
+test('a second plain scripts/up on a deployed host brings the services up from .env alone', () => {
+  const r = up(host());
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.calls.some((c) => c.startsWith('docker compose -f compose.base.yaml -f compose.services.yaml up -d --wait')), r.calls.join('\n'));
 });
 
 test('a release image missing from .env is refused', () => {
@@ -145,6 +170,11 @@ test('SETPIECE_RELEASE points at the release scripts/deploy is bringing up', () 
   writeFileSync(join(h.etc, 'release.new', 'release.json'), JSON.stringify({ tree: '3'.repeat(40), images: IMAGES }));
   refused(up(h, [], { SETPIECE_RELEASE: join(h.etc, 'release.new') }), /not the signed tree/);
   assert.equal(up(h).status, 0);
+});
+
+test('SETPIECE_RELEASE anywhere but the host\'s release folders is refused', () => {
+  const h = host();
+  refused(up(h, [], { SETPIECE_RELEASE: h.dir }), /SETPIECE_RELEASE must be/);
 });
 
 test('--dev is refused on a deployed host, before build-local', () => {

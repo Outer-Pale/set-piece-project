@@ -47,9 +47,17 @@ env_val() { # the last KEY=value in .env, without an export prefix, quotes or a 
 # scripts/deploy points SETPIECE_RELEASE at the release it is bringing up, before it keeps it.
 if [ -e "$ETC/deployed" ]; then
   refuse() { echo "scripts/up: refused on a deployed host: $*" >&2; exit 2; }
-  release=${SETPIECE_RELEASE:-$ETC/release}/release.json
+  dir=${SETPIECE_RELEASE:-$ETC/release}
+  [ "$dir" = "$ETC/release" ] || [ "$dir" = "$ETC/release.new" ] || refuse "SETPIECE_RELEASE must be $ETC/release or $ETC/release.new"
+  release=$dir/release.json
   [ -f "$release" ] || refuse "no release in $release; run scripts/deploy <version>"
   command -v jq > /dev/null || refuse "jq is needed to read $release"
+  # Compose reads .env more loosely than env_val (spaces, `KEY: value`, comments) and from other files these name,
+  # so only the exact lines scripts/deploy writes are accepted.
+  for v in COMPOSE_ENV_FILES COMPOSE_PROJECT_DIR; do [ -z "${!v:-}" ] || refuse "$v is set, so Compose would not read this checkout's .env"; done
+  if [ -f .env ] && bad=$(grep -n 'IMAGE_' .env | grep -Ev $'^[0-9]+:IMAGE_[A-Z0-9_]+=[^[:space:]#]+\r?$'); then
+    refuse "a .env line is not IMAGE_<NAME>=<image> as scripts/deploy writes it: ${bad%%$'\n'*}"
+  fi
   [ -z "$(git status --porcelain --untracked-files=no)" ] || refuse "tracked files differ from the checkout (git status)"
   [ "$(git rev-parse 'HEAD^{tree}')" = "$(jq -r .tree "$release")" ] || refuse "HEAD's tree is not the signed tree in $release"
   mapfile -t names < <({ jq -r '.images | keys[]' "$release"; [ -f .env ] && sed -nE 's/^[[:space:]]*(export[[:space:]]+)?(IMAGE_[A-Za-z0-9_]*)=.*/\2/p' .env; compgen -e | grep '^IMAGE_'; } | sort -u)
@@ -95,7 +103,8 @@ fi
 
 files=(-f compose.base.yaml)
 # The generated services file needs built images, so it is used only when IMAGE_EDGE_AUTH names one.
-[ -f compose.services.yaml ] && [ -n "${IMAGE_EDGE_AUTH:-}" ] && files+=(-f compose.services.yaml)
+# It may be named in the shell or in .env (a deployed host's .env, plan 07-09).
+[ -f compose.services.yaml ] && [ -n "${IMAGE_EDGE_AUTH:-$(env_val IMAGE_EDGE_AUTH)}" ] && files+=(-f compose.services.yaml)
 if [ "$dev" -eq 1 ]; then
   files+=(-f compose.dev.yaml)
 fi
