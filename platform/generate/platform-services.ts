@@ -6,6 +6,12 @@ export const EDGE_AUTH = {
   jwksRoute: 'GET /.well-known/jwks.json',
 } as const;
 
+/**
+ * Keycloak's public URL, the `iss` of a person's token (design-checkpoint 4.12: iss is the public URL, KC_HOSTNAME).
+ * Compose fills it from PUBLIC_URL, the same variable that sets Keycloak's KC_HOSTNAME in compose.base.yaml.
+ */
+export const PUBLIC_URL = '${PUBLIC_URL:-https://localhost}';
+
 export const edgeAuthJwksUrl = (): string => `${EDGE_AUTH.issuer}${EDGE_AUTH.jwksPath}`;
 
 export type Mount = { source: string; target: string };
@@ -27,10 +33,10 @@ export type PlatformService = {
 };
 
 export const PLATFORM_SERVICES: Record<string, PlatformService> = {
-  // 4.12 networks, P-1 (the realm must exist first), 4.6 mounts, the signing key.
+  // 4.12 networks, P-1 (the realm must exist and pass the organization check first), 4.6 mounts, the signing key.
   'edge-auth': {
     networks: ['services', 'idp'],
-    dependsOn: { 'keycloak-init': { condition: 'service_completed_successfully' } },
+    dependsOn: { 'keycloak-init-check': { condition: 'service_completed_successfully' } },
     mounts: [
       { source: './deploy/tenants.yaml', target: '/etc/edge-auth/tenants.yaml' },
       { source: './edge-auth/clients.json', target: '/etc/edge-auth/clients.json' },

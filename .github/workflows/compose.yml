@@ -22,17 +22,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Plan 02-21 switches BASE to the real compose.base.yaml.
+      # Plan 02-21: the real base file (the generator's unit tests keep the fixture).
       - name: docker compose config on the committed and the golden file
         run: |
-          BASE=platform/generate/test/fixtures/compose.base.fixture.yaml
+          BASE=compose.base.yaml
           for f in compose.services.yaml platform/generate/test/golden/compose.services.yaml; do
             echo "== docker compose config $f"
             docker compose --project-directory . -f "$BASE" -f "$f" config --quiet
           done
       - name: config fails when IMAGE_INIT is unset (E7-G-8, T-04-42)
         run: |
-          BASE=platform/generate/test/fixtures/compose.base.fixture.yaml
+          BASE=compose.base.yaml
           F=platform/generate/test/golden/compose.services.yaml
           if env -u IMAGE_INIT docker compose --project-directory . -f "$BASE" -f "$F" config --quiet 2> .compose.err; then
             echo "config passed without IMAGE_INIT; the connector must require the pinned init image"; exit 1
@@ -41,9 +41,15 @@ jobs:
           grep -q IMAGE_INIT .compose.err || { echo "config failed, but not on IMAGE_INIT"; exit 1; }
           docker compose --project-directory . -f "$BASE" -f "$F" config --quiet
           echo "IMAGE_INIT is required and the set value passes"
+      - name: platform/services.txt is the long-running services of the base and the generated file
+        run: |
+          docker compose --project-directory . -f compose.base.yaml -f compose.services.yaml config --format json \
+            | jq -r '.services | to_entries[] | select((.value.restart // "no") != "no") | .key' | sort > .long-running
+          diff .long-running platform/services.txt
+          grep -x keycloak-init <(docker compose --project-directory . -f compose.base.yaml -f compose.services.yaml config --services)
       - name: every generated service has each hardening key
         run: |
-          BASE=platform/generate/test/fixtures/compose.base.fixture.yaml
+          BASE=compose.base.yaml
           F=platform/generate/test/golden/compose.services.yaml
           docker compose --project-directory . -f "$BASE" -f "$F" config --format json > .compose.json
           # The services the generated file defines (its services: block only, not the secrets), read without the base. kong, connect and kafka-init are overrides of base services (no image), so they are skipped.
