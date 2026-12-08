@@ -63,8 +63,8 @@ jobs:
         if: always()
         run: platform/chain/ci/compose down -v
 
-  # Plan 04-28: the host project cannot run in Actions (it needs the real stack on harry-msi-server, plan 04-29), so this job
-  # checks that it type-checks and that every named clause test is listed.
+  # Plan 04-28: the host project needs Phase 1's whole stack, which the stack-chain workflow brings up (plan 04-29), so this
+  # job only checks that it type-checks and that every named clause test is listed.
   host-lint:
     runs-on: ubuntu-latest
     timeout-minutes: 10

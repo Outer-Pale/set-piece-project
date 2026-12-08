@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { composeStream, sleep } from './target.ts';
+import { composeStream, sleep, KAFKA_TOOLS } from './target.ts';
 
 // Reads Kafka with the console consumer inside the kafka container, so no Kafka client is imported here
 // (E7-C-12). Each call signs in as the named principal with the password mounted in that container.
@@ -50,7 +50,7 @@ export async function consume(opts: ConsumeOptions): Promise<Rec[]> {
   const group = `sample.chain-${randomUUID()}`;
   const secs = Math.ceil(opts.windowMs / 1000) + 10;
   const child = composeStream([
-    'exec', '-T', 'kafka', 'bash', '-c', SCRIPT, '_', opts.principal, SECRET[opts.principal], String(secs), opts.topic, group,
+    'exec', '-T', KAFKA_TOOLS, 'bash', '-c', SCRIPT, '_', opts.principal, SECRET[opts.principal], String(secs), opts.topic, group,
   ]);
   const records: Rec[] = [];
   let buffer = '';

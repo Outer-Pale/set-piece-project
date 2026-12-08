@@ -98,10 +98,10 @@ export function buildKong(declarations: Declarations[]): string {
         active: {
           type: 'http',
           http_path: '/readyz',
-          healthy: { interval: 5 },
-          unhealthy: { interval: 5 },
+          healthy: { interval: 5, successes: 2 },
+          unhealthy: { interval: 5, http_failures: 2, http_statuses: [500, 502, 503], tcp_failures: 2, timeouts: 2 },
         },
-        passive: { unhealthy: { http_failures: 3 } },
+        passive: { unhealthy: { http_failures: 3, tcp_failures: 2, timeouts: 2 } },
       },
       targets: [{ target: `${name}:${d.http.port}` }],
     });

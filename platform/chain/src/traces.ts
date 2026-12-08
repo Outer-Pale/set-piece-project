@@ -22,7 +22,7 @@ export function spanNames(body: unknown): string[] {
 
 /** The span names Tempo holds for a trace id; empty while Tempo has not got it (404). */
 export function traceSpanNames(traceId: string): string[] {
-  const container = env('CHAIN_TRACES_CONTAINER', env('CHAIN_LOGS_CONTAINER', 'lgtm'));
+  const container = env('CHAIN_TRACES_CONTAINER', env('CHAIN_LOGS_CONTAINER', 'otel-lgtm'));
   const url = env('CHAIN_TRACES_URL', 'http://localhost:3200');
   const r = compose(['exec', '-T', container, 'curl', '-sS', '-w', '\n%{http_code}', `${url}/api/traces/${traceId}`]);
   if (r.status !== 0) throw new Error(`Tempo query failed (${r.status}): ${r.stderr.trim().slice(-300)}`);

@@ -8,9 +8,11 @@ import {
   PG_SUPERUSER_SECRET,
   PLATFORM_SERVICES,
   POSTGRES_IMAGE,
+  PUBLIC_URL,
   edgeAuthJwksUrl,
   type PlatformService,
 } from './platform-services.ts';
+import { REALM_NAME } from './realm.ts';
 import { routeKey, type Declarations } from './inputs.ts';
 import { PLATFORM_INDEX_FILE, PLATFORM_INDEX_MOUNT } from './platform-index.ts';
 import { eventServices, kafkaUser, subscribingServices } from './kafka-init.ts';
@@ -19,7 +21,8 @@ import { eventServices, kafkaUser, subscribingServices } from './kafka-init.ts';
 export const SECRET_DIR = '/run/secrets/chassis';
 const HEALTH_BIN = '/app/node_modules/@outer-pale/chassis-core/bin/health.js';
 const OTLP_ENDPOINT = 'http://otel-collector:4318';
-const FLUENTD_ADDRESS = '127.0.0.1:24224';
+// Same address as compose.base.yaml's x-logging, so FLUENT_PORT moves every service's logs together.
+const FLUENTD_ADDRESS = 'tcp://127.0.0.1:${FLUENT_PORT:-24224}';
 
 export const HASH_LABEL = 'setpiece.config-hash';
 
@@ -172,6 +175,7 @@ function entry(d: Declarations, extra: PlatformService | undefined, readFile: (p
   };
   if (name === EDGE_AUTH.service) {
     environment.EDGE_AUTH_ISSUER = EDGE_AUTH.issuer;
+    environment.KEYCLOAK_ISSUER = `${PUBLIC_URL}/realms/${REALM_NAME}`;
   } else {
     // 02-04's override rule: auth.issuer -> AUTH__ISSUER, auth.jwksUrl -> AUTH__JWKS_URL.
     environment.AUTH__ISSUER = EDGE_AUTH.issuer;

@@ -9,8 +9,8 @@ import { ROOT } from './target.ts';
 const env = (name: string, fallback: string): string => process.env[name] ?? fallback;
 
 const base = () => new URL(env('EDGE_BASE_URL', 'https://localhost'));
-const cacert = () => readFileSync(env('EDGE_CACERT', `${ROOT}secrets/kong-tls.crt`));
-const password = () => readFileSync(env('EDGE_TEST_PASSWORD_FILE', `${ROOT}secrets/keycloak-test-password`), 'utf8').replace(/\r?\n$/, '');
+const cacert = () => readFileSync(env('EDGE_CACERT', `${ROOT}secrets/kong_tls.crt`));
+const password = () => readFileSync(env('EDGE_TEST_PASSWORD_FILE', `${ROOT}secrets/keycloak_test_user_password`), 'utf8').replace(/\r?\n$/, '');
 export const EXAMPLES_PATH = env('EXAMPLES_PATH', '/v1/examples');
 
 export interface HttpResult {
@@ -78,7 +78,12 @@ export async function accessToken(): Promise<string> {
 }
 
 export async function person(): Promise<Claims> {
-  return claimsOf(await accessToken());
+  const claims = claimsOf(await accessToken());
+  // Keycloak's organization claim, { <alias>: { tenant_id: [<id>] } }, which edge-auth resolves the tenant from (plan 04-29).
+  const orgs = Object.values((claims.organization ?? {}) as Record<string, { tenant_id?: string[] }>);
+  const tenant = orgs.length === 1 ? orgs[0]!.tenant_id?.[0] : undefined;
+  if (!tenant) throw new Error(`the test person's token has ${orgs.length} organizations, want one with a tenant_id`);
+  return { ...claims, tenant_id: tenant };
 }
 
 export interface CallOptions {
