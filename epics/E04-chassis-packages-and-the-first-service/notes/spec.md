@@ -196,7 +196,7 @@ Source: C0005 H-1 and 5.2 (including "Confirm in the skeleton").
 Test: a unit test registers a route with no response schema and asserts the start-up error; a 2020-12 keyword (`prefixItems`) is enforced.
 
 **REQ-4.3 · OpenAPI 3.1, committed and gated.**
-Given `sample`'s routes, then OpenAPI 3.1 is generated to `contracts/sample/openapi.yaml` and committed; CI fails on drift; `oasdiff breaking` runs against the last release, and until `sample` has one, against `main`'s committed `openapi.yaml` (a spec choice); Spectral lints it with the platform ruleset (path majors, problem responses on every route, pagination parameters on every list).
+Given `sample`'s routes, then OpenAPI 3.1 is generated to `contracts/sample/openapi.yaml` and committed; CI fails on drift; `oasdiff breaking` runs against the last release, and until `sample` has one there is nothing to break, so the gate passes (Harry, 8 Dec 2026, OUT-377; it compared against `main` before); Spectral lints it with the platform ruleset (path majors, problem responses on every route, pagination parameters on every list).
 Source: C0005 H-2, H-3, H-4; M0023 ("The contract"); C0009 "Conformance checks" (Spectral rules).
 Test: CI jobs for export-and-diff, `oasdiff breaking` and `spectral lint`.
 
