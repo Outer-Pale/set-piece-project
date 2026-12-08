@@ -1,5 +1,6 @@
 # The platform's OTel Collector (design-checkpoint §4.9, §4.10): OTLP from services, container logs
-# from the Docker fluentd driver, all sent on to otel-lgtm.
+# from the Docker fluentd driver, all sent on to otel-lgtm. It also measures what the alerts need
+# itself (plan 06-06): replication slot lag as `monitor`, and consumer lag as `svc-collector`.
 receivers:
   otlp:
     protocols:
@@ -9,6 +10,34 @@ receivers:
         endpoint: 0.0.0.0:4318
   fluent_forward:
     endpoint: 0.0.0.0:24224
+  # Slot lag in bytes, with the limit beside it so the alert is a ratio (06-09). An invalidated slot has
+  # no restart_lsn and reads as wal_status "lost" with no lag row. The secrets are alphanumeric (secrets-init).
+  sqlquery:
+    driver: postgres
+    datasource: host=postgres port=5432 dbname=postgres user=monitor password=${file:/run/secrets/monitor_db_password} sslmode=disable
+    collection_interval: 15s
+    queries:
+      - sql: select slot_name, wal_status, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)::bigint as lag_bytes from pg_replication_slots where restart_lsn is not null
+        metrics:
+          - metric_name: postgresql.replication_slot.lag
+            value_column: lag_bytes
+            attribute_columns: [slot_name, wal_status]
+            unit: By
+      - sql: select pg_size_bytes(current_setting('max_slot_wal_keep_size')) as keep_bytes
+        metrics:
+          - metric_name: postgresql.replication_slot.max_wal_keep_size
+            value_column: keep_bytes
+            unit: By
+  # Consumer lag per group, topic and partition (§4.10): svc-collector may only describe groups and topics.
+  kafkametrics:
+    brokers: [kafka:9092]
+    scrapers: [consumers]
+    collection_interval: 15s
+    auth:
+      sasl:
+        username: svc-collector
+        password: ${file:/run/secrets/kafka_svc_collector}
+        mechanism: SCRAM-SHA-512
 processors:
   batch: {}
 exporters:
@@ -27,7 +56,7 @@ service:
       processors: [batch]
       exporters: [otlp]
     metrics:
-      receivers: [otlp]
+      receivers: [otlp, sqlquery, kafkametrics]
       processors: [batch]
       exporters: [otlp]
     traces:
