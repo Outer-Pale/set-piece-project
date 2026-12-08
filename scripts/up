@@ -58,6 +58,9 @@ fi
 files=(-f compose.base.yaml)
 # The generated services file needs built images, so it is used only when IMAGE_EDGE_AUTH names one.
 [ -f compose.services.yaml ] && [ -n "${IMAGE_EDGE_AUTH:-}" ] && files+=(-f compose.services.yaml)
+if [ "$dev" -eq 1 ]; then
+  files+=(-f compose.dev.yaml)
+fi
 # platform/services.txt lists the base's and the generated file's long-running services (plan 02-21);
 # wait on those the files in use define.
 mapfile -t names < <(grep -Fxf <(docker compose "${files[@]}" config --services) <(grep -Ev '^[[:space:]]*(#|$)' platform/services.txt))

@@ -66,21 +66,22 @@ tl_i2_arrives() {
 check I-2-arrives "its lines reach Loki once the Collector is back" tl_i2_arrives
 docker rm -f spike-late-logger > /dev/null 2>&1
 
-# I-3: retention as configured, and data survives a recreate.
+# I-3: retention as configured, and data survives a recreate. The -q greps read a here-string, not a pipe:
+# under pipefail an early-exiting grep -q could fail the check on printf's broken pipe.
 tl_flag() { tl_in localhost:9090/api/v1/status/flags | jq -r '.data["storage.tsdb.retention.time"]'; }
 check I-3-retention "Prometheus keeps metrics 35 days ($(tl_flag); Prometheus prints 35d as 5w)" bash -c "case \"$(tl_flag)\" in 35d|5w) true ;; *) false ;; esac"
 tl_loki() {
   local c
   c=$(tl_in localhost:3100/config)
   printf '%s\n' "$c" | grep -E '^\s*(retention_enabled|retention_period):'
-  printf '%s\n' "$c" | grep -Eq '^\s*retention_enabled: true' && printf '%s\n' "$c" | grep -Eq '^\s*retention_period: (168h|1w|7d)'
+  grep -Eq '^\s*retention_enabled: true' <<<"$c" && grep -Eq '^\s*retention_period: (168h|1w|7d)' <<<"$c"
 }
 check I-3-logs-retention "Loki keeps logs 7 days" tl_loki
 tl_tempo() {
   local c
   c=$(tl_in localhost:3200/status/config)
   printf '%s\n' "$c" | grep -E 'block_retention'
-  printf '%s\n' "$c" | grep -Eq 'block_retention: (168h0m0s|168h|1w)'
+  grep -Eq 'block_retention: (168h0m0s|168h|1w)' <<<"$c"
 }
 check I-3-traces-retention "Tempo keeps traces 7 days" tl_tempo
 _metric="spike_marker_$RANDOM"

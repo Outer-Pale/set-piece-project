@@ -1,0 +1,12 @@
+# Development overlay for `scripts/up --dev` (plan 02-22, REQ-5.18). Overrides only: never `image` or `build`
+# (the dev-overlay workflow refuses them), so the images are always the ones scripts/build-local built.
+# Each service runs its source from this checkout, restarted by `node --watch` when a file changes.
+services:
+  edge-auth:
+    volumes:
+      - ./services/edge-auth/src:/app/src:ro
+    command: ["--watch", "--import", "@outer-pale/chassis-core/register", "/app/src/main.ts"]
+  sample:
+    volumes:
+      - ./services/sample/src:/app/src:ro
+    command: ["--watch", "--import", "@outer-pale/chassis-core/register", "/app/src/main.ts"]
