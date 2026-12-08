@@ -86,7 +86,7 @@
   "schemaVersion": 1,
   "secrets": [],
   "service": {
-    "chassisVersion": "0.1.11",
+    "chassisVersion": "0.1.12",
     "name": "permissions"
   },
   "uses": []
