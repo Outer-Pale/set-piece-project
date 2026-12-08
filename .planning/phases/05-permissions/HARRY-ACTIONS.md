@@ -8,7 +8,7 @@ Host (plan 05-31):
 - **No longer needs you (re-planned 8 Dec 2026):** plan 05-31 now runs `scripts/authz-check` on Phase 1's stack in a GitHub Actions job (`stack-authz`), as Phase 2's `edge` workflow and Phase 4's 04-29 do, following your 7 Dec decision that checks run in ephemeral environments and the host is only for capacity and real deploys. It waits on Phase 3's 03-13 and Phase 4's 04-29 reconcile reaching this branch.
 
 Rulings and confirmations (plan 05-32):
-- **AUTHZ-05 ruling (D-27):** accept §4.5b through OUT-5, or waive it. OUT-5 is archived in Linear, so a waiver may be the only route. Plans 05-34 to 05-37 are blocked and run only if you accept §4.5b. The other five Phase 5 requirements do not wait on it.
+- **AUTHZ-05 ruling (D-27):** done. You waived it for the skeleton on 7 Dec 2026 (Rulings 1); plans 05-34 to 05-37 are canceled.
 - **Refusal audit type (D-11):** confirm `<svc>.audit.refusal.v1`.
 - **Command and event types (D-17):** confirm the command `permissions.grant.v1` on `cmd.permissions` and the events `permissions.relationship.granted.v1` and `permissions.relationship.revoked.v1` on `ev.permissions.relationship`. `ce_type` values are permanent once an event carries them.
 - **Store name (D-30), for review:** `setpiece`. Renaming it later makes `fga-init` create a new, empty store and leaves the tuples behind.
@@ -67,7 +67,7 @@ Each one is recorded in 05-CONTEXT.md; the items below are costly to change once
 
 ## Reconcile with Phase 1
 
-Phase 1 is not on this branch. When it merges, check these against its real files:
+Phase 1 merged to main on 8 Dec 2026 (PR #27) and reaches this branch through Phases 3 and 4. Plan 05-31 Task 1 checks these against its real files:
 
 - The `fga-init` Compose entry (plan 05-23 writes it): image `${IMAGE_INIT}`, `entrypoint: ["/usr/local/bin/fga-init.sh"]`, the `fga/` directory mounted read-only at `/fga`, `./generated` mounted at `/generated` and writable by user 65532, `/tmp` writable (the script runs `fga` from a fresh `mktemp -d`), the key mounted at `/run/secrets/openfga-key`, and a Compose profile so only `scripts/up` step 2 runs it.
   Proven in CI by plan 05-23 (`fga` workflow, `platform/chain/ci/compose.chain.yaml`). The entry the stand-in runs, which `compose.base.yaml` needs:
@@ -116,11 +116,11 @@ Each is recorded where it was found; none blocks the draft PR. They need a follo
 ## Proofs still pending (7 Dec 2026)
 
 - CI: none. `authz` run 47923636692 (commit 349eb5e) passed all 12 Phase 5 tests; the `services` and `fga` runs on da93d0f are green. Conformance for `permissions` has never run (05-24 is partial; see the gap above).
-- Host: every host cell in `05-EXIT-EVIDENCE.md` (plan 05-31), waiting on Phase 1's stack and Rulings 5.
+- Stack: every host cell in `05-EXIT-EVIDENCE.md` (plan 05-31, now the `stack-authz` job in Actions), waiting on 03-13 and 04-29's reconcile reaching this branch.
 - The OpenFGA stop drill on the host and p95: Phase 6 (D-12).
-- The §4.5b race gate: blocked on Rulings 1 (AUTHZ-05).
+- The §4.5b race gate: waived (Rulings 1, AUTHZ-05).
 
 ## After the OUT-198 merge
 
 - Re-prove the init image identity at `refs/heads/main` (as for Phase 4, E7-G-8): run `init-image` on main and `cosign verify` with `.../init-image.yml@refs/heads/main`. During the phase the identity ends in `@refs/heads/claude/out-198-phase-5`.
-- Run constraints: the `services` and `authz` workflows cannot show their proofs until the D-13 grant above is done and the chassis tags exist; Docker-backed checks run only in GitHub Actions or on `harry-msi-server`, never in the cloud session.
+- Run constraints: the `services` and `authz` workflows cannot show their proofs until the D-13 grant above is done and the chassis tags exist; Docker-backed checks run in an ephemeral environment (GitHub Actions or a cloud session that starts `dockerd`), the host only for capacity and real deploys (Harry, 7 Dec 2026).
