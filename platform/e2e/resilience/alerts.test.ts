@@ -1,0 +1,68 @@
+import { readFileSync } from "node:fs";
+import { afterAll, describe, expect, it } from "vitest";
+import { compose, person, psql, ROOT, startStack, TENANT_A, within } from "../authz/harness.ts";
+
+// ROADMAP Phase 6 SC-5 (OPS-02, plan 06-13): Grafana fires each of the three Phase 6 rules (grafana/alerting/setpiece.yaml)
+// when its condition is caused on the running stack, within the rule's `for` + two 20 s evaluations + one 15 s export
+// + 30 s, and each clears once the cause is gone. Run last in the resilience job: the slot test recreates Postgres.
+
+const GRAFANA = `http://127.0.0.1:${process.env.GRAFANA_PORT ?? "3000"}`;
+const SLOT_OVERRIDE = `${ROOT}platform/chain/overrides/slot-test.yaml`;
+const CLEAR_MS = 300_000;
+
+/** Each Phase 6 rule's state in Grafana: firing, pending, normal or inactive (rules API, as spike-check O-3 reads it). */
+async function states(): Promise<Record<string, string>> {
+  const password = readFileSync(`${ROOT}secrets/grafana_admin_password`, "utf8");
+  const r = await fetch(`${GRAFANA}/api/prometheus/grafana/api/v1/rules`, {
+    headers: { authorization: `Basic ${Buffer.from(`admin:${password}`).toString("base64")}` },
+  });
+  const body = (await r.json()) as { data: { groups: { name: string; rules: { name: string; state: string }[] }[] } };
+  const rules = body.data.groups.filter((g) => g.name === "setpiece").flatMap((g) => g.rules);
+  return Object.fromEntries(rules.map((x) => [x.name, x.state]));
+}
+const firing = async (rule: string) => (await states())[rule] === "firing";
+const quiet = async (rule: string) => !["firing", "pending"].includes((await states())[rule] ?? "");
+
+function mustCompose(args: string[]): void {
+  const r = compose(args);
+  if (r.status !== 0) throw new Error(`compose ${args.join(" ")} failed (${r.status}): ${r.stderr.slice(-300)}`);
+}
+
+describe("resilience: the Phase 6 alerts fire and clear", () => {
+  afterAll(() => {
+    // Whatever happened, the stack is left as scripts/up made it.
+    compose(["up", "-d", "--no-deps", "--no-recreate", "--wait", "permissions", "connect"]);
+    compose(["up", "-d", "--no-deps", "--wait", "postgres"]);
+  });
+
+  it("alert-breaker-and-consumer-lag: with permissions stopped, Breaker open and Consumer lag fire, then clear", async () => {
+    const s = await startStack();
+    const anne = person(TENANT_A);
+    mustCompose(["stop", "permissions"]);
+    // Each create sends its grant straight to permissions (the breaker's target) and as a command on cmd.permissions,
+    // which permissions' consumer is not reading now: 120 creates open the breaker (S-1: 20 calls) and leave lag over 100.
+    for (let i = 0; i < 120; i += 1) {
+      const r = await s.create(anne, `alert-${i}`);
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+    }
+    expect(await within(30_000 + 40_000 + 15_000 + 30_000, () => firing("Breaker open")), "Breaker open firing").toBe(true);
+    expect(await within(120_000 + 40_000 + 15_000 + 30_000, () => firing("Consumer lag")), "Consumer lag firing").toBe(true);
+
+    mustCompose(["up", "-d", "--no-deps", "--no-recreate", "--wait", "permissions"]);
+    // A successful call after the 5 s open period closes the breaker.
+    expect(await within(60_000, async () => (await s.create(anne, "alert-after")).status === 201)).toBe(true);
+    expect(await within(CLEAR_MS, async () => (await quiet("Breaker open")) && (await quiet("Consumer lag"))), "both clear").toBe(true);
+  });
+
+  it("alert-slot-lag: with Connect stopped and 30 MB written, Replication slot lag fires, then clears", async () => {
+    // The test-only override caps slot WAL at 64MB (plan 04-17), so 25% is 16 MB; 30 MB stays clear of losing the slot.
+    mustCompose(["-f", SLOT_OVERRIDE, "up", "-d", "--no-deps", "--wait", "postgres"]);
+    mustCompose(["stop", "connect"]);
+    psql("sample", "create table if not exists drill_wal (x text); insert into drill_wal select repeat(md5(g::text), 32) from generate_series(1, 30000) g;");
+    expect(await within(60_000 + 40_000 + 15_000 + 30_000, () => firing("Replication slot lag")), "Replication slot lag firing").toBe(true);
+
+    psql("sample", "drop table drill_wal;");
+    mustCompose(["up", "-d", "--no-deps", "--no-recreate", "--wait", "connect"]);
+    expect(await within(CLEAR_MS, () => quiet("Replication slot lag")), "Replication slot lag clears").toBe(true);
+  });
+});
