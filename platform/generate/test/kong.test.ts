@@ -134,6 +134,7 @@ describe('generate from contracts/', () => {
     mkdirSync(join(root, 'contracts/sample'), { recursive: true });
     cpSync(join(repoRoot, 'deploy/tenants.yaml'), join(root, 'deploy/tenants.yaml'));
     cpSync(join(here, 'fixtures/declarations/sample.json'), join(root, 'contracts/sample/declarations.json'));
+    cpSync(join(here, 'fixtures/compose.base.fixture.yaml'), join(root, 'compose.base.yaml'));
     expect(run(root, [], () => {})).toBe(0);
     expect(readFileSync(join(root, 'kong/kong.yaml'), 'utf8')).toBe(readFileSync(join(here, 'golden/kong.yaml'), 'utf8'));
     expect(run(root, ['--check'], () => {})).toBe(0);

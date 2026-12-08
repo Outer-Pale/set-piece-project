@@ -5,6 +5,13 @@
 set -uo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT" || exit 1
+# Never on a deployed host: SEED_TEST_USERS puts test users in the realm, and nothing removes them (T-02-62).
+if [ -e /etc/setpiece/deployed ]; then
+  echo "scripts/spike-check: refused on a deployed host (/etc/setpiece/deployed exists)" >&2
+  exit 1
+fi
+# The checks use the generated test realm (K-4), so keycloak-init applies realm.test.json (plan 02-22).
+export SEED_TEST_USERS=true
 
 # Fixed order for `all`. `secrets` runs twice on purpose: again after `overlay`.
 ALL_ORDER=(probe static up-twice net pg kafka secrets overlay secrets k1 k2 k3 k5 k4 telemetry k6 stats)

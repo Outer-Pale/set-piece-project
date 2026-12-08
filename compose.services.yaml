@@ -32,7 +32,7 @@ services:
     logging:
       driver: fluentd
       options:
-        fluentd-address: 127.0.0.1:24224
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
         mode: non-blocking
         tag: edge-auth
@@ -40,7 +40,7 @@ services:
       - source: edge_auth_signing_key
         target: /run/secrets/chassis/edge_auth_signing_key
     depends_on:
-      keycloak-init:
+      keycloak-init-check:
         condition: service_completed_successfully
     volumes:
       - type: bind
@@ -85,7 +85,7 @@ services:
     logging:
       driver: fluentd
       options:
-        fluentd-address: 127.0.0.1:24224
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
         mode: non-blocking
         tag: sample

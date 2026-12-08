@@ -38,11 +38,9 @@ sub=$1
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 base=${EDGE_BASE_URL:-https://localhost}
-# ASSUMPTION: Phase 1 is not merged. Design-checkpoint 4.10 says scripts/secrets-init writes a self-signed
-# certificate for Kong under ./secrets/ and 4.12 publishes Kong on 443. The file name below is a guess;
-# plan 02-21/02-25 reconcile it with Phase 1's real path (set EDGE_CACERT until then).
-cacert=${EDGE_CACERT:-$root/secrets/kong-tls.crt}
-pwfile=${EDGE_TEST_PASSWORD_FILE:-$root/secrets/keycloak-test-password}
+# scripts/secrets-init writes Kong's self-signed certificate and the test user's password (platform/secrets.base.yaml).
+cacert=${EDGE_CACERT:-$root/secrets/kong_tls.crt}
+pwfile=${EDGE_TEST_PASSWORD_FILE:-$root/secrets/keycloak_test_user_password}
 tenants=${TENANTS_FILE:-$root/deploy/tenants.yaml}
 edge_auth_c=${EDGE_AUTH_CONTAINER:-edge-auth}
 sample_c=${SAMPLE_CONTAINER:-sample}

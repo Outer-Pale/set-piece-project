@@ -30,12 +30,14 @@ st_k6d() {
     && [ "$(printf '%s\n' "$imgs" | grep -vc '@sha256:')" -eq 0 ]
 }
 
-st_long_running() { dc config --format json | jq -r '.services | to_entries[] | select((.value.restart // "no") != "no") | .key' | sort; }
+# The base plus the generated services file (plan 02-21), read without interpolation: no image needs to exist.
+st_all() { docker compose -f compose.base.yaml -f compose.services.yaml config --no-interpolate --format json; }
+st_long_running() { st_all | jq -r '.services | to_entries[] | select((.value.restart // "no") != "no") | .key' | sort; }
 st_a4() { diff <(st_long_running) <(sort platform/services.txt); }
 st_a7() {
   local s r bad=0
   while IFS= read -r s; do
-    r=$(dc config --format json | jq -r --arg s "$s" '.services[$s].restart // "none"')
+    r=$(st_all | jq -r --arg s "$s" '.services[$s].restart // "none"')
     echo "$s restart=$r"
     [ "$r" = unless-stopped ] || bad=1
   done < platform/services.txt
@@ -43,7 +45,7 @@ st_a7() {
 }
 st_a8() {
   local s j bad=0 img
-  j=$(dc config --format json)
+  j=$(st_all)
   while IFS= read -r s; do
     img=$(jq -r --arg s "$s" '.services[$s].image' <<< "$j")
     if jq -e --arg s "$s" '.services[$s].healthcheck.test' <<< "$j" > /dev/null; then
@@ -95,7 +97,7 @@ check S-shellcheck "shellcheck -x on every script" st_shellcheck
 check S-node-check "node --check on every tracked .mjs" st_node_check
 check S-config "compose config parses, base and base plus overlay" st_config
 check K-6d "every image in base plus overlay is pinned by digest" st_k6d
-check A-4 "platform/services.txt lists exactly the base's long-running services" st_a4
+check A-4 "platform/services.txt lists exactly the base's and the generated file's long-running services" st_a4
 check A-7 "every long-running service has restart: unless-stopped" st_a7
 check A-8 "every long-running service has a health check" st_a8
 for _s in $(dc config --services); do
