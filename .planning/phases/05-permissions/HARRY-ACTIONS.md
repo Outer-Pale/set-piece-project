@@ -5,8 +5,7 @@ Seeded by plan 05-18 during the unattended run of 2 Dec 2026. Later plans (05-15
 ## Needs Harry (stops, D-39)
 
 Host (plan 05-31):
-- **Blocked on Phase 1 (checked 7 Dec 2026):** plan 05-31 needs Phase 1's `compose.base.yaml`, `scripts/up`, `scripts/compose` and `scripts/secrets-init`. Phase 1 was re-planned on 7 Dec 2026 as "the platform stack as code" (PR #27, OUT-194), and that branch holds the plans only, no stack yet. So 05-31 cannot run until Phase 1 is built. See the host question under "Rulings".
-- Make `harry-msi-server` available for the Phase 5 host run (branch `claude/out-198-phase-5` checked out under `/opt/stacks`, Phase 1's stack up). The host also needs a way to pull `ghcr.io/outer-pale/setpiece-init` (see Phase 4's list: a `read:packages` login or a public package).
+- **No longer needs you (re-planned 8 Dec 2026):** plan 05-31 now runs `scripts/authz-check` on Phase 1's stack in a GitHub Actions job (`stack-authz`), as Phase 2's `edge` workflow and Phase 4's 04-29 do, following your 7 Dec decision that checks run in ephemeral environments and the host is only for capacity and real deploys. It waits on Phase 3's 03-13 and Phase 4's 04-29 reconcile reaching this branch.
 
 Rulings and confirmations (plan 05-32):
 - **AUTHZ-05 ruling (D-27):** accept §4.5b through OUT-5, or waive it. OUT-5 is archived in Linear, so a waiver may be the only route. Plans 05-34 to 05-37 are blocked and run only if you accept §4.5b. The other five Phase 5 requirements do not wait on it.
@@ -47,7 +46,7 @@ Plan 05-32 stops here for Harry (D-27, D-39). Each answer is recorded verbatim w
 | 2 | **D-11:** keep the refusal audit type `<svc>.audit.refusal.v1` (for sample, `sample.audit.refusal.v1`), or rename. | | |
 | 3 | **D-17:** keep the command `permissions.grant.v1` on `cmd.permissions` and the events `permissions.relationship.granted.v1` and `permissions.relationship.revoked.v1` on `ev.permissions.relationship`, or rename. | | |
 | 4 | **D-30:** keep the OpenFGA store name `setpiece`, or rename. | | |
-| 5 | **Host run (05-31):** after the Phase 1 re-plan, run Phase 5's host checks (`scripts/authz-check`) in an ephemeral stack (the Phase 1 `stack` workflow or a cloud session with Docker), keeping `harry-msi-server` for capacity and real deploys; or keep 05-31 on `harry-msi-server` as planned. Either way it waits for Phase 1's stack. | | |
+| 5 | **Host run (05-31):** after the Phase 1 re-plan, run Phase 5's host checks (`scripts/authz-check`) in an ephemeral stack (the Phase 1 `stack` workflow or a cloud session with Docker), keeping `harry-msi-server` for capacity and real deploys; or keep 05-31 on `harry-msi-server` as planned. Either way it waits for Phase 1's stack. | Answered by the standing decision (Harry, 7 Dec 2026; PROJECT.md Key Decisions on main): checks run in an ephemeral environment unless a criterion names the host. 05-31 re-planned to Actions. | 2026-12-08 |
 
 A rename in 2, 3 or 4 stops the phase for a replan before the PR merges.
 
