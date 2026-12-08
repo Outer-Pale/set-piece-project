@@ -11,13 +11,13 @@ receivers:
   fluent_forward:
     endpoint: 0.0.0.0:24224
   # Slot lag in bytes, with the limit beside it so the alert is a ratio (06-09). An invalidated slot has
-  # no restart_lsn and reads as wal_status "lost" with no lag row. The secrets are alphanumeric (secrets-init).
+  # no restart_lsn; it reports the whole limit as its lag, so the alert stays on instead of resolving. The secrets are alphanumeric (secrets-init).
   sqlquery:
     driver: postgres
     datasource: host=postgres port=5432 dbname=postgres user=monitor password=${file:/run/secrets/monitor_db_password} sslmode=disable
     collection_interval: 15s
     queries:
-      - sql: select slot_name, wal_status, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)::bigint as lag_bytes from pg_replication_slots where restart_lsn is not null
+      - sql: select slot_name, wal_status, (case when wal_status = 'lost' then pg_size_bytes(current_setting('max_slot_wal_keep_size')) else pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) end)::bigint as lag_bytes from pg_replication_slots where restart_lsn is not null or wal_status = 'lost'
         metrics:
           - metric_name: postgresql.replication_slot.lag
             value_column: lag_bytes

@@ -1,0 +1,91 @@
+# The platform's alert rules (ADR 0029: defined in Grafana, rules as files; design-checkpoint §4.14).
+# Mounted read-only into otel-lgtm's provisioning folder. Thresholds are the starting values Harry
+# confirmed on 7 Dec 2026 (Phase 6 06-CONTEXT D-03, LOOK decisions for E09 Q-3). No contact point:
+# delivery to a person is v2 (OPS-03). Each query returns a series only while its condition holds.
+apiVersion: 1
+groups:
+  - orgId: 1
+    name: setpiece
+    folder: Setpiece
+    interval: 20s
+    rules:
+      - uid: setpiece-slot-lag
+        title: Replication slot lag
+        condition: B
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              refId: A
+              instant: true
+              expr: max by (slot_name) (postgresql_replication_slot_lag_bytes) / scalar(max(postgresql_replication_slot_max_wal_keep_size_bytes)) > 0.25
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        annotations:
+          summary: "Slot {{ $labels.slot_name }} holds over 25% of max_slot_wal_keep_size"
+          description: "A connector is stopped or behind, so Postgres keeps WAL for its slot. At 100% the slot is invalidated and events must be recovered with the slot recovery runbook."
+          runbook_url: https://github.com/Outer-Pale/set-piece-project/blob/main/docs/process/alerts.md#replication-slot-lag
+      - uid: setpiece-consumer-lag
+        title: Consumer lag
+        condition: B
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              refId: A
+              instant: true
+              expr: sum by (group, topic) (clamp_min(kafka_consumer_group_lag_ratio, 0)) > 100
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        annotations:
+          summary: "Group {{ $labels.group }} is over 100 records behind on {{ $labels.topic }}"
+          description: "A consumer is down, parking, or slower than its producers."
+          runbook_url: https://github.com/Outer-Pale/set-piece-project/blob/main/docs/process/alerts.md#consumer-lag
+      - uid: setpiece-breaker-open
+        title: Breaker open
+        condition: B
+        for: 30s
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              refId: A
+              instant: true
+              # != 0, not == 1: the gauge reads 2 (half-open due) once the open period has passed, though the
+              # breaker stays open until its next call (chassis docs/metrics.md, 06-02).
+              expr: max by (service_name, target) (chassis_outbound_breaker_state) != 0
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        annotations:
+          summary: "{{ $labels.service_name }}'s breaker to {{ $labels.target }} is not closed"
+          description: "Calls to the target failed often enough to open the breaker (50% of at least 20 calls in 10 s); callers get 503 retryable."
+          runbook_url: https://github.com/Outer-Pale/set-piece-project/blob/main/docs/process/alerts.md#breaker-open

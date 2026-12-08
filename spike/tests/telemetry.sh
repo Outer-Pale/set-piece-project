@@ -88,6 +88,21 @@ tl_lag_group() {
 }
 check O-2-consumer-lag "the Collector reports Kafka consumer group lag" tl_lag_group
 
+# O-3 (plan 06-09): the alert rules load from their file and evaluate without error. A bad rule file stops
+# Grafana from starting at all, so this also guards otel-lgtm's health.
+tl_rules() {
+  local p i out
+  p=$(cat secrets/grafana_admin_password)
+  for i in $(seq 1 20); do
+    out=$(curl -s -u "admin:$p" "127.0.0.1:$(tl_port GRAFANA_PORT 3000)/api/prometheus/grafana/api/v1/rules" \
+      | jq -r '.data.groups[] | select(.name == "setpiece") | .rules[] | "\(.name): health \(.health), \(.state)"')
+    [ "$(grep -c 'health ok' <<<"$out")" = 3 ] && { echo "$out"; return 0; }
+    sleep 5
+  done
+  echo "${out:-no setpiece rule group}"; return 1
+}
+check O-3-rules "Grafana loads the three alert rules from grafana/alerting and evaluates them" tl_rules
+
 # I-3: retention as configured, and data survives a recreate. The -q greps read a here-string, not a pipe:
 # under pipefail an early-exiting grep -q could fail the check on printf's broken pipe.
 tl_flag() { tl_in localhost:9090/api/v1/status/flags | jq -r '.data["storage.tsdb.retention.time"]'; }
