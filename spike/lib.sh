@@ -56,6 +56,8 @@ not_run() {
   NOTRUNS=$((NOTRUNS + 1))
 }
 
+# The config-hash variables compose.base.yaml requires (plan 03-13).
+. "$ROOT/scripts/compose"
 dc() { docker compose -f compose.base.yaml "$@"; }
 dco() { docker compose -f compose.base.yaml -f spike/compose.spike.yaml "$@"; }
 

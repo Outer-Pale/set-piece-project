@@ -20,6 +20,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Plan 03-13 (E06 CP-2): without scripts/compose's hash variables the base file must not load,
+      # so a bare `docker compose up` cannot recreate Postgres or Kafka.
+      - name: a bare config of compose.base.yaml fails
+        run: |
+          if docker compose --project-directory . -f compose.base.yaml config --quiet 2> .bare.err; then
+            echo "::error::compose.base.yaml loads without the hash variables"; exit 1
+          fi
+          grep 'use scripts/compose' .bare.err
+      # The generator's tests (generate workflow) check that every hashed mount has its label.
+      - name: export the hash variables, as scripts/compose does
+        run: |
+          . scripts/compose
+          env | grep -E '^[A-Z0-9_]+_HASH=' >> "$GITHUB_ENV"
       # Plan 02-21: the real base file (the generator's unit tests keep the fixture).
       - name: docker compose config on the committed and the golden file
         run: |

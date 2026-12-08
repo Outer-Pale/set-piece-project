@@ -5,6 +5,8 @@
 #                      starts the services with them and the test realm (plan 02-22, REQ-5.19).
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# The config-hash variables compose.base.yaml requires (plan 03-13).
+. scripts/compose
 
 dev=0
 [ "${1:-}" = --dev ] && dev=1

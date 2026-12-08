@@ -7,6 +7,8 @@
 #   scripts/service-check [evidence-file]
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+# The config-hash variables compose.base.yaml requires (plan 03-13).
+. scripts/compose
 
 evidence=${1:-.work/service-evidence.md}
 mkdir -p "$(dirname "$evidence")"

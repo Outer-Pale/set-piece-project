@@ -69,6 +69,8 @@ volumes:
 services:
   kong:
     image: kong@sha256:e9b87ddd0e6087792586e2cbba5ce91eadcbdd3d3673249aa4606f7207408c0d # kong:3.9.5
+    labels:
+      setpiece.config-hash: ${KONG_HASH:?use scripts/compose}  # plan 03-13: recreated when its mounted config changes
     logging: *fluent
     networks: [edge, idp, services, ops]
     environment:
@@ -99,6 +101,8 @@ services:
 
   postgres:
     image: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 # postgres:18.7-trixie
+    labels:
+      setpiece.config-hash: ${POSTGRES_HASH:?use scripts/compose}  # plan 03-13: recreated when its mounted config changes
     logging: *fluent
     networks: [idp, services, data]
     command:
@@ -137,6 +141,8 @@ services:
 
   pg-init:
     image: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 # postgres:18.7-trixie
+    labels:
+      setpiece.config-hash: ${PG_INIT_HASH:?use scripts/compose}  # plan 03-13: recreated when its mounted config changes
     logging: *fluent
     user: "65532:65532"
     networks: [services]
@@ -197,6 +203,8 @@ services:
 
   kafka:
     image: apache/kafka@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f # apache/kafka:4.4.0
+    labels:
+      setpiece.config-hash: ${KAFKA_HASH:?use scripts/compose}  # plan 03-13: recreated when its mounted config changes
     logging: *fluent
     networks: [services, data]
     entrypoint: ["/kafka-setpiece/start.sh"]
@@ -221,6 +229,8 @@ services:
 
   kafka-init:
     image: apache/kafka@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f # apache/kafka:4.4.0
+    labels:
+      setpiece.config-hash: ${KAFKA_HASH:?use scripts/compose}  # plan 03-13: recreated when its mounted config changes
     logging: *fluent
     networks: [data]
     entrypoint: ["/kafka-setpiece/init.base.sh"]
@@ -239,6 +249,8 @@ services:
   connect:
     # 3.7.0.Final, not 3.7.1: the 3.7 tag moved to a build hours old when this was pinned.
     image: quay.io/debezium/connect@sha256:b9b983eda59570c526ddffa86ff73e56c53180d2676158ba5a5184cfd1b59a79 # quay.io/debezium/connect:3.7.0.Final
+    labels:
+      setpiece.config-hash: ${CONNECT_HASH:?use scripts/compose}  # plan 03-13: recreated when its mounted config changes
     logging: *fluent
     networks: [data]
     # The image's own entrypoint maps CONNECT_* env vars into the config; bypassing it keeps every
@@ -304,6 +316,8 @@ services:
   # organization from deploy/tenants.yaml did not arrive; edge-auth waits for that check.
   keycloak-init:
     image: adorsys/keycloak-config-cli@sha256:1fafe0823820981c5d33d0e7682a27a817f4a178ab6933387a5c2fca366f92f2 # adorsys/keycloak-config-cli:6.6.0-26.8.1
+    labels:
+      setpiece.config-hash: ${KEYCLOAK_INIT_HASH:?use scripts/compose}  # plan 03-13: recreated when its mounted config changes
     logging: *fluent
     networks: [idp]
     entrypoint: ["/__cacert_entrypoint.sh", "bash", "/config/keycloak/init/import.sh"]
@@ -328,6 +342,8 @@ services:
 
   keycloak-init-check:
     image: node@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996 # node:26.13.1
+    labels:
+      setpiece.config-hash: ${KEYCLOAK_INIT_CHECK_HASH:?use scripts/compose}  # plan 03-13: recreated when its mounted config changes
     logging: *fluent
     user: "65532:65532"
     networks: [idp]
@@ -348,6 +364,8 @@ services:
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f # otel/opentelemetry-collector-contrib:0.166.0
+    labels:
+      setpiece.config-hash: ${OTEL_COLLECTOR_HASH:?use scripts/compose}  # plan 03-13: recreated when its mounted config changes
     logging: { driver: local }
     networks: [services, ops]
     command: ["--config=/etc/otelcol/config.yaml"]
@@ -381,6 +399,8 @@ services:
 
   otel-hostmetrics:
     image: otel/opentelemetry-collector-contrib@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f # otel/opentelemetry-collector-contrib:0.166.0
+    labels:
+      setpiece.config-hash: ${OTEL_HOSTMETRICS_HASH:?use scripts/compose}  # plan 03-13: recreated when its mounted config changes
     logging: *fluent
     user: "10002:10002"
     networks: [ops]

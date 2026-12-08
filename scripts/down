@@ -3,6 +3,8 @@
 # Secret files in ./secrets are kept; delete the folder by hand to start from nothing.
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# The config-hash variables compose.base.yaml requires (plan 03-13).
+. scripts/compose
 files=(-f compose.base.yaml)
 # The generated services file needs built images, so it is used only when IMAGE_EDGE_AUTH names one.
 [ -f compose.services.yaml ] && [ -n "${IMAGE_EDGE_AUTH:-}" ] && files+=(-f compose.services.yaml)

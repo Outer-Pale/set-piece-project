@@ -64,6 +64,7 @@ jobs:
       - name: Container state on failure
         if: failure()
         run: |
+          . scripts/compose
           docker compose -f compose.base.yaml -f compose.services.yaml ps -a || true
           for c in setpiece-edge-auth-1 setpiece-sample-1 setpiece-kong-1 setpiece-keycloak-init-1; do
             echo "== $c"; docker logs --tail 80 "$c" 2>&1 || true

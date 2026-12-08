@@ -1,0 +1,4 @@
+# Bind mounts a container reloads in place, so a change must not recreate it (plan 03-13, D-14).
+# One repository-relative path per line. Every other bind mount in compose.base.yaml carries a
+# setpiece.config-hash label (platform/generate/test/hash-labels.test.ts).
+pg/hba.d
