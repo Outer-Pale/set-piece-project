@@ -83,6 +83,10 @@ services:
       KONG_UNTRUSTED_LUA: sandbox
       KONG_UNTRUSTED_LUA_SANDBOX_REQUIRES: resty.http
       KONG_NGINX_WORKER_PROCESSES: "2"
+      # Kong emits spans only with instrumentations on, and forwards an unsampled traceparent at the default
+      # 1% rate, which makes services drop their spans (06-07; the skeleton keeps every trace).
+      KONG_TRACING_INSTRUMENTATIONS: all
+      KONG_TRACING_SAMPLING_RATE: "1.0"
       # Docker's DNS answers with a 600 s TTL, so a restarted upstream that comes back on a new
       # address stays unreachable for ten minutes. 5 s keeps Kong's targets in step (plan 03-13; edge Q5).
       KONG_DNS_VALID_TTL: "5"
@@ -374,6 +378,8 @@ services:
     command: ["--config=/etc/otelcol/config.yaml"]
     volumes:
       - ./otel/collector.yaml:/etc/otelcol/config.yaml:ro
+    # The slot and consumer-lag receivers (06-06); the role and the principal come from pg-init and kafka-init.
+    secrets: [monitor_db_password, kafka_svc_collector]
     ports:
       - "127.0.0.1:${FLUENT_PORT:-24224}:24224"
     read_only: true
