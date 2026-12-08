@@ -63,7 +63,7 @@ describe('the sample route', () => {
     expect(hc.active.unhealthy).toEqual({
       interval: 5, http_failures: 2, http_statuses: [500, 502, 503], tcp_failures: 2, timeouts: 2,
     });
-    expect(hc.passive.unhealthy).toEqual({ http_failures: 3, tcp_failures: 2, timeouts: 2 });
+    expect(hc.passive.unhealthy).toEqual({ http_failures: 3, http_statuses: [500, 502], tcp_failures: 2, timeouts: 2 });
     expect(doc.upstreams[0].targets).toEqual([{ target: 'sample:8080' }]);
   });
   it('runs the five plugins, with local rate limiting', () => {

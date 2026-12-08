@@ -21,6 +21,9 @@ upstreams:
       passive:
         unhealthy:
           http_failures: 3
+          http_statuses:
+            - 500
+            - 502
           tcp_failures: 2
           timeouts: 2
     targets:
@@ -45,6 +48,9 @@ upstreams:
       passive:
         unhealthy:
           http_failures: 3
+          http_statuses:
+            - 500
+            - 502
           tcp_failures: 2
           timeouts: 2
     targets:
