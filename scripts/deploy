@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# Deploy a signed platform release (plan 07-07; E09 spec REQ-09, REQ-12, REQ-13; design-checkpoint 4.10 "Deploy"
+# steps 1 and 2). Part 1: fetch the release and verify release.json and every image it names, refusing anything
+# unsigned or signed by the wrong workflow, repository, ref or trigger. Nothing is started on any failure.
+# Part 2 (plan 07-08: check out the signed commit, write .env, bring the release up) is not built yet.
+# Needs bash, curl, jq and cosign.
+set -Eeuo pipefail
+
+REPO=Outer-Pale/set-piece-project
+ISSUER=https://token.actions.githubusercontent.com
+WORKFLOWS="https://github.com/$REPO/.github/workflows"
+# Images are signed by the chassis reusable workflow at a version tag; a chassis upgrade changes the tag (S6).
+CHASSIS_IDENTITY_RE='^https://github\.com/Outer-Pale/chassis/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$'
+IMAGE_RE='^ghcr\.io/outer-pale/[a-z0-9-]+@sha256:[0-9a-f]{64}$'
+
+die() { echo "scripts/deploy: $*" >&2; exit 1; }
+
+usage() {
+  echo "Usage: scripts/deploy <version>    for example scripts/deploy 1.0.0 or scripts/deploy v1.0.0-rc.1" >&2
+  exit 2
+}
+
+# A deploy never runs the dev overlay (E09 REQ-13).
+for a in "$@"; do
+  case "$a" in
+    --dev) die "--dev is refused: a deploy runs only signed release images" ;;
+    *compose.dev.yaml*) die "compose.dev.yaml is refused: a deploy runs only signed release images" ;;
+  esac
+done
+case "${COMPOSE_FILE:-}" in *compose.dev.yaml*) die "COMPOSE_FILE names compose.dev.yaml, which a deploy refuses" ;; esac
+[ "$#" -eq 1 ] || usage
+version=$1
+[[ "$version" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || die "'$version' is not a release version"
+tag=v${version#v}
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+# 1. Fetch release.json and its Sigstore bundle, the GitHub Release assets platform-release.yml publishes.
+for asset in release.json release.json.sigstore.json; do
+  curl -fsSL --retry 3 -o "$work/$asset" "https://github.com/$REPO/releases/download/$tag/$asset" \
+    || die "could not fetch $asset for $tag"
+done
+
+# 2. release.json is signed by Setpiece's own release workflow at exactly this tag.
+cosign verify-blob "$work/release.json" \
+  --bundle "$work/release.json.sigstore.json" \
+  --certificate-identity "$WORKFLOWS/platform-release.yml@refs/tags/$tag" \
+  --certificate-oidc-issuer "$ISSUER" \
+  --certificate-github-workflow-repository "$REPO" \
+  --certificate-github-workflow-ref "refs/tags/$tag" \
+  --certificate-github-workflow-trigger push \
+  || die "release.json for $tag is not signed by $REPO's platform-release.yml at refs/tags/$tag"
+
+[ "$(jq -r .version "$work/release.json")" = "$tag" ] || die "release.json names version $(jq -r .version "$work/release.json"), not $tag"
+init=$(jq -r '.images.IMAGE_INIT // empty' "$work/release.json")
+[ -n "$init" ] || die "release.json names no IMAGE_INIT"
+
+# 3. Every image is checked before anything starts: services against the chassis workflow called from main,
+#    the init image against Setpiece's own init-image.yml on main (design-checkpoint 4.10, R14-R M5).
+mapfile -t entries < <(jq -r '.images | to_entries[] | "\(.key) \(.value)"' "$work/release.json")
+for entry in "${entries[@]}"; do
+  name=${entry%% *} ref=${entry#* }
+  [[ "$ref" =~ $IMAGE_RE ]] || die "$name: $ref is not an image by digest"
+  if [ "$name" = IMAGE_INIT ]; then
+    identity=(--certificate-identity "$WORKFLOWS/init-image.yml@refs/heads/main")
+  else
+    identity=(--certificate-identity-regexp "$CHASSIS_IDENTITY_RE")
+  fi
+  cosign verify "$ref" "${identity[@]}" \
+    --certificate-oidc-issuer "$ISSUER" \
+    --certificate-github-workflow-repository "$REPO" \
+    --certificate-github-workflow-ref refs/heads/main \
+    --certificate-github-workflow-trigger push \
+    > /dev/null \
+    || die "$name: $ref is not signed as a $REPO build on main"
+  echo "verified $name $ref"
+done
+
+echo "release $tag verified: release.json and ${#entries[@]} images"
+echo "scripts/deploy: bringing the release up arrives with plan 07-08; nothing was started"

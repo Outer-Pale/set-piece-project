@@ -36,5 +36,5 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
-      - name: release.json builder tests (07-05)
-        run: node --test scripts/test/release-json.test.mjs
+      - name: release.json builder and scripts/deploy tests (07-05, 07-07)
+        run: node --test scripts/test/
