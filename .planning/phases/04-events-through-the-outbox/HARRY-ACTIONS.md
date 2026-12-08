@@ -1,12 +1,10 @@
 # Phase 4: actions and notes for Harry
 
-Written during the unattended run of 1 to 2 Dec 2026. Plans 04-21, 04-22, 04-29 and 04-30 add to it as they land. Exit evidence: [04-EXIT-EVIDENCE.md](04-EXIT-EVIDENCE.md) (the CI rows carry run ids; every host row is pending until plan 04-29 runs on `harry-msi-server`).
+Written during the unattended run of 1 to 2 Dec 2026. Plans 04-21, 04-22, 04-29 and 04-30 add to it as they land. Exit evidence: [04-EXIT-EVIDENCE.md](04-EXIT-EVIDENCE.md) (the CI rows carry run ids; every stack row is pending until plan 04-29's `stack-chain` job runs in Actions).
 
 ## Needs Harry (stops, D-37)
 
-Host and GHCR (plan 04-29):
-- Make `harry-msi-server` available for the host chain run (branch `claude/out-197-phase-4` checked out under `/opt/stacks`, Phase 1's stack up).
-- GHCR pull for the init image `ghcr.io/outer-pale/setpiece-init`. The package is private by default. Either log the host in with a `read:packages` token (`docker login ghcr.io`), or make the package public in the GitHub package settings.
+Host and GHCR (plan 04-29): no longer needed. Harry chose on 7 Dec 2026 to run the chain in GitHub Actions on Phase 1's stack (the `stack-chain` job), so no host has to be made available, and the runner pulls the private init image with `GITHUB_TOKEN`. Plan 04-29 now waits only on Phase 1's stack code reaching this branch (PR #27 and the plans after it).
 
 Pages, schema URL, retention and the gate (plan 04-30):
 - Enable GitHub Pages for `Outer-Pale/set-piece-project` (plan 04-27's `.github/workflows/pages.yml` is ready): Settings, Pages, Source "GitHub Actions" (D-16). The `github-pages` environment is created by GitHub when you do; the chassis `pages.yml` deploy job (plan 04-11) uses it and runs only from `main`.
@@ -16,14 +14,14 @@ Pages, schema URL, retention and the gate (plan 04-30):
 - Confirm D-24 as implemented (see "For review").
 - Gate G3: see "Gate G3" below.
 
-Carried from earlier phases and still open (plan 04-23): Setpiece's `services` workflow cannot start, and sample's named checks cannot show in Setpiece CI, until Phase 2's plan 02-20 items are done: the chassis read grant for this repository (Phase 2 D-13, not the schema base above), the `lockfile` run, and the chassis tags below plus `v0.1.3` (the `release.yml` pin).
+Carried from earlier phases (plan 04-23): done. Setpiece's `services` workflow now runs, and sample's and sample-sink's named checks passed in run 47921823644 on commit 8531bca (7 Dec 2026); 04-23, 04-24 and 04-25 are complete.
 
 ## Tags
 
 This session cannot create tags, so each entry carries the tag name and the exact commit SHA. Run in a checkout of `Outer-Pale/chassis`.
 
-- Chassis 0.1.6 (plan 04-21): `git tag v0.1.6 7f48c714a74993a8da08652cd5012e6488f4176b && git push origin v0.1.6`
-- Template v4 (plan 04-35, part 2 of the template; 04-22 was part 1): `git tag template-v4 d19ee71d5551eae085f1dc7f8e83cd85c985d95d && git push origin template-v4`
+- Chassis 0.1.6 (plan 04-21): `git tag v0.1.6 7f48c714a74993a8da08652cd5012e6488f4176b && git push origin v0.1.6` Done: the tag exists at this SHA (checked 7 Dec 2026).
+- Template v4 (plan 04-35, part 2 of the template; 04-22 was part 1): `git tag template-v4 d19ee71d5551eae085f1dc7f8e83cd85c985d95d && git push origin template-v4` Done: the tag exists at this SHA (checked 7 Dec 2026).
 - `v0.1.7`: not released, so no tag. Review item 2 below is the reason one may be needed.
 - Earlier tags (`v0.1.3` and the Phase 2 and 3 ones) are listed in the Phase 2 and 3 files and in 04-23-SUMMARY; `services` needs them.
 
@@ -68,6 +66,14 @@ Review items raised during execution:
   - `failed-task-restarted-by-up` assumes Debezium's task goes FAILED when its login is revoked and that `scripts/up` (Phase 1) re-runs the connector containers.
   - The `ci`-project files run on the host through the same glob; their socket `psql` as `sample_owner` may not work against the real Postgres.
   - The poison test waits out the 5-attempt retry schedule (up to about 3 minutes, test timeout 420 s); the process-killer test waits for two container restarts. The slot runbook test recreates the real Postgres with the 64MB override, so run it when nothing else needs the stack.
+- Checked against Phase 1's built stack on 8 Dec 2026 (branch `claude/out-194-phase-1` after PR #31; not yet on this branch). For plan 04-29 Task 1:
+  - Phase 1 has no `scripts/compose`. `scripts/chain-check` defaults `COMPOSE` to it, and `scripts/slot-recovery` and 04-28's tests call it. Either add the wrapper (Compose with `compose.base.yaml` plus `compose.services.yaml` when present, as `scripts/up` builds its file list) or set `COMPOSE`.
+  - The observability container is `otel-lgtm`, not `lgtm`, and only Grafana's port 3000 is published (on 127.0.0.1). Set the `CHAIN_LOGS_CONTAINER` and `CHAIN_TRACES_CONTAINER` defaults to `otel-lgtm` and query Loki and Tempo from inside it.
+  - Phase 1's `kafka-init` runs `/kafka-setpiece/init.base.sh` (`./kafka` mounted read-only there), which writes the admin config to `/tmp/admin.properties` and does not run the generated `kafka/init.sh`. The generated script defaults `ADMIN_CONFIG` to `/etc/kafka/admin.properties` and the generated Compose file mounts it at `/kafka/init.sh`. Since `./kafka` is already mounted there, `init.base.sh` can run the generated script as `/kafka-setpiece/init.sh` with `ADMIN_CONFIG=/tmp/admin.properties`.
+  - Matches: `connect-producer` already has Write and Describe on the `ev.`, `audit.` and `cmd.` prefixes; Kafka tools are in `/opt/kafka/bin`.
+  - Secret names differ: Phase 1's Compose secrets use underscores (`kafka_admin`, `kafka_connect_producer`, `kafka_svc_spike`), while `scripts/kafka-secrets.mjs` writes `svc-<name>` and `compose.services.yaml` references `svc-sample` and `svc-sample-sink`. Pick one form when the files meet.
+  - Phase 1's `scripts/secrets-init` does not call `scripts/kafka-secrets.mjs` or `scripts/db-secrets.mjs` yet.
+  - A trial merge of that branch into this one conflicts in `.gitignore`, `.planning/ROADMAP.md`, `.planning/STATE.md`, `.planning/state.json`, `keycloak/realm.json` and `kong/kong.yaml`. The last two are Phase 2's 02-21 reconcile, so this plan follows Phase 2 and 3 up the stack rather than merging Phase 1 directly.
 - Plan 04-24: check that `/tmp` is writable in the hardened `sample` container (the `/tmp/faults-off` switch), else add a tmpfs.
 - Plan 04-23: the `sample` image build with template v4 has not been run in Docker.
 
@@ -75,7 +81,7 @@ Review items raised during execution:
 
 Question: **go on events as the backbone for grants and audit?** (ROADMAP gate G3: transactional outbox through Debezium, no loss, no forgery, slot recovery.)
 
-Evidence: [04-EXIT-EVIDENCE.md](04-EXIT-EVIDENCE.md). At the time of writing, the CI rows are proven and the host rows are pending plan 04-29 on `harry-msi-server`. Harry's answers below are recorded verbatim with the date.
+Evidence: [04-EXIT-EVIDENCE.md](04-EXIT-EVIDENCE.md). At the time of writing, the CI rows are proven and the stack rows are pending plan 04-29's `stack-chain` job in Actions. Harry's answers below are recorded verbatim with the date.
 
 | Item | Answer | Date |
 |------|--------|------|

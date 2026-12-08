@@ -220,7 +220,7 @@ Plans:
   4. Editing a committed schema revision fails CI.
   5. A quiet database's slot keeps moving, and a slot invalidated on purpose is recovered by the runbook with no event lost.
 **Gate**: **G3 (go or no-go for Harry).**
-**Plans**: 37 plans (23 waves; chassis and Setpiece tracks in parallel until the 0.1.6 release in wave 12; plan numbers are not wave order (04-32 to 04-37 were split out of earlier plans); Harry's stops are host availability and the GHCR pull in wave 21, and Pages, D-13, D-19, D-24 and gate G3 in wave 22; the phase ships as one Setpiece PR in wave 23; Linear sub-issues: plan 04-NN is OUT-(253+NN), OUT-254 to OUT-290)
+**Plans**: 37 plans (23 waves; chassis and Setpiece tracks in parallel until the 0.1.6 release in wave 12; plan numbers are not wave order (04-32 to 04-37 were split out of earlier plans); Harry's stops are Pages, D-13, D-19, D-24 and gate G3 in wave 22; wave 21 runs the chain on Phase 1's stack in Actions (Harry, 7 Dec 2026); the phase ships as one Setpiece PR in wave 23; Linear sub-issues: plan 04-NN is OUT-(253+NN), OUT-254 to OUT-290)
 
 Plans:
 **Wave 1**
@@ -298,7 +298,7 @@ Plans:
 - [ ] 04-37-PLAN.md — (wave 20) The CI chain job, part 2: the unique index, principals, kafka-init, the heartbeat and the slot recovery runbook
 
 **Wave 21** *(blocked on Wave 20 completion)*
-- [ ] 04-29-PLAN.md — (wave 21) Host run: the chain on harry-msi-server, and the Phase 4 exit evidence
+- [ ] 04-29-PLAN.md — (wave 21) Stack run: the chain on Phase 1's stack in GitHub Actions, and the Phase 4 exit evidence
 
 **Wave 22** *(blocked on Wave 21 completion)*
 - [ ] 04-30-PLAN.md — (wave 22) Gate G3: Harry's list completed, and his go or no-go on events as the backbone
