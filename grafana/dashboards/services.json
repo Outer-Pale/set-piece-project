@@ -247,7 +247,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (group, topic) (kafka_consumer_group_lag_ratio)",
+          "expr": "sum by (group, topic) (clamp_min(kafka_consumer_group_lag_ratio, 0))",
           "legendFormat": "{{group}} {{topic}}"
         }
       ]

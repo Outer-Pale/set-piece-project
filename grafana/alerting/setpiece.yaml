@@ -48,7 +48,7 @@ groups:
             model:
               refId: A
               instant: true
-              expr: sum by (group, topic) (kafka_consumer_group_lag_ratio) > 100
+              expr: sum by (group, topic) (clamp_min(kafka_consumer_group_lag_ratio, 0)) > 100
           - refId: B
             datasourceUid: __expr__
             model:
