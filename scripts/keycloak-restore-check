@@ -37,8 +37,18 @@ fi
 if diff <(printf '%s\n' "$before") <(ids); then pass "after the restore, the realm and every person keep their ids"
 else fail "ids changed by the restore"; fi
 
+restored=$(date -u +%s)
 if scripts/up "$@" > "$work/up.log" 2>&1; then pass "the next scripts/up $*"
 else fail "the next scripts/up $*"; tail -n 20 "$work/up.log"; fi
+
+# keycloak-init must really have run again, or the id comparison below proves nothing.
+init=$(scripts/compose ps -a -q keycloak-init)
+state=$(docker inspect -f '{{.State.StartedAt}} {{.State.ExitCode}}' "$init" 2>/dev/null || echo "none 1")
+if [ "$(date -u -d "${state% *}" +%s 2>/dev/null || echo 0)" -ge "$restored" ] && [ "${state#* }" = 0 ]; then
+  pass "keycloak-init ran again after the restore and exited 0"
+else
+  fail "keycloak-init did not run again after the restore (started, exit: $state)"
+fi
 
 if diff <(printf '%s\n' "$before") <(ids); then pass "after keycloak-init, the realm and every person keep their ids (no fresh realm)"
 else fail "ids changed after keycloak-init"; fi

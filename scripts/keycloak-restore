@@ -6,14 +6,15 @@
 #                                            pg_restore --create (owner and grants come from the dump), start Keycloak
 # Run scripts/up after a restore: keycloak-init then applies the realm file to the restored realm, which keeps its ids.
 set -Eeuo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 usage() {
   echo "Usage: scripts/keycloak-restore dump <file> | restore <file>" >&2
   exit 2
 }
 [ $# -eq 2 ] || usage
-file=$2
+# A relative <file> is where the caller is, not the checkout: a dump holds every person's data.
+file=$(realpath -m -- "$2")
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # The postgres superuser over the container's socket (pg/pg_hba.conf: local, peer).
 pg() { scripts/compose exec -T -u postgres postgres "$@"; }
 
@@ -25,8 +26,8 @@ case $1 in
     ;;
   restore)
     [ -s "$file" ] || { echo "scripts/keycloak-restore: $file is missing or empty" >&2; exit 1; }
-    # Read the archive's table of contents before anything is dropped, so a bad file stops here.
-    pg pg_restore --list < "$file" > /dev/null || { echo "scripts/keycloak-restore: $file is not a pg_dump archive" >&2; exit 1; }
+    # Read the whole archive, data included, before anything is dropped, so a cut-short or corrupt file stops here.
+    pg pg_restore --file=/dev/null < "$file" || { echo "scripts/keycloak-restore: $file is not a whole pg_dump archive" >&2; exit 1; }
     scripts/compose stop keycloak
     pg dropdb --force keycloak
     pg pg_restore --create --exit-on-error --dbname=postgres < "$file"
