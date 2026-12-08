@@ -8,11 +8,10 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { COMMIT, DEPLOY_SOURCE, TREE, deployRoot } from './deploy-root.mjs';
 
-const DEPLOY = resolve(fileURLToPath(import.meta.url), '../../deploy');
-if (!existsSync(DEPLOY)) process.exit(77);
+if (!existsSync(DEPLOY_SOURCE)) process.exit(77);
 
 const d = (c) => c.repeat(64);
 const INIT = `ghcr.io/outer-pale/setpiece-init@sha256:${d('f')}`;
@@ -30,7 +29,7 @@ const initCert = { identity: `${SETPIECE_WF}/init-image.yml@refs/heads/main`, is
 
 // A good release: two services mid-upgrade, signed by different chassis tags (S6), and the init image.
 const goodCerts = () => ({ blob: releaseCert, [SAMPLE]: serviceCert('v0.2.0'), [EDGE]: serviceCert('v0.1.4'), [INIT]: initCert });
-const goodRelease = { version: TAG, commit: '1'.repeat(40), tree: '2'.repeat(40), images: { IMAGE_EDGE_AUTH: EDGE, IMAGE_INIT: INIT, IMAGE_SAMPLE: SAMPLE } };
+const goodRelease = { version: TAG, commit: COMMIT, tree: TREE, images: { IMAGE_EDGE_AUTH: EDGE, IMAGE_INIT: INIT, IMAGE_SAMPLE: SAMPLE } };
 
 const COSIGN = `#!/usr/bin/env node
 const fs = require('node:fs');
@@ -95,8 +94,9 @@ while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift 2 ;; http*) url=$1; shift 
 [ -n "${fetchFails ? '1' : ''}" ] && exit 22
 case "$url" in */release.json) cp "${dir}/release.json" "$out" ;; *) echo '{"bundle":true}' > "$out" ;; esac
 `);
-  for (const t of ['docker', 'git']) tool(t, `#!/usr/bin/env bash\necho "${t} $*" >> "${log}"\nexit 0\n`);
-  const r = spawnSync('bash', [DEPLOY, version], {
+  tool('docker', `#!/usr/bin/env bash\necho "docker $*" >> "${log}"\nexit 0\n`);
+  const deploy = deployRoot(dir, dir, log);
+  const r = spawnSync('bash', [deploy, version], {
     encoding: 'utf8',
     env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, CALLS_LOG: log, CERTS: join(dir, 'certs.json'), COMPOSE_FILE: '', SETPIECE_ETC: dir },
   });
@@ -104,7 +104,7 @@ case "$url" in */release.json) cp "${dir}/release.json" "$out" ;; *) echo '{"bun
   return { ...r, calls };
 }
 
-const startedNothing = (r) => assert.ok(!r.calls.some((c) => c.startsWith('docker ') || c.startsWith('git ')), r.calls.join('\n'));
+const startedNothing = (r) => assert.ok(!r.calls.some((c) => /^(docker|git|up) /.test(c)), r.calls.join('\n'));
 const refused = (r) => {
   assert.notEqual(r.status, 0, `deploy accepted it:\n${r.stdout}\n${r.stderr}`);
   startedNothing(r);
@@ -117,7 +117,7 @@ test('deploy-sig: a correctly signed release mid chassis upgrade (two chassis ta
     const digest = img.split('@sha256:')[1];
     assert.ok(r.calls.some((c) => c.startsWith('cosign verify-blob-attestation ') && c.includes(`--digest ${digest}`)), `${img} was not verified`);
   }
-  startedNothing(r);
+  assert.ok(r.calls.some((c) => c.startsWith('up ')), 'an accepted release was not brought up');
 });
 
 test('deploy-sig: release.json signed by platform-release.yml in another repository is refused', () => {
