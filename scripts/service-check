@@ -184,6 +184,38 @@ drain() { # SVC-01, REQ-3.13: docker stop lets a slow request finish, and the co
   head -1 "$res" | grep -q '^200' && [ "$(echo "$elapsed < 20" | bc)" = 1 ]
 }
 
+logs_after_collector_down() { # REQ-3.10: sample started while the Collector is down still gets its lines to Loki
+  local since n i
+  since=$(date -u +%s)
+  docker stop setpiece-otel-collector-1 >/dev/null
+  docker restart "$(container sample)" >/dev/null
+  sleep 5
+  docker start setpiece-otel-collector-1 >/dev/null
+  for i in $(seq 1 36); do
+    n=$(docker exec setpiece-otel-lgtm-1 curl -sS -G localhost:3100/loki/api/v1/query_range \
+      --data-urlencode 'query={service_name=~".+"} |= `"service":"sample"` |= `Server listening`' \
+      --data-urlencode "start=${since}000000000" | jq '[.data.result[].values[]] | length')
+    [ "${n:-0}" -gt 0 ] && { echo "$n start-up lines from the restart reached Loki after ${i}x5 s"; return 0; }
+    sleep 5
+  done
+  echo "no start-up line from the restart after 180 s"; return 1
+}
+kc_orgs() {
+  docker exec setpiece-keycloak-1 bash -c '/opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 \
+    --realm master --user admin --password "$(cat /dev/stdin)" >/dev/null && /opt/keycloak/bin/kcadm.sh get organizations -r setpiece' \
+    < secrets/keycloak_admin_password | jq -c '[.[] | {alias, attributes}] | sort_by(.alias)'
+}
+keycloak_init_twice() { # REQ-5.3: a second keycloak-init duplicates nothing
+  local before after rc
+  before=$(kc_orgs)
+  # The stack runs the test realm (scripts/up --dev), so the re-run applies the same file.
+  SEED_TEST_USERS=true docker compose -f compose.base.yaml up -d --force-recreate --no-deps keycloak-init >/dev/null 2>&1
+  rc=$(docker wait setpiece-keycloak-init-1)
+  after=$(kc_orgs)
+  printf 'keycloak-init exit %s\nbefore: %s\nafter:  %s\n' "$rc" "$before" "$after"
+  [ "$rc" = 0 ] && [ -n "$before" ] && [ "$before" = "$after" ]
+}
+
 for svc in "${services[@]}"; do
   section "$svc is healthy" healthy "$svc"
   section "$svc health check is exec form, 5 s, 3 retries, 60 s start" healthcheck_shape "$svc"
@@ -197,6 +229,8 @@ section "a bad config stops sample and lists both errors" config_errors
 section "config describe lists sample's settings and sources" config_describe
 section "sample's logs reach Loki with trace_id" logs_in_store
 section "sample's chassis.startup span is in Tempo" startup_span
+section "sample started with the Collector down still gets its lines to Loki" logs_after_collector_down
+section "a second keycloak-init duplicates nothing" keycloak_init_twice
 section "the test target of sample starts healthy beside the stack" start_sample_test
 itok=$(internal_token) || { echo "FAIL no internal token from edge-auth"; failed=1; }
 section "a throwing route gives one report and a 500 Problem without detail" throw_once
