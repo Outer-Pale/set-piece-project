@@ -19,8 +19,8 @@ The running-twin 409 is not checked here: chassis and Setpiece CI prove it (plan
 
 Environment (defaults in brackets):
   EDGE_BASE_URL            Kong's public base URL [https://localhost]
-  EDGE_CACERT              Kong's self-signed certificate, verified on every request [secrets/kong-tls.crt]
-  EDGE_TEST_PASSWORD_FILE  the test users' password file [secrets/keycloak-test-password]
+  EDGE_CACERT              Kong's self-signed certificate, verified on every request [secrets/kong_tls.crt]
+  EDGE_TEST_PASSWORD_FILE  the test users' password file [secrets/keycloak_test_user_password]
   COMPOSE                  the Compose wrapper [scripts/compose]
   DATA_DB                  sample's database [sample]
   PG_SUPERUSER             the Postgres superuser [postgres]
@@ -44,10 +44,9 @@ sub=$1
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 base=${EDGE_BASE_URL:-https://localhost}
-# ASSUMPTION: Phase 1 is not merged (same as scripts/edge-check). The certificate name, scripts/compose
-# (plan 03-13), the superuser name and its secret name (plan 03-11) are guesses; plan 03-21 reconciles them.
-cacert=${EDGE_CACERT:-$root/secrets/kong-tls.crt}
-pwfile=${EDGE_TEST_PASSWORD_FILE:-$root/secrets/keycloak-test-password}
+# Reconciled with Phase 1 by plan 03-21: the secret names are platform/secrets.base.yaml's, as in scripts/edge-check.
+cacert=${EDGE_CACERT:-$root/secrets/kong_tls.crt}
+pwfile=${EDGE_TEST_PASSWORD_FILE:-$root/secrets/keycloak_test_user_password}
 compose=${COMPOSE:-$root/scripts/compose}
 db=${DATA_DB:-sample}
 su=${PG_SUPERUSER:-postgres}
@@ -105,7 +104,7 @@ token() {
 # shellcheck disable=SC2016  # the single-quoted script runs inside the container, where $0 and $1 are its arguments
 psql_su() {
   "$compose" exec -T postgres sh -c \
-    'PGPASSWORD=$(cat "$0") exec psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$1" -d "$2" -At "${@:3}"' \
+    'u=$1 d=$2; shift 2; PGPASSWORD=$(cat "$0") exec psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U "$u" -d "$d" -At "$@"' \
     "$su_secret" "$su" "$db" "$@"
 }
 

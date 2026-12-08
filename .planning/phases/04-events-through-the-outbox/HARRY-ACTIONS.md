@@ -1,6 +1,6 @@
 # Phase 4: actions and notes for Harry
 
-Written during the unattended run of 1 to 2 Dec 2026. Plans 04-21, 04-22, 04-29 and 04-30 add to it as they land. Exit evidence: [04-EXIT-EVIDENCE.md](04-EXIT-EVIDENCE.md) (the CI rows carry run ids; every stack row is pending until plan 04-29's `stack-chain` job runs in Actions).
+Written during the unattended run of 1 to 2 Dec 2026. Plans 04-21, 04-22, 04-29 and 04-30 add to it as they land. Exit evidence: [04-EXIT-EVIDENCE.md](04-EXIT-EVIDENCE.md) (every clause has its proof; the stack rows are `stack-chain` run 48076636391, 8 Dec 2026).
 
 ## Needs Harry (stops, D-37)
 
@@ -52,6 +52,9 @@ Review items raised during execution:
 
 ## Reconcile with Phases 1 and 2
 
+Done in plan 04-29 (8 Dec 2026): each item below is either changed or matched, as listed in [04-29-SUMMARY.md](04-29-SUMMARY.md). The notes are kept as written.
+
+
 - The CI chain job (plan 04-26 and 04-37) runs a stand-in in `platform/chain/ci/` (one network, no hardening, no `pg_hba` allowlist, vendored `0002_events.sql`). It must switch to Phase 1's `compose.base.yaml` when that lands on this branch.
 - `scripts/build-local` (Phase 2 plan 02-22, not on this branch) calls `scripts/env-dev-init-image.mjs` (`writeInitImagePin`) to write the `IMAGE_INIT` line from `platform/images/init/pin.env` into `.env.dev`.
 - `scripts/secrets-init` (Phase 1, not on this branch) calls `scripts/kafka-secrets.mjs` (plan 04-12).
@@ -81,15 +84,19 @@ Review items raised during execution:
 
 Question: **go on events as the backbone for grants and audit?** (ROADMAP gate G3: transactional outbox through Debezium, no loss, no forgery, slot recovery.)
 
-Evidence: [04-EXIT-EVIDENCE.md](04-EXIT-EVIDENCE.md). At the time of writing, the CI rows are proven and the stack rows are pending plan 04-29's `stack-chain` job in Actions. Harry's answers below are recorded verbatim with the date.
+Evidence: [04-EXIT-EVIDENCE.md](04-EXIT-EVIDENCE.md). All 13 stack clauses passed on Phase 1's real stack in `stack-chain` run 48076636391 (commit ef3a35a); clauses 8 and 15 are CI clauses with their run ids.
+
+Who decides: Harry ruled on 8 Dec 2026 (11:50) that during the walking skeleton an agent decides gates G1 to G4, records the evidence and reasoning, and carries on; he tests and reviews at the release. Rulings on one-way names stay his. The answers below are the agent's, except where marked.
 
 | Item | Answer | Date |
 |------|--------|------|
-| Pages enabled (`gh api repos/Outer-Pale/set-piece-project/pages -q .build_type` prints `workflow`) | pending | |
-| D-13 schema base | pending | |
-| D-19 `cmd.*` retention | pending | |
-| D-24 as implemented | pending | |
-| G3 go or no-go | pending | |
+| Pages enabled (`gh api repos/Outer-Pale/set-piece-project/pages -q .build_type` prints `workflow`) | Still Harry's: a repository setting this session cannot change. It does not block G3; nothing is published until it is on and `pages` runs on main. | 8 Dec 2026 |
+| D-13 schema base | Kept as planned (`https://outer-pale.github.io/set-piece-project/<svc>/<ce_type>/<rev>.json`). Harry's ruling to make, because it is permanent once published; nothing is published yet, so he can still name a domain before enabling Pages. | 8 Dec 2026 |
+| D-19 `cmd.*` retention | Kept at 30 days. Reversible: one edit and a `kafka-init` re-run. | 8 Dec 2026 |
+| D-24 as implemented | Accepted. Hold-and-retry-in-place kept order and lost nothing in `poison-key-parks-alone-and-redrives-in-order` and `process-killer-parked-at-third-delivery` on the real stack. | 8 Dec 2026 |
+| G3 go or no-go | **Go** (agent, under Harry's 8 Dec ruling). | 8 Dec 2026 |
+
+Reasoning for go: G3 retires the outbox risk: no loss, no forgery, slot recovery. On Phase 1's stack, a rollback published nothing; a commit arrived with every header and survived a connector restart; duplicates had no second effect; poison and process-killing records parked alone and redrove in order; forged, foreign-topic, foreign-type and undeclared records were dropped or refused; a quiet slot kept moving; and the slot runbook recovered an invalidated slot. Known limits carried forward, none of which undoes the risk retired: `outsideTransaction` handlers are not retried or redriven (review item 1; Phase 5 decides before relying on parking for `cmd.permissions`); `sample` does not adopt a caller's trace (Phase 6); Kong's sampling rate was taken from Phase 6's 06-07 early; OQ-6 is proven on the stack, not on `harry-msi-server`.
 
 ## After the OUT-197 merge
 

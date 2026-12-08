@@ -1,0 +1,27 @@
+name: dev-overlay
+
+# compose.dev.yaml holds overrides only: no service may set `image` or `build` (plan 02-22, REQ-5.18).
+on:
+  push:
+    paths: [compose.dev.yaml, .github/workflows/dev-overlay.yml]
+  pull_request:
+    paths: [compose.dev.yaml, .github/workflows/dev-overlay.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  overrides-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: no image or build in compose.dev.yaml
+        run: |
+          bad=$(yq -r '.services // {} | to_entries | .[] | select(.value | (has("image") or has("build"))) | .key' compose.dev.yaml)
+          if [ -n "$bad" ]; then
+            echo "compose.dev.yaml sets image or build for: $bad" >&2
+            exit 1
+          fi

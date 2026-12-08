@@ -8,7 +8,10 @@ import { spawnSync } from 'node:child_process';
 
 // `yaml` is installed under platform/generate (the workspace package that owns it).
 const require = createRequire(new URL('../../platform/generate/package.json', import.meta.url));
-const { parse } = require('yaml');
+// repo-checks runs scripts/test/ without an install, so skip there; the generate workflow installs yaml and runs it.
+let parse;
+try { ({ parse } = require('yaml')); } catch {}
+const skip = parse ? false : 'yaml is not installed (the generate workflow runs this test)';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..', '..');
@@ -16,7 +19,7 @@ const root = join(here, '..', '..');
 // The runbook names the slot and the connector itself (cdc_<db>, cdc-<service>); the generator names them in
 // connect/<service>.json and in the <service>-connector container. If the two ever disagree, the runbook stops,
 // drops and resets the wrong thing, or nothing at all.
-test('slot-recovery names the same slot and connector the generated files create, for every committed connector', () => {
+test('slot-recovery names the same slot and connector the generated files create, for every committed connector', { skip }, () => {
   const compose = parse(readFileSync(join(root, 'compose.services.yaml'), 'utf8'));
   const files = readdirSync(join(root, 'connect')).filter((f) => f.endsWith('.json'));
   assert.ok(files.length >= 2, `expected connect/sample.json and connect/sample-sink.json, got ${files}`);

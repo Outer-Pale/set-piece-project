@@ -1,0 +1,297 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2317,SC2329 # the checks are called indirectly, through section()
+# Phase 2's container checks for sample and edge-auth (plan 02-24, re-planned 8 Dec 2026 to run in the
+# `edge` workflow after `scripts/up --dev`). Writes one Markdown section per check, each with the command,
+# its output and a `Result: pass|fail` line, to the evidence file given (default .work/service-evidence.md; keep it out of the build context, or the rebuild check sees a changed tree).
+# Never prints a token: the package token is only searched for, and the search prints counts.
+#   scripts/service-check [evidence-file]
+set -uo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+# The config-hash variables compose.base.yaml requires (plan 03-13).
+. scripts/compose
+
+evidence=${1:-.work/service-evidence.md}
+mkdir -p "$(dirname "$evidence")"
+token_file=${SETPIECE_PACKAGES_TOKEN_FILE:-$HOME/.config/setpiece/packages-token}
+services=(edge-auth sample)
+container() { echo "setpiece-$1-1"; }
+image_of() { docker inspect --format '{{.Image}}' "$(container "$1")"; }
+node_in() { docker exec "$(container "$1")" /nodejs/bin/node "${@:2}"; }
+
+failed=0
+: > "$evidence"
+# section <title> <command...>: runs the command, records it and its output, and passes on exit 0.
+section() {
+  local title=$1 out rc
+  shift
+  out=$("$@" 2>&1); rc=$?
+  {
+    # shellcheck disable=SC2016 # the backticks are Markdown, not a command
+    printf '## %s\n\n```\n$ %s\n%s\n```\n\n' "$title" "$*" "$out"
+    if [ "$rc" -eq 0 ]; then echo "Result: pass"; else echo "Result: fail"; fi
+    echo
+  } >> "$evidence"
+  if [ "$rc" -eq 0 ]; then echo "PASS $title"; else echo "FAIL $title"; failed=1; fi
+}
+
+healthy() { # REQ-3.2: healthy by its own exec-form health check
+  local s
+  s=$(docker inspect --format '{{.State.Health.Status}}' "$(container "$1")")
+  echo "$(container "$1"): $s"
+  [ "$s" = healthy ]
+}
+healthcheck_shape() { # REQ-3.12: exec form, 5 s interval, 3 retries, 60 s start period
+  docker inspect --format '{{json .Config.Healthcheck}}' "$(container "$1")" | tee /dev/stderr |
+    jq -e '.Test[0] == "CMD" and .Interval == 5000000000 and .Retries == 3 and .StartPeriod == 60000000000' >/dev/null
+}
+runtime_shape() { # SVC-01: non-root, one exposed port, Node 26
+  local c user ports v
+  c=$(container "$1")
+  user=$(docker inspect --format '{{.Config.User}}' "$c")
+  ports=$(docker inspect --format '{{json .Config.ExposedPorts}}' "$c")
+  v=$(node_in "$1" -v)
+  echo "user=$user exposed=$ports node=$v"
+  case "$user" in 65532:65532 | 65532 | nonroot | nonroot:nonroot) ;; *) return 1 ;; esac
+  [ "$(jq 'length' <<<"$ports")" = 1 ] && [[ $v == v26.* ]]
+}
+no_shell() { # distroless: no shell to exec into
+  if docker exec "$(container "$1")" sh -c true 2>&1; then echo "sh ran"; return 1; fi
+  echo "sh refused, as expected"
+}
+no_build_output() { # REQ-3.4: no dist/ and no .ts under the contract package in the image
+  node_in "$1" -e '
+    const fs = require("node:fs"), path = require("node:path");
+    const bad = [];
+    const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) { if (e.name === "dist" && !p.includes("node_modules")) bad.push(p); walk(p); }
+      else if (/\/contracts?[^/]*\/.*\.ts$/.test(p) && !p.endsWith(".d.ts")) bad.push(p);
+    } };
+    walk("/app");
+    console.log(bad.length ? bad.join("\n") : "no dist/ outside node_modules, no .ts in contract packages");
+    process.exit(bad.length ? 1 : 0);'
+}
+reproducible() { # REQ-5.19: build-local caches, so a second build of an unchanged tree gives the same image ids
+  local before after
+  before=$(for s in "${services[@]}"; do docker image inspect --format '{{.Id}}' "$(grep "^IMAGE_$(tr 'a-z-' 'A-Z_' <<<"$s")=" .env.dev | cut -d= -f2)"; done)
+  scripts/build-local >/dev/null 2>&1 || { echo "second build-local failed"; return 1; }
+  after=$(for s in "${services[@]}"; do docker image inspect --format '{{.Id}}' "$(grep "^IMAGE_$(tr 'a-z-' 'A-Z_' <<<"$s")=" .env.dev | cut -d= -f2)"; done)
+  printf 'before:\n%s\nafter:\n%s\n' "$before" "$after"
+  [ "$(grep -c '^sha256:' <<<"$before")" = "${#services[@]}" ] && [ "$before" = "$after" ]
+}
+token_free() { # REQ-3.4, T-02-71: the package token is in no layer or history entry (counts only)
+  local tok img h s
+  tok=$(cat "$token_file")
+  img=$(image_of "$1")
+  h=$(docker history --no-trunc "$img" | grep -cF "$tok")
+  # docker export is an uncompressed tar of the filesystem; docker save may gzip layers and hide a match.
+  local cid
+  cid=$(docker create "$img")
+  s=$(docker export "$cid" | grep -caF "$tok")
+  docker container rm "$cid" >/dev/null
+  echo "history matches: $h; filesystem matches: $s"
+  [ "$h" = 0 ] && [ "$s" = 0 ]
+}
+
+config_errors() { # SVC-02: a bad config stops sample and lists every error
+  local img out rc
+  img=$(image_of sample)
+  out=$(docker run --rm --network none -e AUTH__ISSUER= -e AUTH__JWKS_URL= "$img" 2>&1); rc=$?
+  printf '%s\nexit %s\n' "$out" "$rc"
+  [ "$rc" -ne 0 ] && grep -q '/auth/issuer' <<<"$out" && grep -q '/auth/jwksUrl' <<<"$out"
+}
+config_describe() { # SVC-02: config describe lists every setting with its source (sample declares no secrets)
+  docker exec "$(container sample)" /nodejs/bin/node --import @outer-pale/chassis-core/register \
+    /app/node_modules/@outer-pale/chassis-core/bin/chassis.js config describe --service /app/src/main.ts | tee /dev/stderr |
+    grep -q 'auth.issuer'
+}
+logs_in_store() { # SVC-01, REQ-3.9: sample's log lines reach Loki with trace_id as a field
+  local n
+  n=$(docker exec setpiece-otel-lgtm-1 curl -sS -G localhost:3100/loki/api/v1/query_range \
+    --data-urlencode 'query={service_name=~".+"} |= `"service":"sample"` |= `"trace_id":"`' \
+    --data-urlencode since=15m | jq '[.data.result[].values[]] | length')
+  echo "sample lines with a trace_id in Loki: ${n:-0}"
+  [ "${n:-0}" -gt 0 ]
+}
+
+startup_span() { # SVC-01: sample's chassis.startup span is in Tempo
+  local n
+  n=$(docker exec setpiece-otel-lgtm-1 curl -sS -G localhost:3200/api/search \
+    --data-urlencode 'q={resource.service.name="sample" && name="chassis.startup"}' | jq '.traces | length')
+  echo "chassis.startup traces for sample: ${n:-0}"
+  [ "${n:-0}" -gt 0 ]
+}
+
+# The test target (REQ-3.13): sample's routes plus the fixture routes, run beside the stack with the
+# generated entry's settings. Its logs use the json-file driver so this script can read them.
+sample_test=setpiece-sample-test
+start_sample_test() {
+  local tag=setpiece/sample:test i
+  docker buildx build --target test -f services/sample/Dockerfile --secret "id=npm,src=$token_file" --load -t "$tag" . >/dev/null 2>&1 ||
+    { echo "test target build failed"; return 1; }
+  docker rm -f "$sample_test" >/dev/null 2>&1
+  docker run -d --name "$sample_test" --network setpiece_services --user 65532:65532 --read-only --tmpfs /tmp \
+    --cap-drop ALL --security-opt no-new-privileges:true --stop-timeout 30 \
+    -e AUTH__ISSUER=http://edge-auth:8080 -e AUTH__JWKS_URL=http://edge-auth:8080/.well-known/jwks.json \
+    -v "$PWD/secrets/sample_app:/run/secrets/chassis/db-password:ro" \
+    -v "$PWD/secrets/svc-sample:/run/secrets/chassis/kafka-password:ro" \
+    -v "$PWD/secrets/openfga_preshared_key:/run/secrets/chassis/openfga-key:ro" \
+    -v "$PWD/secrets/client-sample:/run/secrets/chassis/client-secret:ro" \
+    --env-file generated/fga.env \
+    -v "$PWD/platform/index.json:/etc/chassis/platform/index.json:ro" \
+    -e OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318 -e OTEL_SERVICE_NAME=sample "$tag" >/dev/null
+  for i in $(seq 1 45); do
+    [ "$(docker inspect --format '{{.State.Health.Status}}' "$sample_test")" = healthy ] && { echo "test target healthy after ${i}x2 s"; return 0; }
+    sleep 2
+  done
+  docker logs --tail 20 "$sample_test"; return 1
+}
+# An internal token for sample from the real edge-auth, for a person's Keycloak token (never printed).
+access_token() { # a person's Keycloak access token through Kong's public route (never printed)
+  curl -fsS --cacert secrets/kong_tls.crt "${PUBLIC_URL:-https://localhost}/realms/setpiece/protocol/openid-connect/token" \
+    --data-urlencode client_id=setpiece-test --data-urlencode username=test-dev \
+    --data-urlencode "password@secrets/keycloak_test_user_password" -d grant_type=password | jq -er .access_token
+}
+internal_token() {
+  local access
+  access=$(access_token) || return 1
+  docker exec -e A="$access" "$(container edge-auth)" /nodejs/bin/node --input-type=module -e '
+    const r = await fetch("http://127.0.0.1:8080/v1/authorize", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ authorization: "Bearer " + process.env.A, route: "GET /v1/examples/{id}", method: "GET", path: "/v1/examples/42" }) });
+    const t = r.headers.get("x-chassis-internal-token");
+    if (!t) { console.error("authorize answered " + r.status); process.exit(1); }
+    process.stdout.write(t);'
+}
+# fixture <path>: calls the test target over the services network from the edge-auth container, so the
+# client outlives a stopped target; prints "<status> <content-type>" then the body.
+fixture() {
+  docker exec -e T="$itok" "$(container edge-auth)" /nodejs/bin/node --input-type=module -e '
+    const r = await fetch("http://setpiece-sample-test:8080" + process.argv[1], { headers: { "x-chassis-internal-token": process.env.T, "x-chassis-budget-ms": "15000" } });
+    console.log(r.status + " " + r.headers.get("content-type")); console.log(await r.text());' "$1"
+}
+throw_once() { # REQ-3.15: a throwing route gives a 500 Problem without detail and exactly one report
+  local since out reports
+  since=$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)
+  out=$(fixture /v1/fixtures/throw)
+  sleep 1
+  reports=$(docker logs --since "$since" "$sample_test" 2>&1 | grep -c '"level":"error"')
+  printf '%s\nerror lines since the call: %s\n' "$out" "$reports"
+  head -1 <<<"$out" | grep -q '^500 application/problem+json' && ! grep -q 'fixture secret detail' <<<"$(tail -n +2 <<<"$out")" &&
+    ! jq -e 'has("detail")' <<<"$(tail -n +2 <<<"$out")" >/dev/null && [ "$reports" = 1 ]
+}
+throw_collector_down() { # REQ-3.15: the same with the Collector stopped
+  local rc
+  docker stop setpiece-otel-collector-1 >/dev/null
+  throw_once; rc=$?
+  docker start setpiece-otel-collector-1 >/dev/null
+  return "$rc"
+}
+drain() { # SVC-01, REQ-3.13: docker stop lets a slow request finish, and the container exits within 20 s
+  local res start elapsed
+  res=$(mktemp)
+  fixture /v1/fixtures/slow > "$res" 2>&1 &
+  sleep 1
+  start=$(date +%s.%N)
+  docker stop "$sample_test" >/dev/null
+  elapsed=$(echo "$(date +%s.%N) - $start" | bc)
+  wait
+  printf 'slow request: %s\nstop took %.1f s\n' "$(head -1 "$res")" "$elapsed"
+  docker logs "$sample_test" 2>&1 | grep -E 'chassis.drain' | cut -c1-200
+  head -1 "$res" | grep -q '^200' && [ "$(echo "$elapsed < 20" | bc)" = 1 ]
+}
+
+logs_after_collector_down() { # REQ-3.10: sample started while the Collector is down still gets its lines to Loki
+  local since n i
+  since=$(date -u +%s)
+  docker stop setpiece-otel-collector-1 >/dev/null
+  docker restart "$(container sample)" >/dev/null
+  sleep 5
+  docker start setpiece-otel-collector-1 >/dev/null
+  for i in $(seq 1 36); do
+    n=$(docker exec setpiece-otel-lgtm-1 curl -sS -G localhost:3100/loki/api/v1/query_range \
+      --data-urlencode 'query={service_name=~".+"} |= `"service":"sample"` |= `Server listening`' \
+      --data-urlencode "start=${since}000000000" | jq '[.data.result[].values[]] | length')
+    [ "${n:-0}" -gt 0 ] && { echo "$n start-up lines from the restart reached Loki after ${i}x5 s"; return 0; }
+    sleep 5
+  done
+  echo "no start-up line from the restart after 180 s"
+  echo "sample's own start-up lines:"; docker logs --since "$since" "$(container sample)" 2>&1 | grep 'Server listening' | head -3
+  echo "the Collector's last lines:"; docker logs --tail 30 setpiece-otel-collector-1 2>&1 | cut -c1-300
+  echo "sample lines in Loki since the restart, any message:"
+  docker exec setpiece-otel-lgtm-1 curl -sS -G localhost:3100/loki/api/v1/query_range \
+    --data-urlencode 'query={service_name=~".+"} |= `"service":"sample"`' --data-urlencode "start=${since}000000000" \
+    | jq -c '[.data.result[].values[]] | {n: length, first: (min_by(.[0]) // null), last: (max_by(.[0]) // null)}' | cut -c1-600
+  return 1
+}
+kc_orgs() {
+  docker exec -i setpiece-keycloak-1 bash -c '/opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 \
+    --realm master --user admin --password "$(cat /dev/stdin)" >/dev/null && kc() { /opt/keycloak/bin/kcadm.sh "$@"; } &&
+    for id in $(kc get organizations -r setpiece --fields id --format csv --noquotes); do
+      kc get "organizations/$id" -r setpiece | tr -d "\n"; echo
+      kc get "organizations/$id/members" -r setpiece --fields username | tr -d "\n"; echo
+    done; echo "users: $(kc get users/count -r setpiece)"' \
+    < secrets/keycloak_admin_password |
+    jq -cR 'fromjson? // . | if type == "object" then {alias, attributes} elif type == "array" then map(.username) | sort else . end'
+}
+keycloak_init_twice() { # REQ-5.3: a second keycloak-init duplicates nothing
+  local before after rc
+  before=$(kc_orgs)
+  # The stack runs the test realm (scripts/up --dev), so the re-run applies the same file.
+  SEED_TEST_USERS=true docker compose -f compose.base.yaml up -d --force-recreate --no-deps keycloak-init >/dev/null 2>&1
+  rc=$(docker wait setpiece-keycloak-init-1)
+  after=$(kc_orgs)
+  printf 'keycloak-init exit %s\nbefore (each organization, its members, the user count):\n%s\nafter:\n%s\n' "$rc" "$before" "$after"
+  echo "token shape after the re-run:"
+  scripts/edge-check token-shape 2>&1 || return 1
+  [ "$rc" = 0 ] && grep -q '"tenant_id"' <<<"$before" && grep -q '^"users: ' <<<"$before" && [ "$before" = "$after" ]
+}
+
+kong_retries_and_passive() { # RESEARCH Q5: retries 0 (one token.issued per request) and passive health on sample
+  # The test client's tokens live 30 s and a request to a stopped upstream can wait for Kong's timeout,
+  # so each request gets a fresh token.
+  local since codes issued i code more="" out=0
+  via_kong() { curl -sS -o /dev/null -w '%{http_code}' --cacert secrets/kong_tls.crt -H "Authorization: Bearer $(access_token)" "${PUBLIC_URL:-https://localhost}/v1/examples"; }
+  docker stop "$(container sample)" >/dev/null
+  since=$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)
+  codes="$(via_kong) $(via_kong) $(via_kong)"
+  sleep 1
+  issued=$(docker logs --since "$since" "$(container edge-auth)" 2>&1 | grep -c '"event":"token.issued"')
+  echo "with sample stopped, 3 requests: $codes; token.issued lines: $issued (one per request: no retries)"
+  for i in $(seq 1 12); do
+    code=$(via_kong); more="$more $code"
+    [ "$code" = 503 ] && { out=1; break; }
+  done
+  echo "further requests until Kong answers 503 (no healthy upstream):$more"
+  docker start "$(container sample)" >/dev/null
+  for i in $(seq 1 45); do
+    code=$(via_kong)
+    [ "$code" = 200 ] && { echo "sample back: 200 after ${i}x2 s"; break; }
+    sleep 2
+  done
+  [ "$issued" = 3 ] && ! grep -qvE '^(502|503|504)$' <<<"$(tr ' ' '\n' <<<"$codes" | grep .)" && [ "$out" = 1 ] && [ "$code" = 200 ]
+}
+
+for svc in "${services[@]}"; do
+  section "$svc is healthy" healthy "$svc"
+  section "$svc health check is exec form, 5 s, 3 retries, 60 s start" healthcheck_shape "$svc"
+  section "$svc runs non-root on Node 26 with one exposed port" runtime_shape "$svc"
+  section "$svc has no shell" no_shell "$svc"
+  section "$svc image has no build output or contract sources" no_build_output "$svc"
+  section "$svc image holds no package token" token_free "$svc"
+done
+section "a second scripts/build-local gives the same image ids" reproducible
+section "a bad config stops sample and lists both errors" config_errors
+section "config describe lists sample's settings and sources" config_describe
+section "sample's logs reach Loki with trace_id" logs_in_store
+section "sample's chassis.startup span is in Tempo" startup_span
+section "sample started with the Collector down still gets its lines to Loki" logs_after_collector_down
+section "a second keycloak-init duplicates nothing" keycloak_init_twice
+section "Q5: Kong does not retry, and passive health takes a stopped sample out" kong_retries_and_passive
+section "the test target of sample starts healthy beside the stack" start_sample_test
+itok=$(internal_token) || { echo "FAIL no internal token from edge-auth"; failed=1; }
+section "a throwing route gives one report and a 500 Problem without detail" throw_once
+section "the same with the Collector stopped" throw_collector_down
+section "docker stop drains a slow request and exits within 20 s" drain
+docker rm -f "$sample_test" >/dev/null 2>&1
+
+exit "$failed"

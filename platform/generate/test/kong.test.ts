@@ -56,6 +56,14 @@ describe('the sample route', () => {
     expect(doc.upstreams[0].name).toBe('sample');
     expect(doc.upstreams[0].healthchecks.active.http_path).toBe('/readyz');
     expect(doc.upstreams[0].healthchecks.passive.unhealthy.http_failures).toBe(3);
+  });
+  it('takes a stopped upstream out: active and passive unhealthy thresholds are set', () => {
+    const hc = doc.upstreams[0].healthchecks;
+    expect(hc.active.healthy).toEqual({ interval: 5, successes: 2 });
+    expect(hc.active.unhealthy).toEqual({
+      interval: 5, http_failures: 2, http_statuses: [500, 502, 503], tcp_failures: 2, timeouts: 2,
+    });
+    expect(hc.passive.unhealthy).toEqual({ http_failures: 3, http_statuses: [500, 502], tcp_failures: 2, timeouts: 2 });
     expect(doc.upstreams[0].targets).toEqual([{ target: 'sample:8080' }]);
   });
   it('runs the five plugins, with local rate limiting', () => {
@@ -137,6 +145,7 @@ describe('generate from contracts/', () => {
     mkdirSync(join(root, 'contracts/sample'), { recursive: true });
     cpSync(join(repoRoot, 'deploy/tenants.yaml'), join(root, 'deploy/tenants.yaml'));
     cpSync(join(here, 'fixtures/declarations/sample.json'), join(root, 'contracts/sample/declarations.json'));
+    cpSync(join(here, 'fixtures/compose.base.fixture.yaml'), join(root, 'compose.base.yaml'));
     expect(run(root, [], () => {})).toBe(0);
     expect(readFileSync(join(root, 'kong/kong.yaml'), 'utf8')).toBe(readFileSync(join(here, 'golden/kong.yaml'), 'utf8'));
     expect(run(root, ['--check'], () => {})).toBe(0);

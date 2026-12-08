@@ -35,7 +35,7 @@ The v1.0 requirements in REQUIREMENTS.md, written as capabilities from the skele
 
 ## Context
 
-- Runtime: Node.js 26 and Fastify services on Docker Compose, on the single host `harry-msi-server` (stacks folder `/opt/stacks`); CI on GitHub Actions (ADRs 0003, 0005). The cloud dev environment has no Docker daemon, so every Docker check runs on the host.
+- Runtime: Node.js 26 and Fastify services on Docker Compose, on the single host `harry-msi-server` (stacks folder `/opt/stacks`); CI on GitHub Actions (ADRs 0003, 0005). The platform is defined as code and checked in ephemeral Docker environments (GitHub Actions, or a Claude cloud session); the host is for capacity and real deploys (Harry, 7 Dec 2026).
 - Authority order (`docs/process/overnight-project-instructions.md`): master ADRs in `docs/adr/` (locked), then `epics/E01-design-the-service-chassis/notes/design-checkpoint.md` (rulings R-0 to R-16, punch list P-1 to P-15, §6 build plan), then `checkpoint-scenarios.md` (S1 to S7), then the chassis records in `docs/chassis/adr/`. Linear project descriptions and epic plans are indexes, never sources.
 - Delivery: each GSD phase has one parent Linear issue (team OUT, OUT-194 to OUT-200), and each GSD plan becomes a sub-issue of it. Chassis work is planned inside the phase that needs it. An overnight pipeline takes one epic at a time from spec to merged code and parks at gates G1 to G4.
 - Intel from ingest: `.planning/intel/` (SYNTHESIS.md entry point); conflict report `.planning/INGEST-CONFLICTS.md` (0 blockers, 0 warnings).
@@ -95,6 +95,7 @@ Decisions about the roadmap itself:
 | One phase per epic, E03 to E09, from §6 (30 Nov 2026) | Copied the old epic plan | ⚠️ Revisit: replaced 1 Dec 2026 by a roadmap GSD derives from requirements |
 | Phases derived from v1.0 requirements; §6 and epic specs are reference (Harry, 1 Dec 2026) | GSD's requirements-first method | Pending |
 | Chassis work is planned inside the phase that needs it (Harry, 1 Dec 2026) | The old chassis issue lists were canceled | Pending |
+| The platform stack is code that runs on any Docker host; checks run in CI or a cloud session, the host only for capacity and deploys (Harry, 7 Dec 2026) | No hand-installed services; checks need no host availability | Pending |
 | Go/no-go stops for Harry where a phase retires a major risk | Carried from the gates G1 to G4 idea | Pending |
 | Phase 1 keeps the Kafka, Debezium and Keycloak-token probes K-3 to K-5 as risk spikes (PLAT-06) (Harry, 1 Dec 2026) | Retire those risks before chassis code | Pending |
 | AUTHZ-05 stays blocked; Harry rules on 4.5b or waives it when Phase 5 is planned (1 Dec 2026) | OUT-5 is archived | Pending |

@@ -3,7 +3,7 @@
 **Defined:** 2026-12-01 (milestone v1.0, replacing the 30 Nov list that was grouped by build step)
 **Core Value:** A platform whose services run on one host from a clean checkout, with identity, data, events and permissions proven end to end.
 
-Written as capabilities from the skeleton scenarios S1, S2, S5, S6 and S7 in `epics/E01-design-the-service-chassis/notes/checkpoint-scenarios.md` and the master ADRs in `docs/adr/` (M00NN below). Design-checkpoint §6 and the epic specs are reference for how each is checked; they don't set the grouping. Each requirement is checked on `harry-msi-server`.
+Written as capabilities from the skeleton scenarios S1, S2, S5, S6 and S7 in `epics/E01-design-the-service-chassis/notes/checkpoint-scenarios.md` and the master ADRs in `docs/adr/` (M00NN below). Design-checkpoint §6 and the epic specs are reference for how each is checked; they don't set the grouping. Each requirement is checked by code in an ephemeral Docker environment (a GitHub Actions runner or a Claude cloud session) unless it names the host (Harry, 7 Dec 2026).
 
 ## v1 Requirements
 
@@ -12,7 +12,7 @@ Written as capabilities from the skeleton scenarios S1, S2, S5, S6 and S7 in `ep
 - [ ] **PLAT-01**: Harry can bring the whole platform up on `harry-msi-server` from a clean checkout with `scripts/up`, every container healthy, and a second run changes nothing (S7; M0003)
 - [ ] **PLAT-02**: The host carries the full stack, with memory per container recorded by `docker stats` (§6 step 1; M0003)
 - [ ] **PLAT-03**: Every generated platform file is produced from the services' declarations by `pnpm platform:generate`, and CI fails when committed output is stale (S7; M0015)
-- [ ] **PLAT-04**: Secrets are written as files on the host before any container starts, and each container can read only its own (S7 R2-D2; M0013)
+- [ ] **PLAT-04**: Secrets are written as files before any container starts, and each container can read only its own (S7 R2-D2; M0013)
 - [ ] **PLAT-05**: No service or ops container can reach Kafka Connect's REST API or Kafka's admin listener, no Collector can reach the Docker socket, container logs or secrets, and every image is pinned by digest (K-6; §4.12, §4.12b)
 - [ ] **PLAT-06**: Before any chassis code is written, a hand-made outbox row reaches Kafka through Debezium with every `ce_*` header and the stamped sender, a Keycloak token carries the expected claims, and Node 26 reads Kafka as a read-only principal that cannot produce (K-3, K-4, K-5; §6 step 1)
 

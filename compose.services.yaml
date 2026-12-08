@@ -10,6 +10,7 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: edge-auth
       EDGE_AUTH_ISSUER: http://edge-auth:8080
+      KEYCLOAK_ISSUER: ${PUBLIC_URL:-https://localhost}/realms/setpiece
     healthcheck:
       test:
         - CMD
@@ -32,7 +33,7 @@ services:
     logging:
       driver: fluentd
       options:
-        fluentd-address: 127.0.0.1:24224
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
         mode: non-blocking
         tag: edge-auth
@@ -42,7 +43,7 @@ services:
       - source: client-sample
         target: /run/secrets/chassis/clients/sample
     depends_on:
-      keycloak-init:
+      keycloak-init-check:
         condition: service_completed_successfully
     volumes:
       - type: bind
@@ -91,7 +92,7 @@ services:
     logging:
       driver: fluentd
       options:
-        fluentd-address: 127.0.0.1:24224
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
         mode: non-blocking
         tag: permissions
@@ -147,7 +148,7 @@ services:
     logging:
       driver: fluentd
       options:
-        fluentd-address: 127.0.0.1:24224
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
         mode: non-blocking
         tag: permissions-migrate
@@ -185,7 +186,7 @@ services:
     logging:
       driver: fluentd
       options:
-        fluentd-address: 127.0.0.1:24224
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
         mode: non-blocking
         tag: permissions-connector
@@ -228,7 +229,7 @@ services:
     logging:
       driver: fluentd
       options:
-        fluentd-address: 127.0.0.1:24224
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
         mode: non-blocking
         tag: sample
@@ -290,7 +291,7 @@ services:
     logging:
       driver: fluentd
       options:
-        fluentd-address: 127.0.0.1:24224
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
         mode: non-blocking
         tag: sample-migrate
@@ -328,7 +329,7 @@ services:
     logging:
       driver: fluentd
       options:
-        fluentd-address: 127.0.0.1:24224
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
         mode: non-blocking
         tag: sample-connector
@@ -371,7 +372,7 @@ services:
     logging:
       driver: fluentd
       options:
-        fluentd-address: 127.0.0.1:24224
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
         mode: non-blocking
         tag: sample-sink
@@ -422,7 +423,7 @@ services:
     logging:
       driver: fluentd
       options:
-        fluentd-address: 127.0.0.1:24224
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
         mode: non-blocking
         tag: sample-sink-migrate
@@ -460,7 +461,7 @@ services:
     logging:
       driver: fluentd
       options:
-        fluentd-address: 127.0.0.1:24224
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
         mode: non-blocking
         tag: sample-sink-connector
@@ -473,9 +474,14 @@ services:
       setpiece.config-hash: 87d53ebc170fe6579984f0c79792a794c253748e843a3b4ca0b9732b5049cee8
   kong:
     labels:
-      setpiece.config-hash: 647938e1302ff359de1c524b66d3ecf1f92564bb2f6c5c8db9c491d4d079ad91
+      setpiece.config-hash: f8369465132f0777773d0b7df10881cb3a83ce078458143b27ce17638ba33088
+    depends_on:
+      sample:
+        condition: service_healthy
+      sample-sink:
+        condition: service_healthy
   pg-init-services:
-    image: postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
+    image: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     entrypoint:
       - sh
       - -c
@@ -500,7 +506,7 @@ services:
     logging:
       driver: fluentd
       options:
-        fluentd-address: 127.0.0.1:24224
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
         mode: non-blocking
         tag: pg-init-services
@@ -600,4 +606,4 @@ secrets:
   client-sample:
     file: ./secrets/client-sample
   openfga-key:
-    file: ./secrets/openfga-key
+    file: ./secrets/openfga_preshared_key

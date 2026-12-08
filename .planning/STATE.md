@@ -29,9 +29,9 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 ## Current Position
 
 Phase: 5 (Permissions) — IN REVIEW (draft PR Outer-Pale/set-piece-project#25)
-Plan: 32 of 33 done (05-01 to 05-30, 05-32, 05-33, plus the bug fix OUT-328); 05-31 runs in Actions once Phase 4's 04-29 reconcile reaches this branch; 05-34 to 05-37 canceled (AUTHZ-05 waived)
-Status: Waiting on 05-31's stack run and Harry's tags
-Last activity: 2026-12-08 — Harry's 05-32 rulings recorded (all names kept)
+Plan: 33 of 33 done (05-01 to 05-33, plus the bug fix OUT-328); 05-34 to 05-37 canceled (AUTHZ-05 waived)
+Status: All plans done; waiting on Harry's tags
+Last activity: 2026-12-08 — 05-31 stack-authz run 48087372984 green (10 PASS, 4 SKIP by design)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -61,7 +61,7 @@ None.
 
 ### Blockers/Concerns
 
-- Docker is not available in the cloud dev environment; every phase's checks run on `harry-msi-server` (Phase 7's fresh-host deploy on a second, clean host).
+- The platform is code, not installed services (Harry, 7 Dec 2026): checks run in an ephemeral Docker environment (GitHub Actions, or a Claude cloud session, where `dockerd` starts and pulls go through `mirror.gcr.io` because Docker Hub rate-limits the proxy). `harry-msi-server` is for host capacity (PLAT-02) and real deploys; Phase 7's fresh-host deploy needs a second, clean host.
 - Phase 1 stop rule: if the host cannot carry the containers, or K-1 fails, stop and bring it to Harry; R-0 option B would change Phase 2's generator and edge, so Phase 2 work on those is reworked if it comes to that.
 - OUT-5 (permissions write path, §4.5b) blocks AUTHZ-05 in Phase 5. OUT-5 is archived in Linear, so it isn't set as a blocker relation; Harry rules on it (accept 4.5b or waive, decision log D-003) when Phase 5 is planned.
 - Alert channel and outside check (ADR 0029) are still open; the milestone stops at the alert firing (OPS-03 is v2).
@@ -71,5 +71,5 @@ None.
 ## Session Continuity
 
 Last session: 2026-12-01T12:05:42.983Z
-Stopped at: 05-32 complete; 05-31 waits on Phase 4's 04-29 reconcile
+Stopped at: 05-31 complete; Phase 5 plans done
 Resume file: .planning/phases/05-permissions/HARRY-ACTIONS.md

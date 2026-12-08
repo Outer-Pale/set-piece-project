@@ -1,0 +1,112 @@
+name: stack-chain
+
+# Plan 04-29 (re-planned 7 Dec 2026 to run in Actions): Phase 4's host chain tests on Phase 1's real stack.
+# scripts/up --dev builds every service from this checkout and starts the whole platform, then scripts/chain-check
+# runs the `host` project of platform/chain against it through scripts/compose. Its own workflow, with a paths
+# filter like edge.yml, because it brings up the whole stack and takes tens of minutes.
+on:
+  pull_request:
+    paths:
+      - compose.*.yaml
+      - scripts/**
+      - services/**
+      - contracts/**
+      - connect/**
+      - kafka/**
+      - kong/**
+      - pg/**
+      - keycloak/**
+      - otel/**
+      - deploy/**
+      - platform/**
+      - pnpm-lock.yaml
+      - .github/workflows/stack-chain.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  stack-chain:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # 8443, as in the stack and edge workflows: a runner once had 443 in use already.
+      KONG_PUBLISH_PORT: "8443"
+      PUBLIC_URL: https://localhost:8443
+      EDGE_BASE_URL: https://localhost:8443
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Package token for scripts/build-local
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          install -d -m 700 ~/.config/setpiece
+          (umask 077; printf '%s' "$TOKEN" > ~/.config/setpiece/packages-token)
+      - name: Log in to GHCR for the signed init image
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - run: pnpm --dir platform/chain install --frozen-lockfile
+      - name: scripts/up --dev
+        id: up
+        run: scripts/up --dev
+      - name: Stack state and connector status
+        run: |
+          set -euo pipefail
+          set -a; . ./.env.dev; set +a
+          mkdir -p .work
+          {
+            scripts/compose ps -a
+            echo "== connectors"
+            scripts/compose exec -T connect curl -s 'http://localhost:8083/connectors?expand=status'
+            echo
+            echo "== docker stats"
+            docker stats --no-stream
+          } | tee .work/stack-state.txt
+      - name: chain-check
+        run: |
+          set -euo pipefail
+          set -a; . ./.env.dev; set +a
+          scripts/chain-check 2>&1 | tee .work/chain-evidence.txt
+      - name: Container logs on failure
+        if: failure() && steps.up.outcome != 'skipped'
+        run: |
+          set -a; . ./.env.dev 2>/dev/null || true; set +a
+          scripts/compose ps -a || true
+          scripts/compose logs --no-color --tail 200 > .work/stack-logs.txt 2>&1 || true
+          # The services log to the Collector, not to Docker: their lines are in Loki.
+          for svc in sample sample-sink; do
+            scripts/compose exec -T otel-lgtm curl -sS -G http://localhost:3100/loki/api/v1/query_range \
+              --data-urlencode "query={service_name=~\".+\"} |= \`\"service\":\"$svc\"\`" --data-urlencode limit=5000 --data-urlencode since=1h \
+              > ".work/$svc-loki.json" 2>&1 || true
+          done
+          # Which spans Tempo holds for sample, for the trace test.
+          scripts/compose exec -T otel-lgtm curl -sS -G http://localhost:3200/api/search \
+            --data-urlencode 'q={resource.service.name="sample"}' --data-urlencode limit=50 > .work/sample-tempo.json 2>&1 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stack-chain-evidence
+          path: |
+            .work/stack-state.txt
+            .work/chain-evidence.txt
+            .work/stack-logs.txt
+            .work/sample-loki.json
+            .work/sample-sink-loki.json
+            .work/sample-tempo.json
+          if-no-files-found: ignore
+          include-hidden-files: true
+      # As edge.yml: without .env.dev, so scripts/down leaves out compose.services.yaml, whose edge-auth repeats the spike
+      # overlay's security_opt and fails validation; --remove-orphans still removes the service containers.
+      - name: Down
+        if: always()
+        run: scripts/down

@@ -93,9 +93,9 @@ describe('edge-auth from the platform-services table', () => {
   const doc = build();
   const edge = doc.services['edge-auth'];
 
-  it('sits on services and idp and waits for keycloak-init to complete', () => {
+  it('sits on services and idp and waits for keycloak-init-check to complete', () => {
     expect(edge.networks).toEqual(['services', 'idp']);
-    expect(edge.depends_on['keycloak-init'].condition).toBe('service_completed_successfully');
+    expect(edge.depends_on['keycloak-init-check'].condition).toBe('service_completed_successfully');
   });
   it('mounts tenants.yaml and clients.json read-only and the signing key as a secret file', () => {
     expect(edge.volumes).toEqual([
@@ -121,8 +121,10 @@ describe('edge-auth from the platform-services table', () => {
   it('gives sample a config-hash label over the platform index only (D-23)', () => {
     expect(doc.services.sample.labels['setpiece.config-hash']).toMatch(/^[0-9a-f]{64}$/);
   });
-  it('adds a kong override that holds only the hash of kong.yaml', () => {
-    expect(Object.keys(doc.services.kong)).toEqual(['labels']);
+  it('adds a kong override that holds the hash of kong.yaml and starts Kong after the services it routes to', () => {
+    expect(Object.keys(doc.services.kong)).toEqual(['labels', 'depends_on']);
+    expect(doc.services.kong.depends_on.sample).toEqual({ condition: 'service_healthy' });
+    expect(doc.services.kong.depends_on['edge-auth']).toBeUndefined();
     const label = doc.services.kong.labels['setpiece.config-hash'];
     expect(label).toMatch(/^[0-9a-f]{64}$/);
     expect(build({ 'kong/kong.yaml': 'x: 1\n' }).services.kong.labels['setpiece.config-hash']).not.toBe(label);

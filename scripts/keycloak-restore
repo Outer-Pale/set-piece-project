@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Keycloak's one rebuild path (plan 07-11; E09 spec REQ-18; design-checkpoint 1.3 R-15): restore Keycloak's database
+# from a pg_dump on the same Postgres server, never import a fresh realm, so every person id survives.
+#   scripts/keycloak-restore dump <file>     pg_dump -Fc of the keycloak database, written readable by its owner only
+#   scripts/keycloak-restore restore <file>  stop Keycloak, drop its database, recreate it from <file> with
+#                                            pg_restore --create (owner and grants come from the dump), start Keycloak
+# Run scripts/up after a restore: keycloak-init then applies the realm file to the restored realm, which keeps its ids.
+set -Eeuo pipefail
+
+usage() {
+  echo "Usage: scripts/keycloak-restore dump <file> | restore <file>" >&2
+  exit 2
+}
+[ $# -eq 2 ] || usage
+# A relative <file> is where the caller is, not the checkout: a dump holds every person's data.
+file=$(realpath -m -- "$2")
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# The postgres superuser over the container's socket (pg/pg_hba.conf: local, peer).
+pg() { scripts/compose exec -T -u postgres postgres "$@"; }
+
+case $1 in
+  dump)
+    (umask 077 && pg pg_dump --format=custom --dbname=keycloak > "$file.part")
+    mv "$file.part" "$file"
+    echo "scripts/keycloak-restore: keycloak database dumped to $file"
+    ;;
+  restore)
+    [ -s "$file" ] || { echo "scripts/keycloak-restore: $file is missing or empty" >&2; exit 1; }
+    # Read the whole archive, data included, before anything is dropped, so a cut-short or corrupt file stops here.
+    pg pg_restore --file=/dev/null < "$file" || { echo "scripts/keycloak-restore: $file is not a whole pg_dump archive" >&2; exit 1; }
+    scripts/compose stop keycloak
+    pg dropdb --force keycloak
+    pg pg_restore --create --exit-on-error --dbname=postgres < "$file"
+    scripts/compose up -d --wait --wait-timeout 300 --no-deps keycloak
+    echo "scripts/keycloak-restore: keycloak database restored from $file; run scripts/up next"
+    ;;
+  *) usage ;;
+esac

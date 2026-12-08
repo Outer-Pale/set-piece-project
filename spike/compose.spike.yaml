@@ -1,0 +1,114 @@
+# Test-only overlay: never loaded by scripts/up.
+services:
+  # Plan 02-22 (Pitfall 8): the generator owns kong/kong.yaml, so K-1 and K-2 keep Phase 1's routes here.
+  kong:
+    volumes:
+      - ./kong/kong.spike.yaml:/etc/kong/kong.yaml:ro
+  # Phase 1's stub edge-auth, moved here from compose.base.yaml by plan 02-22 (K-1 runs against it).
+  edge-auth:
+    image: node@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996 # node:26.13.1
+    user: "65532:65532"
+    networks: [services, idp]
+    command: ["node", "/app/server.mjs"]
+    volumes:
+      - ./edge-auth-stub:/app:ro
+    secrets: [edge_auth_signing_key]
+    cap_drop: [ALL]
+    # cap_add: none - plain Node on 8080
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/livez').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+  echo:
+    image: node@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996 # node:26.13.1
+    user: "65532:65532"
+    networks: [services]
+    command: ["node", "/app/server.mjs"]
+    environment:
+      TARGET_NAME: echo
+    volumes:
+      - ./spike/echo:/app:ro
+    cap_drop: [ALL]
+    # cap_add: none - plain Node on 8080
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+  target-a:
+    image: node@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996 # node:26.13.1
+    user: "65532:65532"
+    networks: [services]
+    command: ["node", "/app/server.mjs"]
+    environment:
+      TARGET_NAME: target-a
+    volumes:
+      - ./spike/echo:/app:ro
+    cap_drop: [ALL]
+    # cap_add: none - plain Node on 8080
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+  target-b:
+    image: node@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996 # node:26.13.1
+    user: "65532:65532"
+    networks: [services]
+    command: ["node", "/app/server.mjs"]
+    environment:
+      TARGET_NAME: target-b
+    volumes:
+      - ./spike/echo:/app:ro
+    cap_drop: [ALL]
+    # cap_add: none - plain Node on 8080
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+  spike-init:
+    image: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 # postgres:18.7-trixie
+    user: "65532:65532"
+    networks: [services]
+    entrypoint: ["/spike/spike-init.sh"]
+    volumes:
+      - ./spike:/spike:ro
+    secrets: [postgres_password, spike_owner, spike_cdc]
+    cap_drop: [ALL]
+    # cap_add: none - psql client only
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+  spike-kafka-init:
+    image: apache/kafka@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f # apache/kafka:4.4.0
+    networks: [data]
+    entrypoint: ["/spike/kafka-init.spike.sh"]
+    volumes:
+      - ./spike:/spike:ro
+    tmpfs: [/tmp]
+    secrets: [kafka_admin]
+    cap_drop: [ALL]
+    # cap_add: none
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+  connect:
+    secrets: [kafka_connect, kafka_connect_producer, spike_cdc]
+
+secrets:
+  spike_owner:
+    file: ./secrets/spike_owner
+  spike_cdc:
+    file: ./secrets/spike_cdc

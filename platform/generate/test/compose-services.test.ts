@@ -92,7 +92,7 @@ describe('pg-init-services and the migrate containers', () => {
   });
   it('runs init.sql as the superuser from a mounted password file, never a literal (T-03-43)', () => {
     const p = doc.services['pg-init-services'];
-    expect(p.image).toMatch(/^postgres:18@sha256:[0-9a-f]{64}$/);
+    expect(p.image).toMatch(/^postgres@sha256:[0-9a-f]{64}$/);
     expect(p.restart).toBe('no');
     expect(p.entrypoint).toEqual(['sh', '-c']);
     expect(p.command[0]).toContain('-v ON_ERROR_STOP=1 -h postgres -U postgres -f /pg/init.sql');
@@ -219,7 +219,7 @@ describe('authz mounts (D-28, D-30, Pitfall 8)', () => {
   });
   it('compose-top-level-secrets: client-<svc> and openfga-key are files under ./secrets/', () => {
     expect(doc.secrets['client-sample']).toEqual({ file: './secrets/client-sample' });
-    expect(doc.secrets['openfga-key']).toEqual({ file: './secrets/openfga-key' });
+    expect(doc.secrets['openfga-key']).toEqual({ file: './secrets/openfga_preshared_key' });
     expect(doc.secrets['client-plain']).toBeUndefined();
   });
 });

@@ -1,0 +1,166 @@
+_format_version: "3.0"
+services:
+  - name: spike-echo
+    url: http://echo:8080
+    routes:
+      - name: spike-echo
+        paths: [/spike/echo]
+        strip_path: false
+        plugins:
+          - name: pre-function
+            config:
+              access:
+                - |
+                  return function()
+                    kong.ctx.shared.authorization = kong.request.get_header("authorization")
+                    for name in pairs(kong.request.get_headers()) do
+                      local n = string.lower(name)
+                      if n == "authorization" or n == "cookie" or n == "forwarded"
+                         or n == "x-forwarded-user" or n == "x-remote-user"
+                         or string.sub(n, 1, 10) == "x-chassis-" then
+                        kong.service.request.clear_header(name)
+                      end
+                    end
+                    -- Kong builds X-Forwarded-For from the client's value before plugins run;
+                    -- clearing the header does nothing, so overwrite the nginx variable.
+                    ngx.var.upstream_x_forwarded_for = ngx.var.remote_addr
+                  end
+          - name: rate-limiting
+            config:
+              policy: local
+              limit_by: ip
+              minute: 600
+          - name: post-function
+            config:
+              access:
+                - |
+                  return function()
+                    local http = require "resty.http"
+                    local function js(s)
+                      s = tostring(s or "")
+                      s = string.gsub(s, '[%c"\\]', function(c)
+                        return string.format("\\u%04x", string.byte(c))
+                      end)
+                      return '"' .. s .. '"'
+                    end
+                    local route = kong.router.get_route()
+                    local c = http.new()
+                    c:set_timeout(2000)
+                    local res = c:request_uri("http://edge-auth:8080/v1/authorize", {
+                      method = "POST",
+                      headers = { ["Content-Type"] = "application/json" },
+                      body = '{"authorization":' .. js(kong.ctx.shared.authorization) ..
+                             ',"route":' .. js(route and route.name) ..
+                             ',"method":' .. js(kong.request.get_method()) ..
+                             ',"path":' .. js(kong.request.get_path()) .. '}',
+                    })
+                    if not res then
+                      return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
+                        { ["Content-Type"] = "application/problem+json" })
+                    end
+                    if res.status ~= 200 then
+                      return kong.response.exit(res.status, res.body,
+                        { ["Content-Type"] = res.headers["Content-Type"] })
+                    end
+                    kong.service.request.set_header("Authorization", "Bearer " .. res.headers["x-chassis-internal-token"])
+                    kong.service.request.set_header("x-chassis-correlation-id", res.headers["x-chassis-correlation-id"])
+                    kong.service.request.set_header("x-chassis-budget-ms", res.headers["x-chassis-budget-ms"])
+                  end
+      - name: spike-limited
+        paths: [/spike/limited]
+        strip_path: false
+        plugins:
+          - name: pre-function
+            config:
+              access:
+                - |
+                  return function()
+                    kong.ctx.shared.authorization = kong.request.get_header("authorization")
+                    for name in pairs(kong.request.get_headers()) do
+                      local n = string.lower(name)
+                      if n == "authorization" or n == "cookie" or n == "forwarded"
+                         or n == "x-forwarded-user" or n == "x-remote-user"
+                         or string.sub(n, 1, 10) == "x-chassis-" then
+                        kong.service.request.clear_header(name)
+                      end
+                    end
+                    -- Kong builds X-Forwarded-For from the client's value before plugins run;
+                    -- clearing the header does nothing, so overwrite the nginx variable.
+                    ngx.var.upstream_x_forwarded_for = ngx.var.remote_addr
+                  end
+          - name: rate-limiting
+            config:
+              policy: local
+              limit_by: ip
+              minute: 5
+          - name: post-function
+            config:
+              access:
+                - |
+                  return function()
+                    local http = require "resty.http"
+                    local function js(s)
+                      s = tostring(s or "")
+                      s = string.gsub(s, '[%c"\\]', function(c)
+                        return string.format("\\u%04x", string.byte(c))
+                      end)
+                      return '"' .. s .. '"'
+                    end
+                    local route = kong.router.get_route()
+                    local c = http.new()
+                    c:set_timeout(2000)
+                    local res = c:request_uri("http://edge-auth:8080/v1/authorize", {
+                      method = "POST",
+                      headers = { ["Content-Type"] = "application/json" },
+                      body = '{"authorization":' .. js(kong.ctx.shared.authorization) ..
+                             ',"route":' .. js(route and route.name) ..
+                             ',"method":' .. js(kong.request.get_method()) ..
+                             ',"path":' .. js(kong.request.get_path()) .. '}',
+                    })
+                    if not res then
+                      return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
+                        { ["Content-Type"] = "application/problem+json" })
+                    end
+                    if res.status ~= 200 then
+                      return kong.response.exit(res.status, res.body,
+                        { ["Content-Type"] = res.headers["Content-Type"] })
+                    end
+                    kong.service.request.set_header("Authorization", "Bearer " .. res.headers["x-chassis-internal-token"])
+                    kong.service.request.set_header("x-chassis-correlation-id", res.headers["x-chassis-correlation-id"])
+                    kong.service.request.set_header("x-chassis-budget-ms", res.headers["x-chassis-budget-ms"])
+                  end
+  - name: spike-k2
+    host: spike-k2
+    port: 8080
+    protocol: http
+    retries: 0
+    routes:
+      - name: spike-k2
+        paths: [/spike/k2]
+        strip_path: false
+upstreams:
+  - name: spike-k2
+    algorithm: round-robin
+    targets:
+      - target: target-a:8080
+        weight: 100
+      - target: target-b:8080
+        weight: 100
+    healthchecks:
+      active:
+        type: http
+        http_path: /readyz
+        healthy:
+          interval: 1
+          successes: 2
+        unhealthy:
+          interval: 1
+          http_failures: 2
+          http_statuses: [500, 502, 503]
+          tcp_failures: 2
+          timeouts: 2
+      passive:
+        type: http
+        unhealthy:
+          http_failures: 2
+          http_statuses: [500, 502, 503]

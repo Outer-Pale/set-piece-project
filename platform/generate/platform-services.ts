@@ -6,6 +6,12 @@ export const EDGE_AUTH = {
   jwksRoute: 'GET /.well-known/jwks.json',
 } as const;
 
+/**
+ * Keycloak's public URL, the `iss` of a person's token (design-checkpoint 4.12: iss is the public URL, KC_HOSTNAME).
+ * Compose fills it from PUBLIC_URL, the same variable that sets Keycloak's KC_HOSTNAME in compose.base.yaml.
+ */
+export const PUBLIC_URL = '${PUBLIC_URL:-https://localhost}';
+
 export const edgeAuthJwksUrl = (): string => `${EDGE_AUTH.issuer}${EDGE_AUTH.jwksPath}`;
 
 export type Mount = { source: string; target: string };
@@ -27,10 +33,10 @@ export type PlatformService = {
 };
 
 export const PLATFORM_SERVICES: Record<string, PlatformService> = {
-  // 4.12 networks, P-1 (the realm must exist first), 4.6 mounts, the signing key.
+  // 4.12 networks, P-1 (the realm must exist and pass the organization check first), 4.6 mounts, the signing key.
   'edge-auth': {
     networks: ['services', 'idp'],
-    dependsOn: { 'keycloak-init': { condition: 'service_completed_successfully' } },
+    dependsOn: { 'keycloak-init-check': { condition: 'service_completed_successfully' } },
     mounts: [
       { source: './deploy/tenants.yaml', target: '/etc/edge-auth/tenants.yaml' },
       { source: './edge-auth/clients.json', target: '/etc/edge-auth/clients.json' },
@@ -64,7 +70,7 @@ export const PG_INIT_SECRETS_DIR = '/run/secrets/pg-init';
 /** The one-shot that runs `pg/init.sql` (design-checkpoint 4.3, "Two pg-init containers"). */
 export const PG_INIT_SERVICES = 'pg-init-services';
 
-/** postgres:18 (multi-arch index) as resolved from Docker Hub on 1 Dec 2026. Plan 03-13 makes it equal to compose.base.yaml's. */
-export const POSTGRES_IMAGE = 'postgres:18@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328';
-/** The superuser password secret, defined by the base file. Plan 03-13 reconciles the name with Phase 1's compose.base.yaml. */
+/** compose.base.yaml's Postgres image, postgres:18.7-trixie by digest (plan 03-13, base-consistency test). */
+export const POSTGRES_IMAGE = 'postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328';
+/** The superuser password secret, defined by compose.base.yaml (plan 03-13, base-consistency test). */
 export const PG_SUPERUSER_SECRET = 'postgres_password';

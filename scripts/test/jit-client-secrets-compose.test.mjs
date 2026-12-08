@@ -94,7 +94,7 @@ test('client-secrets-compose: client secrets, clients.json calls, the edge-auth 
 
   const openfgaUsers = decls.filter((d) => d.authz !== undefined || d.service.name === 'permissions').map((d) => d.service.name);
   assert.ok(openfgaUsers.includes('permissions') && openfgaUsers.includes('sample'));
-  assert.match(secretsBlock, /^ {2}openfga-key:\s*\n\s+file:\s*\.\/secrets\/openfga-key\s*$/m);
+  assert.match(secretsBlock, /^ {2}openfga-key:\s*\n\s+file:\s*\.\/secrets\/openfga_preshared_key\s*$/m);
   for (const s of openfgaUsers) {
     const block = services.get(s) ?? '';
     assert.ok(

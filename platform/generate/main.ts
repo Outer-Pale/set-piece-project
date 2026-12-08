@@ -13,14 +13,17 @@ import { buildPlatformIndex, PLATFORM_INDEX_FILE } from './platform-index.ts';
 import { DEFAULT_MAX_CONNECTIONS } from './platform-services.ts';
 import { buildHba, buildInitSql, checkPoolSum } from './pg.ts';
 import { buildRealm, buildTestRealm } from './realm.ts';
+import { buildServicesTxt } from './services-txt.ts';
 import { loadTenants } from './tenants.ts';
 
+/** `baseYaml` is compose.base.yaml; without it, platform/services.txt is not generated. */
 export type Inputs = {
   tenantsYaml: string;
   declarations?: DeclarationsFile[];
   maxConnections?: number;
   /** Reads a repository-relative file (the fga base module and each service's model module). */
   readFile?: (path: string) => string;
+  baseYaml?: string;
 };
 
 /** Pure: inputs in, a map of repository-relative path to file content out. */
@@ -54,6 +57,7 @@ export function generate(inputs: Inputs): Map<string, string> {
   }
   if (eventServices(declarations).length > 0) files.set('kafka/init.sh', buildKafkaInit(declarations));
   files.set('compose.services.yaml', buildCompose(declarations, readFile));
+  if (inputs.baseYaml !== undefined) files.set('platform/services.txt', buildServicesTxt(inputs.baseYaml, files.get('compose.services.yaml')!));
   return files;
 }
 
@@ -77,13 +81,15 @@ export function readInputs(root: string): Inputs {
     declarations: readDeclarationFiles(root),
     maxConnections: readMaxConnections(root),
     readFile: (path) => readFileSync(join(root, path), 'utf8'),
+    baseYaml: existsSync(join(root, 'compose.base.yaml')) ? readFileSync(join(root, 'compose.base.yaml'), 'utf8') : undefined,
   };
 }
 
 function writeAtomic(path: string, content: string): void {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.tmp-${process.pid}`;
-  writeFileSync(tmp, content);
+  // A generated shell script (kafka/init.sh) is committed 100755, like every script the stack runs (spike X-exec).
+  writeFileSync(tmp, content, { mode: path.endsWith('.sh') ? 0o755 : 0o644 });
   renameSync(tmp, path);
 }
 

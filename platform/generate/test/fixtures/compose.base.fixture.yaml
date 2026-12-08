@@ -27,6 +27,10 @@ services:
     image: keycloak-init-standin
     networks: [idp]
     restart: "no"
+  keycloak-init-check:
+    image: keycloak-init-check-standin
+    networks: [idp]
+    restart: "no"
   kong:
     image: kong-standin
     networks: [edge, services]

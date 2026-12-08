@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# docker compose with the platform's files and the config-hash variables (plan 03-13, E06 CP-2).
+# compose.base.yaml labels each service that bind-mounts config with ${<X>_HASH:?use scripts/compose},
+# so a bare `docker compose` fails instead of recreating Postgres or Kafka, and a changed file
+# recreates only the containers that mount it. Reloaded mounts are listed in platform/hash-exempt.txt.
+#   scripts/compose <args>     docker compose -f compose.base.yaml [-f compose.services.yaml] <args>
+#   . scripts/compose          only export the variables (scripts/up, scripts/down, spike/lib.sh)
+_compose_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+
+# <variable> <path>...: sha256 over every file under the paths, by name and content.
+_compose_hashes='
+KONG_HASH kong/kong.yaml
+POSTGRES_HASH pg/pg_hba.conf
+PG_INIT_HASH pg
+KAFKA_HASH kafka
+CONNECT_HASH connect
+KEYCLOAK_INIT_HASH keycloak
+KEYCLOAK_INIT_CHECK_HASH keycloak/init deploy/tenants.yaml
+OTEL_COLLECTOR_HASH otel/collector.yaml
+OTEL_HOSTMETRICS_HASH otel/hostmetrics.yaml
+FGA_INIT_HASH fga
+'
+while read -r _var _paths; do
+  [ -n "$_var" ] || continue
+  # shellcheck disable=SC2086 # the paths are a word list
+  export "$_var=$(cd "$_compose_root" && find $_paths -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-64)"
+done <<< "$_compose_hashes"
+unset _var _paths _compose_hashes
+
+# The signed init image fga-init and the connector containers run (plans 04-04, 05-18), from its pin unless set.
+if [ -z "${IMAGE_INIT:-}" ] && [ -f "$_compose_root/platform/images/init/pin.env" ]; then
+  IMAGE_INIT=$(sed -n 's/^IMAGE_INIT=//p' "$_compose_root/platform/images/init/pin.env")
+  export IMAGE_INIT
+fi
+
+if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
+  unset _compose_root
+  return 0
+fi
+
+set -Eeuo pipefail
+cd "$_compose_root"
+
+files=(-f compose.base.yaml)
+# The same rule as scripts/up: the generated services file needs built images.
+[ -f compose.services.yaml ] && [ -n "${IMAGE_EDGE_AUTH:-}" ] && files+=(-f compose.services.yaml)
+exec docker compose "${files[@]}" "$@"

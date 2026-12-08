@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Remove every container, network and volume scripts/up made (and the test overlay's, if any).
+# Secret files in ./secrets are kept; delete the folder by hand to start from nothing.
+set -Eeuo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# The config-hash variables compose.base.yaml requires (plan 03-13).
+. scripts/compose
+files=(-f compose.base.yaml)
+# The generated services file needs built images, so it is used only when IMAGE_EDGE_AUTH names one.
+[ -f compose.services.yaml ] && [ -n "${IMAGE_EDGE_AUTH:-}" ] && files+=(-f compose.services.yaml)
+# The test overlay's edge-auth stub and the generated edge-auth cannot be loaded together (newer Compose refuses the
+# merged security_opt), and the overlay declares no volumes, so --remove-orphans removes its containers either way.
+[ "${#files[@]}" -gt 2 ] || files+=(-f spike/compose.spike.yaml)
+docker compose "${files[@]}" down --volumes --remove-orphans
