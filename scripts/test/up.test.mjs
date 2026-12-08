@@ -65,6 +65,10 @@ function host({ marked = true, release = {}, env: dotenv } = {}) {
     'case "$*" in',
     '  "compose version --short") echo 9.9.9 ;;',
     '  *" ps -a -q "*) echo c0ffee ;;',
+    '  *" ps -q otel-collector-health") echo side ;;',
+    '  *" ps -q otel-collector") echo coll ;;',
+    '  "inspect -f {{.State.StartedAt}} side") echo "${SIDE_STARTED:-2026-01-01T00:00:01Z}" ;;',
+    '  "inspect -f {{.State.StartedAt}} coll") echo 2026-01-01T00:00:00.5Z ;;',
     '  "wait "*) echo 0 ;;',
     'esac',
     'exit 0',
@@ -189,4 +193,16 @@ test('without the marker, nothing is checked: a dirty tree and any images come u
   assert.equal(r.status, 0, r.stderr);
   assert.ok(r.calls.some((c) => / up -d --wait /.test(c)));
   rmSync(h.dir, { recursive: true, force: true });
+});
+
+test('a Collector health sidecar started before its Collector is restarted, so it joins the Collector\'s namespace', () => {
+  const restarts = (r) => r.calls.filter((c) => c.startsWith('docker restart'));
+  const fresh = up(host({ marked: false }));
+  assert.equal(fresh.status, 0, fresh.stderr);
+  assert.deepEqual(restarts(fresh), [], fresh.calls.join('\n'));
+  const stale = up(host({ marked: false }), [], { SIDE_STARTED: '2026-01-01T00:00:00.25Z' });
+  assert.equal(stale.status, 0, stale.stderr);
+  assert.deepEqual(restarts(stale), ['docker restart side'], stale.calls.join('\n'));
+  const last = (r, p) => r.calls.findLastIndex((c) => p.test(c));
+  assert.ok(last(stale, /^docker restart/) < last(stale, / up -d --wait --wait-timeout 600/), stale.calls.join('\n'));
 });
