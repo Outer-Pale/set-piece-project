@@ -4,8 +4,9 @@
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 files=(-f compose.base.yaml)
-# Stopgap until Phase 2's 02-21/02-22: the generated services file needs built images, so it is
-# used only when IMAGE_EDGE_AUTH names one.
+# Stopgap until Phase 2's 02-21/02-22: the generated services file needs built images and
+# keycloak-init, which 02-21 adds, so it is left out unless IMAGE_EDGE_AUTH is set. Setting it
+# before 02-21 lands makes Compose refuse the file set.
 [ -f compose.services.yaml ] && [ -n "${IMAGE_EDGE_AUTH:-}" ] && files+=(-f compose.services.yaml)
 files+=(-f spike/compose.spike.yaml)
 docker compose "${files[@]}" down --volumes --remove-orphans
