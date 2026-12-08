@@ -13,7 +13,7 @@ key-files:
     - .github/workflows/services.yml
     - .github/workflows/lockfile.yml
   modified: []
-status: partial
+status: complete
 actuals:
   tokens: 6000
   tasks: 1
@@ -94,3 +94,15 @@ None.
 ## Self-Check: PASSED
 
 `.github/workflows/services.yml` and `.github/workflows/lockfile.yml` exist; commits `7934ffc` and `fa96e60` are on `origin/claude/out-195-phase-2`.
+
+## Resumed 7 Dec 2026: Task 3 done
+
+The D-13 grant, the chassis tags and the move to chassis 0.1.11 are in, so Task 3 ran.
+
+- Green run: `services` run 47931238578 (push) and 47931254526 (pull_request) on `68d8b30` are `success`. Jobs `install`, `changed`, `checks (sample)`, `checks (edge-auth)` and `contract-gates (sample|edge-auth)` (`verify`, `check-test`, `contract`, `image`) all passed; `release` was skipped as expected off main. The workflow now pins `release.yml@v0.1.9` and the eight packages at 0.1.11 (commits `0ae11b3`, `966f4e2`), not `v0.1.3` as Task 1 wrote.
+- `pnpm-lock.yaml` is resolved from GitHub Packages by `lockfile.yml` (commits `24e0241`, `a2c8709`, `f1d52c8`, `aedd7e5`).
+- Red proofs, pushed one commit at a time to the throwaway branch `claude/project-thread-1zgiq1` (never merged; the branch was reset to the phase head afterwards instead of deleted):
+  1. `version` in `contracts/sample/openapi.yaml` changed (`cfa9dde`): https://github.com/Outer-Pale/set-piece-project/actions/runs/47932729823 failed at `checks (sample)` step "Committed declarations.json and openapi.yaml are what the service exports", and at the chassis gate "Gate 1, export and diff".
+  2. `timeoutMs` in `contracts/sample/declarations.json` changed (`18dee0b`): https://github.com/Outer-Pale/set-piece-project/actions/runs/47932746352 failed at the same two steps.
+  3. One byte of `platform/generate/schema/declarations.v1.json` changed, a space to a tab, still valid JSON (`1109479`): https://github.com/Outer-Pale/set-piece-project/actions/runs/47932780288 failed at "Vendored declarations schema equals the installed chassis-core's" in both `checks` jobs, and nowhere else.
+- The risk seen in Task 1 (`release.yml` needing a root `check` script) was resolved by calling `release.yml@v0.1.9` with the service's directory (`966f4e2`).

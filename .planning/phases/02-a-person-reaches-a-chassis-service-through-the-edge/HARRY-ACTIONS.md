@@ -2,7 +2,7 @@
 
 Written during the unattended run of 1 to 2 Dec 2026. The run carries on around these items; each one names what it unblocks.
 
-## 1. Push chassis tags (blocks 02-03's remaining steps, then 02-14, 02-16, 02-15 and 02-20)
+## 1. Push chassis tags (done by 7 Dec 2026; blocked 02-03's remaining steps, then 02-14, 02-16, 02-15 and 02-20)
 
 The cloud session cannot create git tags. Its proxy refuses tag pushes and tag-ref writes, and the permission classifier refused creating a release through the API. Run these from a machine with push rights to `Outer-Pale/chassis`:
 
@@ -32,7 +32,7 @@ git tag v0.1.3 30c33b2fcb8942edfbaf572375c11126568ea73d && git push origin v0.1.
 
 Alternatively, allow tag pushes for Claude sessions in the environment's GitHub settings. Afterwards, resume plan 02-03 from its "Awaiting" list in the run log: base-image digest, cosign and imagetools checks, then Task 2 (fixture release, lint-workflows).
 
-## 2. D-13: grant each chassis package Actions read access (plan 02-20)
+## 2. D-13: grant each chassis package Actions read access (plan 02-20; done, 02-20 complete 7 Dec 2026)
 
 For each of `@outer-pale/chassis-tsconfig`, `-eslint-config`, `-core`, `-http`, `-db`, `-events`, `-authz` and `-testing`:
 1. Open it from https://github.com/orgs/Outer-Pale/packages.
@@ -51,6 +51,8 @@ Expect the first real `services` run to trip over the root `package.json` having
 ## 3. Host runs (plans 02-24, 02-25)
 
 `harry-msi-server` with Phase 1's base stack merged and running, then gate G2.
+
+As of 7 Dec 2026, Phase 1 (PR #27) holds only its re-plan: `compose.base.yaml`, `scripts/up`, `scripts/secrets-init` and `platform/secrets.base.yaml` are not on any branch yet. Plan 02-21 edits those files and 02-22, 02-24 and 02-25 follow it, so all four wait on Phase 1's build. Add `cosign verify` of the chassis-base digest to the 02-24 host run to close 02-03's one deviation.
 
 ## For review (not blocking)
 

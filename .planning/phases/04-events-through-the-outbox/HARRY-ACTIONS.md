@@ -66,6 +66,14 @@ Review items raised during execution:
   - `failed-task-restarted-by-up` assumes Debezium's task goes FAILED when its login is revoked and that `scripts/up` (Phase 1) re-runs the connector containers.
   - The `ci`-project files run on the host through the same glob; their socket `psql` as `sample_owner` may not work against the real Postgres.
   - The poison test waits out the 5-attempt retry schedule (up to about 3 minutes, test timeout 420 s); the process-killer test waits for two container restarts. The slot runbook test recreates the real Postgres with the 64MB override, so run it when nothing else needs the stack.
+- Checked against Phase 1's built stack on 8 Dec 2026 (branch `claude/out-194-phase-1` after PR #31; not yet on this branch). For plan 04-29 Task 1:
+  - Phase 1 has no `scripts/compose`. `scripts/chain-check` defaults `COMPOSE` to it, and `scripts/slot-recovery` and 04-28's tests call it. Either add the wrapper (Compose with `compose.base.yaml` plus `compose.services.yaml` when present, as `scripts/up` builds its file list) or set `COMPOSE`.
+  - The observability container is `otel-lgtm`, not `lgtm`, and only Grafana's port 3000 is published (on 127.0.0.1). Set the `CHAIN_LOGS_CONTAINER` and `CHAIN_TRACES_CONTAINER` defaults to `otel-lgtm` and query Loki and Tempo from inside it.
+  - Phase 1's `kafka-init` runs `/kafka-setpiece/init.base.sh` (`./kafka` mounted read-only there), which writes the admin config to `/tmp/admin.properties` and does not run the generated `kafka/init.sh`. The generated script defaults `ADMIN_CONFIG` to `/etc/kafka/admin.properties` and the generated Compose file mounts it at `/kafka/init.sh`. Since `./kafka` is already mounted there, `init.base.sh` can run the generated script as `/kafka-setpiece/init.sh` with `ADMIN_CONFIG=/tmp/admin.properties`.
+  - Matches: `connect-producer` already has Write and Describe on the `ev.`, `audit.` and `cmd.` prefixes; Kafka tools are in `/opt/kafka/bin`.
+  - Secret names differ: Phase 1's Compose secrets use underscores (`kafka_admin`, `kafka_connect_producer`, `kafka_svc_spike`), while `scripts/kafka-secrets.mjs` writes `svc-<name>` and `compose.services.yaml` references `svc-sample` and `svc-sample-sink`. Pick one form when the files meet.
+  - Phase 1's `scripts/secrets-init` does not call `scripts/kafka-secrets.mjs` or `scripts/db-secrets.mjs` yet.
+  - A trial merge of that branch into this one conflicts in `.gitignore`, `.planning/ROADMAP.md`, `.planning/STATE.md`, `.planning/state.json`, `keycloak/realm.json` and `kong/kong.yaml`. The last two are Phase 2's 02-21 reconcile, so this plan follows Phase 2 and 3 up the stack rather than merging Phase 1 directly.
 - Plan 04-24: check that `/tmp` is writable in the hardened `sample` container (the `/tmp/faults-off` switch), else add a tmpfs.
 - Plan 04-23: the `sample` image build with template v4 has not been run in Docker.
 
