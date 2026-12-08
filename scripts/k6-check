@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# K-6 repeated from a real migrate container (plan 03-14; E06 spec K6-1; CONTEXT D-23). Plan 03-21 runs it on
+# harry-msi-server. For each <svc>-migrate in compose.services.yaml it starts a real one-shot, with node taken
+# from the image's own entrypoint, and probes Kafka Connect's REST port 8083 by name and by IP: every probe must
+# be refused. A positive control against postgres:5432 must connect, or the check fails (T-03-55).
+set -euo pipefail
+
+usage() {
+  cat <<'EOF2'
+Usage: scripts/k6-check <subcommand>
+
+Subcommands:
+  run   probe Connect (8083) by name and by IP from every <svc>-migrate; require postgres:5432 to connect
+  list  print the <svc>-migrate services found in compose.services.yaml
+
+Environment (defaults in brackets):
+  COMPOSE        the Compose wrapper [scripts/compose]
+  SERVICES_FILE  the generated service entries [compose.services.yaml]
+  CONNECT_SERVICE  Connect's Compose service name [connect]
+  DATA_NETWORK_SUFFIX  suffix of the project's data network name [_data]
+EOF2
+}
+
+case "${1:-}" in
+  -h | --help | help | "")
+    usage
+    exit 0
+    ;;
+  run | list) ;;
+  *)
+    usage >&2
+    exit 2
+    ;;
+esac
+sub=$1
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# Phase 1's names: the service `connect` and the network `data`, so `setpiece_data` (design-checkpoint 4.12).
+compose=${COMPOSE:-$root/scripts/compose}
+services_file=${SERVICES_FILE:-$root/compose.services.yaml}
+connect=${CONNECT_SERVICE:-connect}
+data_suffix=${DATA_NETWORK_SUFFIX:-_data}
+
+[ -r "$services_file" ] || { echo "FAIL setup: cannot read $services_file" >&2; exit 2; }
+migrates=$(grep -oE '^  [a-z0-9-]+-migrate:' "$services_file" | tr -d ' :' || true)
+
+if [ "$sub" = list ]; then
+  echo "$migrates"
+  exit 0
+fi
+
+for tool in docker jq; do
+  command -v "$tool" >/dev/null || { echo "FAIL setup: $tool is required" >&2; exit 2; }
+done
+[ -x "$compose" ] || { echo "FAIL setup: $compose is not executable (set COMPOSE)" >&2; exit 2; }
+[ -n "$migrates" ] || { echo "FAIL setup: no <svc>-migrate in $services_file" >&2; exit 2; }
+
+failed=0
+pass() { echo "PASS $1"; }
+fail() { echo "FAIL $1: $2" >&2; failed=1; }
+
+# The probe from the E06 spec: exit 0 when no connection opens (timeout or error), exit 1 when one does.
+refused_probe="const s=require('node:net').connect({host:process.argv[1],port:8083,timeout:3000});s.on('connect',()=>process.exit(1));s.on('timeout',()=>process.exit(0));s.on('error',()=>process.exit(0))"
+# The positive control, inverted: exit 0 only when the connection opens.
+control_probe="const s=require('node:net').connect({host:process.argv[1],port:5432,timeout:3000});s.on('connect',()=>process.exit(0));s.on('timeout',()=>process.exit(1));s.on('error',()=>process.exit(1))"
+
+connect_cid=$("$compose" ps -q "$connect" | head -n 1)
+[ -n "$connect_cid" ] || { echo "FAIL setup: no running $connect container" >&2; exit 2; }
+connect_ip=$(docker inspect "$connect_cid" | jq -er --arg s "$data_suffix" \
+  '.[0].NetworkSettings.Networks | to_entries[] | select(.key | endswith($s)) | .value.IPAddress' | head -n 1)
+[ -n "$connect_ip" ] || { echo "FAIL setup: $connect has no address on a network ending $data_suffix" >&2; exit 2; }
+
+for svc in $migrates; do
+  # The node path comes from the image's own entrypoint, not from a guess (distroless has no shell or PATH).
+  image=$("$compose" config --format json | jq -er --arg s "$svc" '.services[$s].image')
+  node=$(docker image inspect --format '{{json .Config.Entrypoint}}' "$image" | jq -er '.[0]')
+  probe() { # <host> <script>
+    "$compose" run --rm --no-deps --entrypoint "$node" "$svc" -e "$2" "$1" >/dev/null 2>&1
+  }
+  for target in "$connect" "$connect_ip"; do
+    if probe "$target" "$refused_probe"; then
+      pass "$svc cannot reach Connect 8083 at $target"
+    else
+      fail "$svc" "opened a connection to Connect 8083 at $target"
+    fi
+  done
+  if probe postgres "$control_probe"; then
+    pass "$svc control: postgres:5432 connects (the probe can connect)"
+  else
+    fail "$svc control" "postgres:5432 did not connect, so the refusals above prove nothing"
+  fi
+done
+exit "$failed"

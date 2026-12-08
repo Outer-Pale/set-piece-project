@@ -1,14 +1,23 @@
-import { type ChildProcess, spawn } from "node:child_process";
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { fileURLToPath } from "node:url";
-import { mintAccessToken, mintInternalToken, startTestJwks, type TestJwks } from "@outer-pale/chassis-testing";
+import {
+  mintAccessToken,
+  mintInternalToken,
+  startTestJwks,
+  startTestPostgres,
+  type TestJwks,
+  type TestPostgres,
+} from "@outer-pale/chassis-testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 // Two real processes, no Kong: edge-auth mints, sample verifies with keys it fetches from edge-auth's JWKS URL.
 // Neither service's source is imported (ADR 0002): each is started from its own entry file.
+// sample needs its database (Phase 3): a postgres:18 Testcontainer, migrated by `chassis migrate` in sample's folder.
+// Both read the password from /run/secrets/chassis/db-password, which the CI step writes (test-password).
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const ROOT = here("../../");
 const WORK = `${ROOT}.work/e2e/`;
@@ -66,6 +75,7 @@ async function stop(p: Proc | undefined): Promise<void> {
 
 describe("edge-auth to sample, two processes", () => {
   let keycloak: TestJwks;
+  let pg: TestPostgres;
   let edge: Proc;
   let sample: Proc;
   let sampleOtherIssuer: Proc;
@@ -90,6 +100,14 @@ describe("edge-auth to sample, two processes", () => {
     const keyPath = `${WORK}edge_auth_signing_key`;
     writeFileSync(keyPath, generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }) as string);
     keycloak = await startTestJwks({ alg: "RS256" });
+    pg = await startTestPostgres({ services: ["sample"] });
+    const dbEnv = { DB__HOST: pg.host, DB__PORT: String(pg.port) };
+    const migrated = spawnSync("pnpm", ["exec", "chassis", "migrate"], {
+      cwd: `${ROOT}services/sample`,
+      env: { ...process.env, ...dbEnv },
+      encoding: "utf8",
+    });
+    if (migrated.status !== 0) throw new Error(`chassis migrate failed:\n${migrated.stdout}${migrated.stderr}`);
 
     edge = await startService("edge-auth", ["--signing-key-path", keyPath], {
       KEYCLOAK_JWKS_URL: keycloak.url,
@@ -101,15 +119,16 @@ describe("edge-auth to sample, two processes", () => {
     const recorderPort = await startRecorder(edge.port);
     const jwksUrl = `http://127.0.0.1:${recorderPort}/.well-known/jwks.json`;
     // The issuer is the configured name, not the address (D-06).
-    sample = await startService("sample", [], { AUTH__JWKS_URL: jwksUrl, AUTH__ISSUER: EDGE_ISSUER });
-    sampleOtherIssuer = await startService("sample", [], { AUTH__JWKS_URL: jwksUrl, AUTH__ISSUER: "http://elsewhere:8080" });
-  }, 90_000);
+    sample = await startService("sample", [], { ...dbEnv, AUTH__JWKS_URL: jwksUrl, AUTH__ISSUER: EDGE_ISSUER });
+    sampleOtherIssuer = await startService("sample", [], { ...dbEnv, AUTH__JWKS_URL: jwksUrl, AUTH__ISSUER: "http://elsewhere:8080" });
+  }, 240_000);
 
   afterAll(async () => {
     await Promise.all([stop(sample), stop(sampleOtherIssuer), stop(edge)]);
     recorder?.close();
     await keycloak?.close();
-  });
+    await pg?.stop();
+  }, 60_000);
 
   const personToken = () =>
     mintAccessToken({
@@ -136,16 +155,17 @@ describe("edge-auth to sample, two processes", () => {
   }
 
   const callSample = (proc: Proc, token: string, budget = "15000") =>
-    fetch(`http://127.0.0.1:${proc.port}/v1/examples/42`, {
+    fetch(`http://127.0.0.1:${proc.port}/v1/examples`, {
       headers: { "x-chassis-internal-token": token, "x-chassis-budget-ms": budget },
     });
 
   it("a token minted by edge-auth reaches sample, which fetched its keys from edge-auth", async () => {
     recorderPaths = [];
-    const h = await authorize("GET /v1/examples/{id}", "/v1/examples/42");
+    // The tenant's list, empty on a fresh database: the token was accepted and the tenant-scoped query ran.
+    const h = await authorize("GET /v1/examples", "/v1/examples");
     const res = await callSample(sample, h.get("x-chassis-internal-token") as string, h.get("x-chassis-budget-ms") as string);
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ id: "42", tenant: DEV_TENANT_ID });
+    expect(await res.json()).toEqual([]);
     expect(recorderPaths).toContain("/.well-known/jwks.json");
   });
 
@@ -169,7 +189,7 @@ describe("edge-auth to sample, two processes", () => {
   });
 
   it("a sample configured for another issuer refuses edge-auth's token with 401", async () => {
-    const h = await authorize("GET /v1/examples/{id}", "/v1/examples/42");
+    const h = await authorize("GET /v1/examples", "/v1/examples");
     const res = await callSample(sampleOtherIssuer, h.get("x-chassis-internal-token") as string);
     expect(res.status).toBe(401);
   });

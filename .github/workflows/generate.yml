@@ -20,5 +20,7 @@ jobs:
           node-version-file: .node-version
       - run: pnpm --dir platform/generate install --frozen-lockfile
       - run: pnpm --dir platform/generate test
+      - run: pnpm --dir platform/generate test:db
+      - run: node --test scripts/test/
       - run: pnpm platform:generate --check
       - run: git status --porcelain && git diff --stat && test -z "$(git status --porcelain)"

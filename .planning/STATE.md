@@ -1,14 +1,14 @@
 ---
 gsd_state_version: "1.0"
 milestone: v1.0
-current_phase: 2
-current_phase_name: A person reaches a chassis service through the edge
+current_phase: 3
+current_phase_name: Tenant-scoped data
 status: executing
 stopped_at: Phase 3 context gathered
-last_updated: "2026-12-01T04:23:24.344Z"
+last_updated: "2026-12-01T05:07:14.784Z"
 last_activity: 2026-12-01
-last_activity_desc: Phase 2 execution started
-state_head: b9721ef470878a21ef617748657f87afaed5809a
+last_activity_desc: Phase 3 execution started
+state_head: a839d474d0306977bc93b5faafbaa9e1b1797825
 progress:
   total_phases: 7
   completed_phases: 0
@@ -24,14 +24,14 @@ milestone_name: Walking skeleton
 See: .planning/PROJECT.md (updated 2026-12-01)
 
 **Core value:** Services run on one host from a clean checkout, with identity, data, events and permissions proven end to end.
-**Current focus:** Phase 2 — A person reaches a chassis service through the edge
+**Current focus:** Phase 3 — Tenant-scoped data
 
 ## Current Position
 
-Phase: 2 (A person reaches a chassis service through the edge) — EXECUTING
-Plan: 1 of 31
-Status: Executing Phase 2
-Last activity: 2026-12-01 — Phase 2 execution started
+Phase: 3 (Tenant-scoped data) — EXECUTING
+Plan: 1 of 22
+Status: Executing Phase 3
+Last activity: 2026-12-01 — Phase 3 execution started
 
 Progress: [░░░░░░░░░░] 0%
 

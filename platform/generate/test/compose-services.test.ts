@@ -1,0 +1,117 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parse } from 'yaml';
+import { describe, expect, it } from 'vitest';
+import { buildCompose } from '../compose.ts';
+import { loadDeclarations } from '../inputs.ts';
+
+const here = import.meta.dirname;
+const fixture = (n: string) => ({ path: `${n}.json`, text: readFileSync(join(here, `fixtures/compose-db/${n}.json`), 'utf8') });
+const load = (...names: string[]) => loadDeclarations(names.map(fixture));
+const files: Record<string, string> = {
+  'deploy/tenants.yaml': 'tenants: []\n',
+  'edge-auth/clients.json': '{"routes":{}}\n',
+  'kong/kong.yaml': '_format_version: "3.0"\n',
+  'pg/init.sql': 'select 1;\n',
+};
+const read = (over: Record<string, string> = {}) => (p: string) => ({ ...files, ...over })[p]!;
+const build = (names: string[], over: Record<string, string> = {}) => parse(buildCompose(load(...names), read(over)));
+
+describe('tracer: a database service gets its migrate container and waits for it (CP-1, D-09, D-12)', () => {
+  const doc = build(['sample']);
+  it('makes sample depend on sample-migrate completing successfully', () => {
+    expect(doc.services.sample.depends_on['sample-migrate'].condition).toBe('service_completed_successfully');
+  });
+  it('gives sample-migrate only the owner secret, at the one db-password path', () => {
+    expect(doc.services['sample-migrate'].secrets).toEqual([
+      { source: 'sample_owner', target: '/run/secrets/chassis/db-password' },
+    ]);
+  });
+});
+
+const all = ['edge-auth', 'sample', 'sample-peer'];
+const sources = (s: { secrets?: { source: string }[] }) => (s.secrets ?? []).map((x) => x.source);
+
+describe('pg-init-services and the migrate containers', () => {
+  const doc = build(all);
+  const names = Object.keys(doc.services);
+  it('makes one pg-init-services and a migrate per database service, none for edge-auth', () => {
+    expect(names.filter((n) => n === 'pg-init-services')).toHaveLength(1);
+    expect(names).toContain('sample-migrate');
+    expect(names).toContain('sample-peer-migrate');
+    expect(names).not.toContain('edge-auth-migrate');
+  });
+  it('runs init.sql as the superuser from a mounted password file, never a literal (T-03-43)', () => {
+    const p = doc.services['pg-init-services'];
+    expect(p.image).toMatch(/^postgres@sha256:[0-9a-f]{64}$/);
+    expect(p.restart).toBe('no');
+    expect(p.entrypoint).toEqual(['sh', '-c']);
+    expect(p.command[0]).toContain('-v ON_ERROR_STOP=1 -h postgres -U postgres -f /pg/init.sql');
+    expect(p.command[0]).toContain('/run/secrets/postgres_password');
+    expect(p.environment).toBeUndefined();
+    expect(p.depends_on).toEqual({ postgres: { condition: 'service_healthy' } });
+    expect(p.volumes).toEqual([{ type: 'bind', source: './pg/init.sql', target: '/pg/init.sql', read_only: true }]);
+  });
+  it('mounts every verifier under /run/secrets/pg-init and the superuser secret', () => {
+    const s = doc.services['pg-init-services'].secrets;
+    expect(s).toContain('postgres_password');
+    expect(s).toContainEqual({ source: 'sample_peer_owner_scram', target: '/run/secrets/pg-init/sample_peer_owner.scram' });
+    expect(s.filter((x: unknown) => typeof x === 'object')).toHaveLength(6);
+  });
+  it('hardens each one-shot like a service, with no healthcheck (4.12b, T-03-41)', () => {
+    for (const n of ['pg-init-services', 'sample-migrate', 'sample-peer-migrate']) {
+      const s = doc.services[n];
+      expect(s.cap_drop).toEqual(['ALL']);
+      expect(s.security_opt).toEqual(['no-new-privileges:true']);
+      expect(s.user).toBe('65532:65532');
+      expect(s.read_only).toBe(true);
+      expect(s.tmpfs).toEqual(['/tmp']);
+      expect(s.mem_limit).toBeTruthy();
+      expect(s.pids_limit).toBeGreaterThan(0);
+      expect(s.restart).toBe('no');
+      expect(s.healthcheck).toBeUndefined();
+    }
+  });
+  it('runs chassis migrate from the service image and waits for pg-init-services (D-09)', () => {
+    const m = doc.services['sample-migrate'];
+    expect(m.image).toBe('${IMAGE_SAMPLE:?}');
+    expect(m.entrypoint).toEqual(['/nodejs/bin/node']);
+    expect(m.command.slice(1, 3)).toEqual(['migrate', '--service']);
+    expect(m.depends_on).toEqual({ 'pg-init-services': { condition: 'service_completed_successfully' } });
+  });
+  it('keeps every generated container off the data network and defines no base service (CP-1)', () => {
+    for (const s of Object.values<{ networks?: string[] }>(doc.services)) expect(s.networks ?? []).not.toContain('data');
+    for (const n of ['postgres', 'openfga', 'pg-init']) expect(names).not.toContain(n);
+  });
+  it('mounts the owner password only in <svc>-migrate and the app password only in the service (PG-6)', () => {
+    for (const [name, db] of [['sample', 'sample'], ['sample-peer', 'sample_peer']] as const) {
+      for (const n of names.filter((x) => x !== `${name}-migrate` && x !== 'pg-init-services')) {
+        expect(sources(doc.services[n])).not.toContain(`${db}_owner`);
+      }
+      expect(sources(doc.services[`${name}-migrate`])).toEqual([`${db}_owner`]);
+      expect(sources(doc.services[name])).toEqual([`${db}_app`]);
+      expect(doc.services[name].secrets[0].target).toBe('/run/secrets/chassis/db-password');
+    }
+  });
+  it('mounts no verifier in any container built from a service image (PG-6)', () => {
+    for (const [n, s] of Object.entries<{ image?: string; secrets?: { source: string }[] }>(doc.services)) {
+      if (n === 'pg-init-services' || !s.image?.startsWith('${IMAGE_')) continue;
+      expect(sources(s).filter((x) => x.endsWith('_scram'))).toEqual([]);
+    }
+  });
+  it('defines a top-level secret file for every per-database secret it mounts', () => {
+    expect(doc.secrets.sample_owner).toEqual({ file: './secrets/sample_owner' });
+    expect(doc.secrets.sample_peer_app_scram).toEqual({ file: './secrets/sample_peer_app.scram' });
+    expect(doc.secrets.postgres_password).toBeUndefined();
+  });
+  it('labels pg-init-services with the sha256 of pg/init.sql (CP-2, D-14)', () => {
+    const label = doc.services['pg-init-services'].labels['setpiece.config-hash'];
+    expect(label).toMatch(/^[0-9a-f]{64}$/);
+    expect(build(all, { 'pg/init.sql': 'select 2;\n' }).services['pg-init-services'].labels['setpiece.config-hash']).not.toBe(label);
+  });
+  it('adds nothing for a fleet with no database', () => {
+    const d = build(['edge-auth']);
+    expect(Object.keys(d.services)).toEqual(['edge-auth', 'kong']);
+    expect(d.secrets).toBeUndefined();
+  });
+});

@@ -15,10 +15,24 @@ jobs:
       # Dummy values: `config` only needs the variables to be set.
       IMAGE_SAMPLE: example.invalid/sample:0
       IMAGE_EDGE_AUTH: example.invalid/edge-auth:0
+      IMAGE_SAMPLE_PEER: example.invalid/sample-peer:0
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      # Plan 03-13 (E06 CP-2): without scripts/compose's hash variables the base file must not load,
+      # so a bare `docker compose up` cannot recreate Postgres or Kafka.
+      - name: a bare config of compose.base.yaml fails
+        run: |
+          if docker compose --project-directory . -f compose.base.yaml config --quiet 2> .bare.err; then
+            echo "::error::compose.base.yaml loads without the hash variables"; exit 1
+          fi
+          grep 'use scripts/compose' .bare.err
+      # The generator's tests (generate workflow) check that every hashed mount has its label.
+      - name: export the hash variables, as scripts/compose does
+        run: |
+          . scripts/compose
+          env | grep -E '^[A-Z0-9_]+_HASH=' >> "$GITHUB_ENV"
       # Plan 02-21: the real base file (the generator's unit tests keep the fixture).
       - name: docker compose config on the committed and the golden file
         run: |
@@ -51,10 +65,41 @@ jobs:
               and (($s.tmpfs | length) > 0)
               and ($s.mem_limit != null)
               and ($s.pids_limit != null)
-              and ($s.stop_grace_period == "30s")
-              and ($s.healthcheck.test[0] == "CMD")
               and ($s.logging.driver == "fluentd")
               and ($s.logging.options.mode == "non-blocking")
             ' .compose.json > /dev/null || { echo "hardening check failed for $n"; exit 1; }
+            # A one-shot (restart "no": pg-init-services, <svc>-migrate) has no health check and no drain to wait for.
+            jq -e --arg n "$n" '
+              .services[$n] as $s
+              | if $s.restart == "no" then ($s.healthcheck == null)
+                else ($s.stop_grace_period == "30s") and ($s.healthcheck.test[0] == "CMD") end
+            ' .compose.json > /dev/null || { echo "lifecycle check failed for $n"; exit 1; }
             echo "hardening ok: $n"
           done
+      - name: no generated container joins the data network (CP-1)
+        run: |
+          BASE=platform/generate/test/fixtures/compose.base.fixture.yaml
+          F=platform/generate/test/golden/compose.services.yaml
+          docker compose --project-directory . -f "$BASE" -f "$F" config --format json > .compose.json
+          names=$(grep -E '^  [a-z][a-z0-9-]*:$' "$F" | tr -d ' :' | grep -vx kong)
+          test -n "$names"
+          for n in $names; do
+            jq -e --arg n "$n" '(.services[$n].networks // {}) | has("data") | not' .compose.json > /dev/null \
+              || { echo "$n joins the data network"; exit 1; }
+            echo "data network ok: $n"
+          done
+          # The services the generated file defines must not redefine the base file's database services.
+          for n in postgres openfga pg-init; do
+            ! grep -qE "^  $n:" "$F" || { echo "generated file defines $n"; exit 1; }
+          done
+      - name: no pooler image anywhere in the merged config (DB-4)
+        run: |
+          BASE=platform/generate/test/fixtures/compose.base.fixture.yaml
+          F=platform/generate/test/golden/compose.services.yaml
+          docker compose --project-directory . -f "$BASE" -f "$F" config --format json > .compose.json
+          images=$(jq -r '.services[].image // empty' .compose.json)
+          test -n "$images"
+          if echo "$images" | grep -iE 'pgbouncer|pgcat|odyssey'; then
+            echo "a pooler image is in the merged config (DB-4: no pooler)"; exit 1
+          fi
+          echo "no pooler image among $(echo "$images" | wc -l) images"

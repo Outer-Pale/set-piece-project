@@ -1,16 +1,19 @@
 import { readFileSync, writeFileSync, renameSync, existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { parse } from 'yaml';
 import { emitJson } from './emit.ts';
 import { buildClients } from './clients.ts';
 import { buildCompose } from './compose.ts';
 import { loadDeclarations, readDeclarationFiles, type DeclarationsFile } from './inputs.ts';
 import { buildKong } from './kong.ts';
+import { DEFAULT_MAX_CONNECTIONS } from './platform-services.ts';
+import { buildHba, buildInitSql, checkPoolSum } from './pg.ts';
 import { buildRealm, buildTestRealm } from './realm.ts';
 import { buildServicesTxt } from './services-txt.ts';
 import { loadTenants } from './tenants.ts';
 
 /** `baseYaml` is compose.base.yaml; without it, platform/services.txt is not generated. */
-export type Inputs = { tenantsYaml: string; declarations?: DeclarationsFile[]; baseYaml?: string };
+export type Inputs = { tenantsYaml: string; declarations?: DeclarationsFile[]; maxConnections?: number; baseYaml?: string };
 
 /** Pure: inputs in, a map of repository-relative path to file content out. */
 export function generate(inputs: Inputs): Map<string, string> {
@@ -19,6 +22,7 @@ export function generate(inputs: Inputs): Map<string, string> {
   files.set('keycloak/realm.json', emitJson(buildRealm(tenants)));
   files.set('keycloak/realm.test.json', emitJson(buildTestRealm(tenants)));
   const declarations = loadDeclarations(inputs.declarations ?? []);
+  checkPoolSum(declarations, inputs.maxConnections ?? DEFAULT_MAX_CONNECTIONS);
   files.set('kong/kong.yaml', buildKong(declarations));
   files.set('edge-auth/clients.json', buildClients(declarations));
   const readFile = (path: string): string => {
@@ -27,16 +31,33 @@ export function generate(inputs: Inputs): Map<string, string> {
     if (text === undefined) throw new Error(`compose hash input ${path} is not a known file`);
     return text;
   };
+  files.set('pg/init.sql', buildInitSql(declarations));
+  files.set('pg/hba.d/services.conf', buildHba(declarations));
   files.set('compose.services.yaml', buildCompose(declarations, readFile));
   if (inputs.baseYaml !== undefined) files.set('platform/services.txt', buildServicesTxt(inputs.baseYaml, files.get('compose.services.yaml')!));
   return files;
+}
+
+/** `-c max_connections=<n>` on the `postgres` service's command in compose.base.yaml, when there is one. */
+export function readMaxConnections(root: string): number | undefined {
+  const path = join(root, 'compose.base.yaml');
+  if (!existsSync(path)) return undefined;
+  const command = (parse(readFileSync(path, 'utf8')) as { services?: { postgres?: { command?: unknown } } } | null)
+    ?.services?.postgres?.command;
+  const words = Array.isArray(command) ? command.map(String) : typeof command === 'string' ? command.split(/\s+/) : [];
+  for (const w of words) {
+    const m = /^(?:-c\s*)?max_connections=(\d+)$/.exec(w);
+    if (m) return Number(m[1]);
+  }
+  return undefined;
 }
 
 export function readInputs(root: string): Inputs {
   return {
     tenantsYaml: readFileSync(join(root, 'deploy/tenants.yaml'), 'utf8'),
     declarations: readDeclarationFiles(root),
-    baseYaml: readFileSync(join(root, 'compose.base.yaml'), 'utf8'),
+    maxConnections: readMaxConnections(root),
+    baseYaml: existsSync(join(root, 'compose.base.yaml')) ? readFileSync(join(root, 'compose.base.yaml'), 'utf8') : undefined,
   };
 }
 

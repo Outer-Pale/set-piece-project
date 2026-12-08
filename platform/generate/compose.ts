@@ -1,6 +1,17 @@
 import { createHash } from 'node:crypto';
 import { Scalar, stringify } from 'yaml';
-import { EDGE_AUTH, PLATFORM_SERVICES, PUBLIC_URL, edgeAuthJwksUrl, type PlatformService } from './platform-services.ts';
+import { dbName } from './db-name.ts';
+import {
+  EDGE_AUTH,
+  PG_INIT_SECRETS_DIR,
+  PG_INIT_SERVICES,
+  PG_SUPERUSER_SECRET,
+  PLATFORM_SERVICES,
+  POSTGRES_IMAGE,
+  PUBLIC_URL,
+  edgeAuthJwksUrl,
+  type PlatformService,
+} from './platform-services.ts';
 import { REALM_NAME } from './realm.ts';
 import { routeKey, type Declarations } from './inputs.ts';
 
@@ -12,6 +23,11 @@ const OTLP_ENDPOINT = 'http://otel-collector:4318';
 const FLUENTD_ADDRESS = 'tcp://127.0.0.1:${FLUENT_PORT:-24224}';
 
 export const HASH_LABEL = 'setpiece.config-hash';
+
+/** D-06: one path in every container; Compose maps a different file to it in the service and in `<svc>-migrate`. */
+export const DB_PASSWORD_TARGET = `${SECRET_DIR}/db-password`;
+/** The service's own binary and entry file in the template image (02-15); `chassis migrate` imports it to read its name. */
+const CHASSIS_BIN = '/app/node_modules/@outer-pale/chassis-core/bin/chassis.js';
 
 /** sha256 over the named files' content, each preceded by its path and length so parts cannot run together. */
 function configHash(paths: string[], readFile: (path: string) => string): string {
@@ -30,6 +46,74 @@ function quoted(value: string): Scalar {
   const s = new Scalar(value);
   s.type = 'QUOTE_DOUBLE';
   return s;
+}
+
+/** The 4.12b hardening keys every generated container carries, one-shots included. */
+function hardening(memLimit: string): Record<string, unknown> {
+  return {
+    cap_drop: ['ALL'],
+    security_opt: ['no-new-privileges:true'],
+    user: quoted('65532:65532'),
+    read_only: true,
+    tmpfs: ['/tmp'],
+    mem_limit: memLimit,
+    pids_limit: 256,
+  };
+}
+
+function logging(tag: string): Record<string, unknown> {
+  return { driver: 'fluentd', options: { 'fluentd-address': FLUENTD_ADDRESS, 'fluentd-async': 'true', mode: 'non-blocking', tag } };
+}
+
+/** `<svc>-migrate` (D-09, D-12): the service's own image runs `chassis migrate` as `<db>_owner`, on services only. */
+function migrateEntry(d: Declarations): Record<string, unknown> {
+  const name = d.service.name;
+  return {
+    image: `\${${imageVar(name)}:?}`,
+    entrypoint: ['/nodejs/bin/node'],
+    command: [CHASSIS_BIN, 'migrate', '--service', '/app/src/main.ts', '--dir', '/app'],
+    restart: quoted('no'),
+    networks: ['services'],
+    depends_on: { [PG_INIT_SERVICES]: { condition: 'service_completed_successfully' } },
+    ...hardening('256m'),
+    logging: logging(`${name}-migrate`),
+    secrets: [{ source: `${dbName(name)}_owner`, target: DB_PASSWORD_TARGET }],
+  };
+}
+
+const DB_ROLES = ['owner', 'app', 'cdc'] as const;
+const INIT_SQL = 'pg/init.sql';
+
+/** Top-level secret names for one database: a password and a verifier per role. */
+const passwordSecret = (db: string, role: string): string => `${db}_${role}`;
+const verifierSecret = (db: string, role: string): string => `${db}_${role}_scram`;
+
+/**
+ * `pg-init-services` (D-11, D-14): runs the generated `pg/init.sql` as the superuser from the verifier files,
+ * on services only. It reads the superuser password from a mounted file inside `sh -c`, so no password
+ * reaches the Compose file, the environment or the process list (T-03-43). `$$` is Compose's escape for `$`.
+ */
+function pgInitEntry(databases: string[], readFile: (path: string) => string): Record<string, unknown> {
+  return {
+    image: POSTGRES_IMAGE,
+    entrypoint: ['sh', '-c'],
+    command: [
+      `PGPASSWORD="$$(cat /run/secrets/${PG_SUPERUSER_SECRET})" exec psql -v ON_ERROR_STOP=1 -h postgres -U postgres -f /pg/init.sql`,
+    ],
+    restart: quoted('no'),
+    networks: ['services'],
+    depends_on: { postgres: { condition: 'service_healthy' } },
+    ...hardening('128m'),
+    logging: logging(PG_INIT_SERVICES),
+    secrets: [
+      PG_SUPERUSER_SECRET,
+      ...databases.flatMap((db) =>
+        DB_ROLES.map((r) => ({ source: verifierSecret(db, r), target: `${PG_INIT_SECRETS_DIR}/${db}_${r}.scram` })),
+      ),
+    ],
+    volumes: [{ type: 'bind', source: './pg/init.sql', target: '/pg/init.sql', read_only: true }],
+    labels: { [HASH_LABEL]: configHash([INIT_SQL], readFile) },
+  };
 }
 
 function entry(d: Declarations, extra: PlatformService | undefined, readFile: (path: string) => string): Record<string, unknown> {
@@ -59,25 +143,20 @@ function entry(d: Declarations, extra: PlatformService | undefined, readFile: (p
       start_period: '60s',
     },
     stop_grace_period: '30s',
-    cap_drop: ['ALL'],
-    security_opt: ['no-new-privileges:true'],
-    user: quoted('65532:65532'),
-    read_only: true,
-    tmpfs: ['/tmp'],
-    mem_limit: '256m',
-    pids_limit: 256,
-    logging: {
-      driver: 'fluentd',
-      options: { 'fluentd-address': FLUENTD_ADDRESS, 'fluentd-async': 'true', mode: 'non-blocking', tag: name },
-    },
+    ...hardening('256m'),
+    logging: logging(name),
   };
-  if (d.uses.length > 0) {
-    out.depends_on = Object.fromEntries([...d.uses].sort().map((u) => [u, { condition: 'service_healthy' }]));
+  const dependsOn: Record<string, unknown> = Object.fromEntries([...d.uses].sort().map((u) => [u, { condition: 'service_healthy' }]));
+  const secrets: { source: string; target: string }[] = [...new Set([...d.secrets, ...(extra?.secrets ?? [])])]
+    .sort()
+    .map((s) => ({ source: s, target: `${SECRET_DIR}/${s}` }));
+  if (d.database) {
+    // D-06, D-09: the service waits for its migrations and holds only `<db>_app`'s password.
+    dependsOn[`${name}-migrate`] = { condition: 'service_completed_successfully' };
+    secrets.push({ source: `${dbName(name)}_app`, target: DB_PASSWORD_TARGET });
   }
-  const secrets = [...new Set([...d.secrets, ...(extra?.secrets ?? [])])].sort();
-  if (secrets.length > 0) {
-    out.secrets = secrets.map((s) => ({ source: s, target: `${SECRET_DIR}/${s}` }));
-  }
+  if (Object.keys(dependsOn).length > 0) out.depends_on = dependsOn;
+  if (secrets.length > 0) out.secrets = secrets;
   if (extra) {
     if (extra.networks) out.networks = extra.networks;
     if (extra.dependsOn) out.depends_on = { ...(out.depends_on as object), ...extra.dependsOn };
@@ -99,11 +178,43 @@ export function buildCompose(
   if (edge && !edge.http.routes.some((r) => routeKey(r) === EDGE_AUTH.jwksRoute)) {
     throw new Error(`edge-auth does not declare "${EDGE_AUTH.jwksRoute}", the route every service's JWKS URL points at`);
   }
+  // D-10: a declared secret may not share a generated database secret's name, or it would mount that password.
+  const reserved = new Set<string>([PG_SUPERUSER_SECRET]);
+  for (const d of declarations) {
+    if (!d.database) continue;
+    for (const r of DB_ROLES) {
+      reserved.add(passwordSecret(dbName(d.service.name), r));
+      reserved.add(verifierSecret(dbName(d.service.name), r));
+    }
+  }
+  for (const d of declarations) {
+    for (const s of d.secrets) {
+      if (reserved.has(s)) {
+        throw new Error(`${d.service.name} declares secret "${s}", which is a generated database secret name (D-10); rename it`);
+      }
+    }
+  }
   const services: Record<string, unknown> = {};
-  for (const d of declarations) services[d.service.name] = entry(d, table[d.service.name], readFile);
+  for (const d of declarations) {
+    services[d.service.name] = entry(d, table[d.service.name], readFile);
+    if (d.database) services[`${d.service.name}-migrate`] = migrateEntry(d);
+  }
   for (const [name, extra] of Object.entries(table)) {
     if (extra.labelsOnly) services[name] = { labels: { [HASH_LABEL]: configHash(extra.hashFiles, readFile) } };
   }
-  const doc = { services };
+  const withDb = declarations.filter((d) => d.database).map((d) => dbName(d.service.name));
+  const secrets: Record<string, unknown> = {};
+  if (withDb.length > 0) {
+    services[PG_INIT_SERVICES] = pgInitEntry(withDb, readFile);
+    // `docker compose config` must resolve every file the generated services mount; the superuser secret stays with the base file.
+    for (const db of withDb) {
+      for (const r of DB_ROLES) {
+        // Only owner and app passwords are mounted by a generated container; cdc's is for Phase 4's connector.
+        if (r !== 'cdc') secrets[passwordSecret(db, r)] = { file: `./secrets/${passwordSecret(db, r)}` };
+        secrets[verifierSecret(db, r)] = { file: `./secrets/${passwordSecret(db, r)}.scram` };
+      }
+    }
+  }
+  const doc = withDb.length > 0 ? { services, secrets } : { services };
   return `# GENERATED by pnpm platform:generate from contracts/*/declarations.json. Do not edit.\n${stringify(doc, { lineWidth: 0 })}`;
 }
