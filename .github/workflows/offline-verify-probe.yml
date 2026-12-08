@@ -28,31 +28,44 @@ jobs:
           find ~/.sigstore -name 'trusted_root.json' | head; cp "$(find ~/.sigstore -name 'trusted_root.json' | head -1)" trusted_root.json
       - name: Download the signature bundle only
         run: |
-          cosign download signature "$REF" > sig.json
+          cosign download signature "$REF" > all.jsonl
+          jq -c 'select((.dsseEnvelope.payload | @base64d | fromjson | .predicateType) == "https://sigstore.dev/cosign/sign/v1")' all.jsonl > sig.json
+          cp sig.json other.json; jq -c 'select((.dsseEnvelope.payload | @base64d | fromjson | .predicateType) != "https://sigstore.dev/cosign/sign/v1")' all.jsonl > prov.json
           wc -l sig.json; jq -c 'keys, .mediaType, (.dsseEnvelope.payloadType // "no dsse"), (.messageSignature.messageDigest // "no messageSignature")' sig.json
           jq -r '.dsseEnvelope.payload // empty' sig.json | base64 -d | jq -c . | head -c 1500; echo
-      - name: Offline C, cosign verify of the image ref with --bundle and --trusted-root, no network
+      - name: E1, the signature bundle against its digest (expect 0)
         run: |
-          sudo unshare -n env HOME="$HOME" PATH="$PATH" cosign verify "$REF" --bundle sig.json --trusted-root trusted_root.json \
+          sudo unshare -n env HOME="$HOME" PATH="$PATH" cosign verify-blob-attestation --new-bundle-format --bundle sig.json --trusted-root trusted_root.json \
+            --type https://sigstore.dev/cosign/sign/v1 --digest bcad75bb901e41457147bea0d16157d0709019463adef90b026962a93a6f4bbc --digestAlg sha256 \
             --certificate-identity-regexp '^https://github\.com/Outer-Pale/chassis/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --certificate-github-workflow-repository Outer-Pale/set-piece-project \
             --certificate-github-workflow-ref refs/heads/main \
-            --certificate-github-workflow-trigger push 2>&1 | tail -5 && echo "OFFLINE C exit ${PIPESTATUS[0]}"
-      - name: Offline D, verify-blob-attestation against the digest, no network
+            --certificate-github-workflow-trigger push 2>&1 | tail -3; echo "E1 exit ${PIPESTATUS[0]}"
+      - name: E2, the signature bundle against another digest (expect 1)
         run: |
-          sudo unshare -n env HOME="$HOME" PATH="$PATH" cosign verify-blob-attestation --bundle sig.json --trusted-root trusted_root.json \
-            --type https://sigstore.dev/cosign/sign/v1 \
-            --digest bcad75bb901e41457147bea0d16157d0709019463adef90b026962a93a6f4bbc --digestAlg sha256 \
+          sudo unshare -n env HOME="$HOME" PATH="$PATH" cosign verify-blob-attestation --new-bundle-format --bundle sig.json --trusted-root trusted_root.json \
+            --type https://sigstore.dev/cosign/sign/v1 --digest 0000000000000000000000000000000000000000000000000000000000000000 --digestAlg sha256 \
             --certificate-identity-regexp '^https://github\.com/Outer-Pale/chassis/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --certificate-github-workflow-repository Outer-Pale/set-piece-project \
             --certificate-github-workflow-ref refs/heads/main \
-            --certificate-github-workflow-trigger push 2>&1 | tail -5; echo "OFFLINE D exit ${PIPESTATUS[0]}"
-      - name: Offline D2, same with another digest must fail
+            --certificate-github-workflow-trigger push 2>&1 | tail -3; echo "E2 exit ${PIPESTATUS[0]}"
+      - name: E3, the provenance bundle as a signature (expect 1)
         run: |
-          sudo unshare -n env HOME="$HOME" PATH="$PATH" cosign verify-blob-attestation --bundle sig.json --trusted-root trusted_root.json \
-            --type https://sigstore.dev/cosign/sign/v1 \
-            --digest 0000000000000000000000000000000000000000000000000000000000000000 --digestAlg sha256 \
-            --certificate-identity-regexp '^https://github\.com/Outer-Pale/chassis/' \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com 2>&1 | tail -3; echo "OFFLINE D2 exit ${PIPESTATUS[0]}"
+          sudo unshare -n env HOME="$HOME" PATH="$PATH" cosign verify-blob-attestation --new-bundle-format --bundle prov.json --trusted-root trusted_root.json \
+            --type https://sigstore.dev/cosign/sign/v1 --digest bcad75bb901e41457147bea0d16157d0709019463adef90b026962a93a6f4bbc --digestAlg sha256 \
+            --certificate-identity-regexp '^https://github\.com/Outer-Pale/chassis/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-repository Outer-Pale/set-piece-project \
+            --certificate-github-workflow-ref refs/heads/main \
+            --certificate-github-workflow-trigger push 2>&1 | tail -3; echo "E3 exit ${PIPESTATUS[0]}"
+      - name: E4, the signature bundle with --type custom (info)
+        run: |
+          sudo unshare -n env HOME="$HOME" PATH="$PATH" cosign verify-blob-attestation --new-bundle-format --bundle sig.json --trusted-root trusted_root.json \
+            --type custom --digest bcad75bb901e41457147bea0d16157d0709019463adef90b026962a93a6f4bbc --digestAlg sha256 \
+            --certificate-identity-regexp '^https://github\.com/Outer-Pale/chassis/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-repository Outer-Pale/set-piece-project \
+            --certificate-github-workflow-ref refs/heads/main \
+            --certificate-github-workflow-trigger push 2>&1 | tail -3; echo "E4 exit ${PIPESTATUS[0]}"
