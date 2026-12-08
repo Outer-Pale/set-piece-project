@@ -14,6 +14,7 @@ function scratchRoot(): string {
   const root = mkdtempSync(join(repoRoot, '.work/gen-'));
   mkdirSync(join(root, 'deploy'), { recursive: true });
   cpSync(join(repoRoot, 'deploy/tenants.yaml'), join(root, 'deploy/tenants.yaml'));
+  cpSync(join(import.meta.dirname, 'fixtures/compose.base.fixture.yaml'), join(root, 'compose.base.yaml'));
   return root;
 }
 

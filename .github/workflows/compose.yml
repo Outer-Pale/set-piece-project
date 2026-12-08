@@ -19,17 +19,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      # Plan 02-21 switches BASE to the real compose.base.yaml.
+      # Plan 02-21: the real base file (the generator's unit tests keep the fixture).
       - name: docker compose config on the committed and the golden file
         run: |
-          BASE=platform/generate/test/fixtures/compose.base.fixture.yaml
+          BASE=compose.base.yaml
           for f in compose.services.yaml platform/generate/test/golden/compose.services.yaml; do
             echo "== docker compose config $f"
             docker compose --project-directory . -f "$BASE" -f "$f" config --quiet
           done
+      - name: platform/services.txt is the long-running services of the base and the generated file
+        run: |
+          docker compose --project-directory . -f compose.base.yaml -f compose.services.yaml config --format json \
+            | jq -r '.services | to_entries[] | select((.value.restart // "no") != "no") | .key' | sort > .long-running
+          diff .long-running platform/services.txt
+          grep -x keycloak-init <(docker compose --project-directory . -f compose.base.yaml -f compose.services.yaml config --services)
       - name: every generated service has each hardening key
         run: |
-          BASE=platform/generate/test/fixtures/compose.base.fixture.yaml
+          BASE=compose.base.yaml
           F=platform/generate/test/golden/compose.services.yaml
           docker compose --project-directory . -f "$BASE" -f "$F" config --format json > .compose.json
           # The services the generated file defines, read without the base. kong is a label-only override (no image), so it is skipped.

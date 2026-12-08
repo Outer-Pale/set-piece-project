@@ -44,6 +44,10 @@ secrets:
 
   keycloak_conf:
     file: ./secrets/keycloak_conf
+  keycloak_admin_password:
+    file: ./secrets/keycloak_admin_password
+  keycloak_test_user_password:
+    file: ./secrets/keycloak_test_user_password
   grafana_admin_password:
     file: ./secrets/grafana_admin_password
   kafka_admin:
@@ -78,7 +82,7 @@ services:
       KONG_UNTRUSTED_LUA_SANDBOX_REQUIRES: resty.http
       KONG_NGINX_WORKER_PROCESSES: "2"
     volumes:
-      - ./kong/kong.spike.yaml:/etc/kong/kong.yaml:ro  # Phase 1's hand-written routes until 02-22 moves them to the spike overlay
+      - ./kong/kong.yaml:/etc/kong/kong.yaml:ro  # generated (plan 02-07); the spike overlay mounts kong/kong.spike.yaml instead
     secrets: [kong_tls.crt, kong_tls.key]
     ports:
       - "0.0.0.0:${KONG_PUBLISH_PORT:-443}:8443"
@@ -92,26 +96,6 @@ services:
       timeout: 5s
       retries: 6
       start_period: 20s
-
-  edge-auth:
-    image: node@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996 # node:26.13.1
-    logging: *fluent
-    user: "65532:65532"
-    networks: [services, idp]
-    command: ["node", "/app/server.mjs"]
-    volumes:
-      - ./edge-auth-stub:/app:ro
-    secrets: [edge_auth_signing_key]
-    cap_drop: [ALL]
-    # cap_add: none - plain Node on 8080
-    security_opt: [no-new-privileges:true]
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/livez').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-      start_period: 5s
 
   postgres:
     image: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328 # postgres:18.7-trixie
@@ -281,9 +265,7 @@ services:
     logging: *fluent
     networks: [idp]
     # Keycloak only takes a config file whose name ends in .conf.
-    command: ["--config-file=/run/secrets/keycloak.conf", "start", "--import-realm"]
-    volumes:
-      - ./keycloak/realm.spike.json:/opt/keycloak/data/import/realm.json:ro  # Phase 1's hand-written realm until 02-21 applies the generated one
+    command: ["--config-file=/run/secrets/keycloak.conf", "start"]
     secrets:
       - source: keycloak_conf
         target: keycloak.conf
@@ -305,6 +287,53 @@ services:
       retries: 6
       start_period: 120s
       start_interval: 5s
+
+  # Plan 02-21 (REQ-5.3, P-1): applies exactly one generated realm, realm.test.json only when
+  # SEED_TEST_USERS=true (never in a deploy). keycloak-init-check then fails loudly if an
+  # organization from deploy/tenants.yaml did not arrive; edge-auth waits for that check.
+  keycloak-init:
+    image: adorsys/keycloak-config-cli@sha256:1fafe0823820981c5d33d0e7682a27a817f4a178ab6933387a5c2fca366f92f2 # adorsys/keycloak-config-cli:6.6.0-26.8.1
+    logging: *fluent
+    networks: [idp]
+    entrypoint: ["/__cacert_entrypoint.sh", "bash", "/config/keycloak/init/import.sh"]
+    environment:
+      KEYCLOAK_URL: http://keycloak:8080
+      KEYCLOAK_USER: admin
+      SEED_TEST_USERS: ${SEED_TEST_USERS:-false}
+    volumes:
+      - ./keycloak:/config/keycloak:ro
+    tmpfs: [/tmp]
+    secrets:
+      - keycloak_admin_password
+      - source: keycloak_test_user_password
+        target: keycloak-test-password
+    depends_on:
+      keycloak:
+        condition: service_healthy
+    cap_drop: [ALL]
+    # cap_add: none
+    security_opt: [no-new-privileges:true]
+    restart: "no"
+
+  keycloak-init-check:
+    image: node@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996 # node:26.13.1
+    logging: *fluent
+    user: "65532:65532"
+    networks: [idp]
+    command: ["node", "/init/check-organizations.mjs", "http://keycloak:8080", "/etc/setpiece/tenants.yaml"]
+    environment:
+      KEYCLOAK_ADMIN_PASSWORD_FILE: /run/secrets/keycloak_admin_password
+    volumes:
+      - ./keycloak/init:/init:ro
+      - ./deploy/tenants.yaml:/etc/setpiece/tenants.yaml:ro
+    secrets: [keycloak_admin_password]
+    depends_on:
+      keycloak-init:
+        condition: service_completed_successfully
+    cap_drop: [ALL]
+    # cap_add: none - plain Node
+    security_opt: [no-new-privileges:true]
+    restart: "no"
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib@sha256:3e18fe04181de50bdd72e23ad4a4d6214b54351e63d496f1c58127cc4541ad7f # otel/opentelemetry-collector-contrib:0.166.0

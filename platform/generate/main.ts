@@ -6,9 +6,11 @@ import { buildCompose } from './compose.ts';
 import { loadDeclarations, readDeclarationFiles, type DeclarationsFile } from './inputs.ts';
 import { buildKong } from './kong.ts';
 import { buildRealm, buildTestRealm } from './realm.ts';
+import { buildServicesTxt } from './services-txt.ts';
 import { loadTenants } from './tenants.ts';
 
-export type Inputs = { tenantsYaml: string; declarations?: DeclarationsFile[] };
+/** `baseYaml` is compose.base.yaml; without it, platform/services.txt is not generated. */
+export type Inputs = { tenantsYaml: string; declarations?: DeclarationsFile[]; baseYaml?: string };
 
 /** Pure: inputs in, a map of repository-relative path to file content out. */
 export function generate(inputs: Inputs): Map<string, string> {
@@ -26,6 +28,7 @@ export function generate(inputs: Inputs): Map<string, string> {
     return text;
   };
   files.set('compose.services.yaml', buildCompose(declarations, readFile));
+  if (inputs.baseYaml !== undefined) files.set('platform/services.txt', buildServicesTxt(inputs.baseYaml, files.get('compose.services.yaml')!));
   return files;
 }
 
@@ -33,6 +36,7 @@ export function readInputs(root: string): Inputs {
   return {
     tenantsYaml: readFileSync(join(root, 'deploy/tenants.yaml'), 'utf8'),
     declarations: readDeclarationFiles(root),
+    baseYaml: readFileSync(join(root, 'compose.base.yaml'), 'utf8'),
   };
 }
 

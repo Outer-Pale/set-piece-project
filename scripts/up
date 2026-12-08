@@ -1,8 +1,25 @@
 #!/usr/bin/env bash
 # Bring the platform up from a checkout (design-checkpoint §4.10, spec A-2 to A-5).
 # Needs only Docker with Compose; runs unchanged on a CI runner, a cloud session and the host.
+#   scripts/up --dev   also builds every service image from this checkout (scripts/build-local) and
+#                      starts the services with them and the test realm (plan 02-22, REQ-5.19).
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+dev=0
+[ "${1:-}" = --dev ] && dev=1
+if [ "$dev" -eq 1 ]; then
+  if [ -e /etc/setpiece/deployed ]; then
+    echo "scripts/up: --dev refused on a deployed host (/etc/setpiece/deployed exists)" >&2
+    exit 2
+  fi
+  scripts/build-local
+  set -a
+  # shellcheck source=/dev/null
+  . ./.env.dev
+  set +a
+  export SEED_TEST_USERS=true
+fi
 
 # A-5, re-planned 7 Dec 2026: a minimum Compose version rather than one exact version, because
 # the stack runs on GitHub's runners, cloud sessions and the host, which each ship their own.
@@ -19,15 +36,27 @@ scripts/secrets-init
 # Step 2: base only. pg-init and openfga-migrate come in as dependencies; no one-shot is waited on.
 docker compose -f compose.base.yaml up -d --wait --wait-timeout 300 postgres openfga
 
+# The realm (plan 02-21): keycloak-init applies the generated realm, then keycloak-init-check fails
+# loudly if an organization from deploy/tenants.yaml is missing. Both are one-shots.
+docker compose -f compose.base.yaml up -d keycloak-init-check
+check=$(docker compose -f compose.base.yaml ps -a -q keycloak-init-check)
+rc=$(docker wait "$check")
+if [ "$rc" -ne 0 ]; then
+  docker compose -f compose.base.yaml logs keycloak-init keycloak-init-check >&2
+  echo "scripts/up: keycloak-init-check exited $rc" >&2
+  exit 1
+fi
+
 if [ -f fga/fga.mod ]; then
   docker compose -f compose.base.yaml run --rm fga-init
 fi
 
 files=(-f compose.base.yaml)
-# Stopgap until Phase 2's 02-21/02-22: the generated services file needs built images, so it is
-# used only when IMAGE_EDGE_AUTH names one.
+# The generated services file needs built images, so it is used only when IMAGE_EDGE_AUTH names one.
 [ -f compose.services.yaml ] && [ -n "${IMAGE_EDGE_AUTH:-}" ] && files+=(-f compose.services.yaml)
-mapfile -t names < <(grep -Ev '^[[:space:]]*(#|$)' platform/services.txt)
+# platform/services.txt lists the base's and the generated file's long-running services (plan 02-21);
+# wait on those the files in use define.
+mapfile -t names < <(grep -Fxf <(docker compose "${files[@]}" config --services) <(grep -Ev '^[[:space:]]*(#|$)' platform/services.txt))
 
 # Step 3: every long-running service.
 docker compose "${files[@]}" up -d --wait --wait-timeout 600 "${names[@]}"

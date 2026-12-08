@@ -31,7 +31,8 @@ ut_health() {
     h=$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}no-check{{end}}' "$c"); echo "$c $h"
     case "$h" in healthy) ;; no-check) case "$c" in *otel-collector-1|*otel-hostmetrics-1) ;; *) bad=1 ;; esac ;; *) bad=1 ;; esac
   done
-  [ "$(docker ps --filter label=com.docker.compose.project=setpiece -q | wc -l)" -eq "$(grep -cv '^\s*$' platform/services.txt)" ] || { echo "running count differs from services.txt"; bad=1; }
+  # services.txt also lists the generated services, which run only with IMAGE_EDGE_AUTH (plan 02-21).
+  [ "$(docker ps --filter label=com.docker.compose.project=setpiece -q | wc -l)" -eq "$(grep -Fxc -f <(dc config --services) platform/services.txt)" ] || { echo "running count differs from services.txt"; bad=1; }
   return "$bad"
 }
 ut_oneshots() { local c; for c in pg-init openfga-migrate kafka-init; do docker inspect -f "$c started={{.State.StartedAt}} exit={{.State.ExitCode}}" "setpiece-$c-1"; done; }

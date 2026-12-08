@@ -5,6 +5,8 @@
 set -uo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 cd "$ROOT" || exit 1
+# The checks use the generated test realm (K-4), so keycloak-init applies realm.test.json (plan 02-22).
+export SEED_TEST_USERS=true
 
 # Fixed order for `all`. `secrets` runs twice on purpose: again after `overlay`.
 ALL_ORDER=(probe static up-twice net pg kafka secrets overlay secrets k1 k2 k3 k5 k4 telemetry k6 stats)

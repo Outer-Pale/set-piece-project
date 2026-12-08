@@ -40,7 +40,7 @@ services:
       - source: edge_auth_signing_key
         target: /run/secrets/chassis/edge_auth_signing_key
     depends_on:
-      keycloak-init:
+      keycloak-init-check:
         condition: service_completed_successfully
     volumes:
       - type: bind
