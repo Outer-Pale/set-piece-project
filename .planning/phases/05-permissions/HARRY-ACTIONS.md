@@ -5,6 +5,7 @@ Seeded by plan 05-18 during the unattended run of 2 Dec 2026. Later plans (05-15
 ## Needs Harry (stops, D-39)
 
 Host (plan 05-31):
+- **Blocked on Phase 1 (checked 7 Dec 2026):** plan 05-31 needs Phase 1's `compose.base.yaml`, `scripts/up`, `scripts/compose` and `scripts/secrets-init`. Phase 1 was re-planned on 7 Dec 2026 as "the platform stack as code" (PR #27, OUT-194), and that branch holds the plans only, no stack yet. So 05-31 cannot run until Phase 1 is built. See the host question under "Rulings".
 - Make `harry-msi-server` available for the Phase 5 host run (branch `claude/out-198-phase-5` checked out under `/opt/stacks`, Phase 1's stack up). The host also needs a way to pull `ghcr.io/outer-pale/setpiece-init` (see Phase 4's list: a `read:packages` login or a public package).
 
 Rulings and confirmations (plan 05-32):
@@ -13,7 +14,13 @@ Rulings and confirmations (plan 05-32):
 - **Command and event types (D-17):** confirm the command `permissions.grant.v1` on `cmd.permissions` and the events `permissions.relationship.granted.v1` and `permissions.relationship.revoked.v1` on `ev.permissions.relationship`. `ce_type` values are permanent once an event carries them.
 - **Store name (D-30), for review:** `setpiece`. Renaming it later makes `fga-init` create a new, empty store and leaves the tuples behind.
 
-Carried from Phase 2 (D-13 grant), still open:
+Carried from Phase 4:
+- **title rule (carried from Phase 4):** `<type>(<phase>): <what> (<OUT-NNN>)` for GSD phase work versus CLAUDE.md's `docs(<EPIC>)` form. Phase 5 used `<type>(05): <what> (OUT-198)`. Please rule which form wins.
+
+Carried from the executors (D-37):
+- JiT (`jit:run`) was skipped on every chassis PR of this phase, because executors have no subagent tool; each skip was recorded with `jit.js skip`. The phase-level JiT ran in 05-33. Say if chassis PRs need their own JiT run.
+
+Carried from Phase 2 (D-13 grant), done:
 - Give `Outer-Pale/set-piece-project` read access on the eight chassis packages (Phase 2 D-13 grant: package settings, "Manage Actions access"). Without it the `services` and `authz` workflows stop at the install step, and every Setpiece proof that needs chassis packages stays pending.
 - **Done (confirmed 6 Dec 2026):** the `lockfile` run 47593182288 resolved the workspace from GitHub Packages with `GITHUB_TOKEN` (489 packages, all eight chassis packages at 0.1.8) and committed `pnpm-lock.yaml` (`b89fd32`). The earlier install failures were `ERR_PNPM_NO_LOCKFILE`: the workspace lockfile had never been resolved, because the resolver's only run was before the grant (403).
 
@@ -24,9 +31,25 @@ This session cannot create tags, so each entry carries the tag name and the exac
 - Chassis 0.1.7 (plan 05-15): `git tag v0.1.7 4eb8b89ea1aa46c47e5e8676efbf12dc1e5639fb && git push origin v0.1.7` (chassis main, squash merge of PR #66; packages published by publish run 46677103620)
 - Template v5 (plan 05-17): `git tag template-v5 a8f1d7956cf4377fa54e072c173147534eb5fe37 && git push origin template-v5` (chassis main, squash merge of PR #68; template-check run 46683122987)
 - Chassis 0.1.8 (OUT-328, the service token header fix): `git tag v0.1.8 17549568d9ffa9119a9beb463033c968d529c1b7 && git push origin v0.1.8` (chassis main, squash merge of PR #70; packages published by publish run 46707708721). Setpiece's `services` workflow now checks 0.1.8.
+- Chassis 0.1.10 (OUT-198, OAuth 2 token response names in the lint rule): `git tag v0.1.10 d1eb6163e917cf8882fcc5930e85818977a9a6c6 && git push origin v0.1.10` (chassis main, squash merge of PR #74).
+- Chassis 0.1.11 (OUT-198, null Debezium headers read as absent; Phase 2 to 5 pin it): `git tag v0.1.11 7348727a0714b282143fed5d1195088520fad2bd && git push origin v0.1.11` (chassis main, squash merge of PR #75). Push it alone, as for `v0.1.8`, so `base-image.yml` runs.
 - Earlier tags (`v0.1.3` to `v0.1.6`, `template-v4` and the Phase 2 and 3 ones) are listed in the earlier phases' files; `services` needs them.
 - **Done 3 Dec 2026:** Harry pushed all 13 tags (`v0.1.0`, `v0.1.2` to `v0.1.8`, `template-v1` to `template-v5`); each was checked against its SHA on GitHub. `v0.1.8` was re-pushed alone so `base-image.yml` ran (a push of more than three tags starts no workflows): run 47133391858 built, signed and attested `ghcr.io/outer-pale/chassis-base@sha256:c28435683f9605cf596c785ee8b142396a652a0198203772f6b9e1e03c23c1a4`, now public. Chassis PR #71 moved the template and the release fixture onto it.
-- Still to tag: `template-v6` at `fd28c97385b35bee86697eec33a28c6d4acdec45` (chassis main, squash merge of PR #71). Services pick it up at their next `copier update`.
+- **Done:** `template-v6` (at `fd28c97`, PR #71) and `v0.1.9` exist on GitHub (checked 7 Dec 2026). Still missing: `v0.1.10` and `v0.1.11` above.
+
+## Rulings
+
+Plan 05-32 stops here for Harry (D-27, D-39). Each answer is recorded verbatim with the date.
+
+| # | Question | Answer (verbatim) | Date |
+|---|----------|-------------------|------|
+| 1 | **AUTHZ-05 (D-27):** accept §4.5b through OUT-5, or waive; a waiver ships a known race: a late grant can undo a revoke under concurrent writes to one relationship. Accept runs plans 05-34 to 05-37 (the lock, the session seam, a chassis release and the race gate). | "Waive for the skeleton" (Harry's choice on the decision card "Accept §4.5b for AUTHZ-05, or waive it for the skeleton?"). AUTHZ-05 is waived: Phase 5 ships the known race, and plans 05-34 to 05-37 do not run. | 2026-12-07 |
+| 2 | **D-11:** keep the refusal audit type `<svc>.audit.refusal.v1` (for sample, `sample.audit.refusal.v1`), or rename. | | |
+| 3 | **D-17:** keep the command `permissions.grant.v1` on `cmd.permissions` and the events `permissions.relationship.granted.v1` and `permissions.relationship.revoked.v1` on `ev.permissions.relationship`, or rename. | | |
+| 4 | **D-30:** keep the OpenFGA store name `setpiece`, or rename. | | |
+| 5 | **Host run (05-31):** after the Phase 1 re-plan, run Phase 5's host checks (`scripts/authz-check`) in an ephemeral stack (the Phase 1 `stack` workflow or a cloud session with Docker), keeping `harry-msi-server` for capacity and real deploys; or keep 05-31 on `harry-msi-server` as planned. Either way it waits for Phase 1's stack. | | |
+
+A rename in 2, 3 or 4 stops the phase for a replan before the PR merges.
 
 ## For review (one-way and costly)
 
@@ -87,9 +110,16 @@ Each is recorded where it was found; none blocks the draft PR. They need a follo
 - **Test stubs accept any header** (OUT-328): the template's `authz-rig.ts.jinja` stub and `services/sample/test/authz-rig.ts` accept any token header, which is why the wrong-header bug reached 0.1.7. The template also still names 0.1.7 in `template-check.yml`, `pages.yml` and `declarations.json.jinja`. A template v6 change should fix both.
 - **`platform/e2e/edge-to-sample.test.ts` is stale** (05-28): run locally, sample exits at start-up; it was moved to the vitest project `local`, not fixed.
 - **Chain job Kafka deaths** (05-29; fixed 7 Dec 2026): Kafka was killed for memory at its 1 GB `mem_limit` when a test ran a Kafka CLI in its container. The limit is now 1536m in `platform/chain/ci/compose.chain.yaml`, set on Phase 4 and merged up.
-- **Commands never reached their consumer** (fixed 7 Dec 2026 in chassis 0.1.11, Outer-Pale/chassis#75): Debezium writes a command's null `ce_aggregateversion` and `ce_causationid` as headers with no value; chassis-events threw on them and retried each record in place forever, silently. 0.1.11 reads them as absent and requires `aggregateversion` on events only (chassis ADR 0012, required per kind). Phase 4 keeps its own chassis pin, so `sample-sink` there still has the bug until Phase 4 moves to 0.1.11 or later.
+- **Commands never reached their consumer** (fixed 7 Dec 2026 in chassis 0.1.11, Outer-Pale/chassis#75): Debezium writes a command's null `ce_aggregateversion` and `ce_causationid` as headers with no value; chassis-events threw on them and retried each record in place forever, silently. 0.1.11 reads them as absent and requires `aggregateversion` on events only (chassis ADR 0012, required per kind). Phases 2 to 5 all pin 0.1.11 since 7 Dec 2026, so no branch has the bug now.
 - **The template starts the consumer with no logger**: `template/services/{{name}}/src/main.ts.jinja` calls `startEvents` without `logger`, so a generated service's drops, parks and retries are silent. Setpiece's three services now pass an adapter (`loopLogger` in each `src/main.ts`); the template needs the same in v6.
 - **Merged remote branches** on `Outer-Pale/chassis` (`claude/05-14-…`, `claude/05-15-…`, `claude/05-16-…`, `claude/05-17-…` and the OUT-328 branches): this session's proxy refuses branch deletion; delete them if you like.
+
+## Proofs still pending (7 Dec 2026)
+
+- CI: none. `authz` run 47923636692 (commit 349eb5e) passed all 12 Phase 5 tests; the `services` and `fga` runs on da93d0f are green. Conformance for `permissions` has never run (05-24 is partial; see the gap above).
+- Host: every host cell in `05-EXIT-EVIDENCE.md` (plan 05-31), waiting on Phase 1's stack and Rulings 5.
+- The OpenFGA stop drill on the host and p95: Phase 6 (D-12).
+- The §4.5b race gate: blocked on Rulings 1 (AUTHZ-05).
 
 ## After the OUT-198 merge
 
