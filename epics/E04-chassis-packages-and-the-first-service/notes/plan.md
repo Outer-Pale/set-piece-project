@@ -138,7 +138,7 @@ Nothing here is built before E03 passes gate G1 (D-001). Issues 1 to 4 need only
 
 ### Issue 16 · OpenAPI export and the contract gates (chassis)
 
-- **What:** the OpenAPI 3.1 export command; in the reusable workflow, the export-and-diff job, `oasdiff breaking` against the last release (against `main`'s committed spec until there is one), and Spectral with the platform ruleset: path majors, problem responses on every route, pagination parameters on every list, `camelCase` property names and `format: date-time` on time fields.
+- **What:** the OpenAPI 3.1 export command; in the reusable workflow, the export-and-diff job, `oasdiff breaking` against the last release (nothing to compare until there is one; Harry, 8 Dec 2026, OUT-377), and Spectral with the platform ruleset: path majors, problem responses on every route, pagination parameters on every list, `camelCase` property names and `format: date-time` on time fields.
 - **Meets:** REQ-4.3, REQ-4.10 (the Spectral half). **Gated by Q-3** (the Spectral problem rule).
 - **Proved by:** fixture jobs: the diff job fails on an uncommitted change; `oasdiff` fails on a removed response field; Spectral fails on a fixture spec missing a problem response, on a `snake_case` property and on a time field without `date-time`.
 - **Depends on:** issues 3 and 15. **Size:** about 350 lines.

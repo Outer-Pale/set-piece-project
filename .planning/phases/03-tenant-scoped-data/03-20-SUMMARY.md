@@ -28,7 +28,7 @@ decisions:
   - "Chassis 0.1.5, not the 0.1.4 the plan names (03-19 deviation 1)"
   - "pnpm-lock.yaml not touched: 02-20's lockfile.yml resolves it from GitHub Packages after the D-13 grant"
   - "release.yml stays pinned @v0.1.3 (02-20); the tag does not exist yet"
-status: partial
+status: complete
 completed: 2026-12-01
 plan_head_before: c56d2ec3752a820738c74a0fee10cb046b3a9e78
 plan_head_after: d8322a27c0530db01c405b2d9ecbfb2fc73db42e
@@ -103,3 +103,11 @@ None. T-03-72: nothing under `.work/` or in `pnpm-lock.yaml` was staged. T-03-73
 ## Self-Check: PASSED
 
 Commits `9d25bab` and `d8322a2` are on `origin/claude/out-196-phase-3`; `services/sample/migrations/0001_init.sql`, `pg/init.sql` and `contracts/sample/declarations.json` exist.
+
+## Closed (7 Dec 2026)
+
+The pending items are now proven in Setpiece CI on `dfda4fc` (branch at chassis 0.1.11, the same version as Phase 2):
+
+- `services` run 47931918256: success. Job `checks (sample)` 147022436249 passes 25 of 25 tests, including `tenancy: tenant first and RLS on`, `tenancy: another tenant's row is 404`, `etag: read sends ETag`, `etag: If-Match 428 and 412`, `routes: create and change declare idempotency`, and the example tests for 400, replay, 428/412 and the cross-tenant 404. `kysely-types` 147022379643: success.
+- `generate` 47931938020, `compose` 47931938142: success on the same commit.
+- The database tests ran on GitHub's Docker runners; the host proof is still plan 03-21.
