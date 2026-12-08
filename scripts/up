@@ -31,6 +31,16 @@ if [ -z "$have" ] || [ "$(printf '%s\n%s\n' "$min" "$have" | sort -V | head -n1)
   exit 2
 fi
 
+# Tokens carry Keycloak's public URL as iss, and edge-auth expects the same (design-checkpoint 4.12): a Kong
+# published on another port needs PUBLIC_URL to say so, or every token is refused.
+env_val() { awk -F= -v k="$1" '$1 == k { v = substr($0, length(k) + 2) } END { print v }' .env 2>/dev/null; }
+port=${KONG_PUBLISH_PORT:-$(env_val KONG_PUBLISH_PORT)}
+url=${PUBLIC_URL:-$(env_val PUBLIC_URL)}
+if [ "${port:-443}" != 443 ] && [[ ${url:-https://localhost} != *:"$port" ]]; then
+  echo "scripts/up: Kong is published on port $port, so PUBLIC_URL (${url:-https://localhost}) must end in :$port; set it in .env" >&2
+  exit 2
+fi
+
 scripts/secrets-init
 
 # Step 2: base only. pg-init and openfga-migrate come in as dependencies; no one-shot is waited on.

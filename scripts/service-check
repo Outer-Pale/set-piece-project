@@ -135,11 +135,14 @@ start_sample_test() {
   docker logs --tail 20 "$sample_test"; return 1
 }
 # An internal token for sample from the real edge-auth, for a person's Keycloak token (never printed).
+access_token() { # a person's Keycloak access token through Kong's public route (never printed)
+  curl -fsS --cacert secrets/kong_tls.crt https://localhost/realms/setpiece/protocol/openid-connect/token \
+    --data-urlencode client_id=setpiece-test --data-urlencode username=test-dev \
+    --data-urlencode "password@secrets/keycloak_test_user_password" -d grant_type=password | jq -er .access_token
+}
 internal_token() {
   local access
-  access=$(curl -fsS --cacert secrets/kong_tls.crt https://localhost/realms/setpiece/protocol/openid-connect/token \
-    --data-urlencode client_id=setpiece-test --data-urlencode username=test-dev \
-    --data-urlencode "password@secrets/keycloak_test_user_password" -d grant_type=password | jq -er .access_token) || return 1
+  access=$(access_token) || return 1
   docker exec -e A="$access" "$(container edge-auth)" /nodejs/bin/node --input-type=module -e '
     const r = await fetch("http://127.0.0.1:8080/v1/authorize", { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ authorization: "Bearer " + process.env.A, route: "GET /v1/examples/{id}", method: "GET", path: "/v1/examples/42" }) });
@@ -203,8 +206,13 @@ logs_after_collector_down() { # REQ-3.10: sample started while the Collector is 
 }
 kc_orgs() {
   docker exec -i setpiece-keycloak-1 bash -c '/opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 \
-    --realm master --user admin --password "$(cat /dev/stdin)" >/dev/null && /opt/keycloak/bin/kcadm.sh get organizations -r setpiece' \
-    < secrets/keycloak_admin_password | jq -c '[.[] | {alias, attributes}] | sort_by(.alias)'
+    --realm master --user admin --password "$(cat /dev/stdin)" >/dev/null && kc() { /opt/keycloak/bin/kcadm.sh "$@"; } &&
+    for id in $(kc get organizations -r setpiece --fields id --format csv --noquotes); do
+      kc get "organizations/$id" -r setpiece | tr -d "\n"; echo
+      kc get "organizations/$id/members" -r setpiece --fields username | tr -d "\n"; echo
+    done; echo "users: $(kc get users/count -r setpiece)"' \
+    < secrets/keycloak_admin_password |
+    jq -cR 'fromjson? // . | if type == "object" then {alias, attributes} elif type == "array" then map(.username) | sort else . end'
 }
 keycloak_init_twice() { # REQ-5.3: a second keycloak-init duplicates nothing
   local before after rc
@@ -213,8 +221,37 @@ keycloak_init_twice() { # REQ-5.3: a second keycloak-init duplicates nothing
   SEED_TEST_USERS=true docker compose -f compose.base.yaml up -d --force-recreate --no-deps keycloak-init >/dev/null 2>&1
   rc=$(docker wait setpiece-keycloak-init-1)
   after=$(kc_orgs)
-  printf 'keycloak-init exit %s\nbefore: %s\nafter:  %s\n' "$rc" "$before" "$after"
-  [ "$rc" = 0 ] && [ -n "$before" ] && [ "$before" = "$after" ]
+  printf 'keycloak-init exit %s\nbefore (each organization, its members, the user count):\n%s\nafter:\n%s\n' "$rc" "$before" "$after"
+  echo "token shape after the re-run:"
+  scripts/edge-check token-shape 2>&1 || return 1
+  [ "$rc" = 0 ] && grep -q '"tenant_id"' <<<"$before" && grep -q '^"users: ' <<<"$before" && [ "$before" = "$after" ]
+}
+
+kong_retries_and_passive() { # RESEARCH Q5: retries 0 (one token.issued per request) and passive health on sample
+  local access since codes issued i code
+  access=$(access_token) || return 1
+  docker stop "$(container sample)" >/dev/null
+  since=$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)
+  codes=""
+  for i in 1 2 3; do
+    codes="$codes $(curl -sS -o /dev/null -w '%{http_code}' --cacert secrets/kong_tls.crt -H "Authorization: Bearer $access" https://localhost/v1/examples/42)"
+  done
+  sleep 1
+  issued=$(docker logs --since "$since" "$(container edge-auth)" 2>&1 | grep -c '"event":"token.issued"')
+  echo "with sample stopped, 3 requests: $codes; token.issued lines: $issued"
+  local more=""
+  for i in 1 2 3 4 5; do
+    more="$more $(curl -sS -o /dev/null -w '%{http_code}' --cacert secrets/kong_tls.crt -H "Authorization: Bearer $access" https://localhost/v1/examples/42)"
+  done
+  echo "5 more requests once the passive checks count failures: $more"
+  docker start "$(container sample)" >/dev/null
+  for i in $(seq 1 45); do
+    access=$(access_token) || return 1
+    code=$(curl -sS -o /dev/null -w '%{http_code}' --cacert secrets/kong_tls.crt -H "Authorization: Bearer $access" https://localhost/v1/examples/42)
+    [ "$code" = 200 ] && { echo "sample back: 200 after ${i}x2 s"; break; }
+    sleep 2
+  done
+  [ "$issued" = 3 ] && ! grep -qvE '^(502|503)$' <<<"$(tr ' ' '\n' <<<"$codes $more" | grep .)" && [ "$code" = 200 ]
 }
 
 for svc in "${services[@]}"; do
@@ -232,6 +269,7 @@ section "sample's logs reach Loki with trace_id" logs_in_store
 section "sample's chassis.startup span is in Tempo" startup_span
 section "sample started with the Collector down still gets its lines to Loki" logs_after_collector_down
 section "a second keycloak-init duplicates nothing" keycloak_init_twice
+section "Q5: Kong does not retry, and passive health takes a stopped sample out" kong_retries_and_passive
 section "the test target of sample starts healthy beside the stack" start_sample_test
 itok=$(internal_token) || { echo "FAIL no internal token from edge-auth"; failed=1; }
 section "a throwing route gives one report and a 500 Problem without detail" throw_once
