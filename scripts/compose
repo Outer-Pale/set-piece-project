@@ -20,6 +20,7 @@ OTEL_COLLECTOR_HASH otel/collector.yaml
 OTEL_HOSTMETRICS_HASH otel/hostmetrics.yaml
 OTEL_LGTM_HASH grafana/alerting/setpiece.yaml grafana/dashboards/provider.yaml grafana/dashboards/services.json grafana/prometheus/prometheus.yaml grafana/prometheus/rules.yaml
 FGA_INIT_HASH fga
+OTEL_LGTM_HASH grafana/alerting/setpiece.yaml grafana/dashboards/provider.yaml grafana/dashboards/services.json grafana/prometheus/prometheus.yaml grafana/prometheus/rules.yaml
 '
 while read -r _var _paths; do
   [ -n "$_var" ] || continue

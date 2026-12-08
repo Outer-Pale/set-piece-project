@@ -66,6 +66,9 @@ describe('the sample entry', () => {
     expect(s.environment.OTEL_SERVICE_NAME).toBe('sample');
     expect(s.environment.OTEL_EXPORTER_OTLP_ENDPOINT).toMatch(/^http:\/\//);
   });
+  it('exports metrics every 15 s, inside every alert\'s for period (06-07)', () => {
+    expect(s.environment.OTEL_METRIC_EXPORT_INTERVAL).toBe('15000');
+  });
   it('has no migrate or connector entries without a database declaration', () => {
     expect(Object.keys(doc.services).filter((n) => /-(migrate|connector)$/.test(n))).toEqual([]);
   });
