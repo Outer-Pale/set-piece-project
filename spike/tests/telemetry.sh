@@ -96,12 +96,12 @@ tl_rules() {
   for i in $(seq 1 20); do
     out=$(curl -s -u "admin:$p" "127.0.0.1:$(tl_port GRAFANA_PORT 3000)/api/prometheus/grafana/api/v1/rules" \
       | jq -r '.data.groups[] | select(.name == "setpiece") | .rules[] | "\(.name): health \(.health), \(.state)"')
-    [ "$(grep -c 'health ok' <<<"$out")" = 3 ] && { echo "$out"; return 0; }
+    [ "$(grep -c 'health ok' <<<"$out")" = 7 ] && { echo "$out"; return 0; }
     sleep 5
   done
   echo "${out:-no setpiece rule group}"; return 1
 }
-check O-3-rules "Grafana loads the three alert rules from grafana/alerting and evaluates them" tl_rules
+check O-3-rules "Grafana loads the seven alert rules from grafana/alerting and evaluates them" tl_rules
 
 # I-3: retention as configured, and data survives a recreate. The -q greps read a here-string, not a pipe:
 # under pipefail an early-exiting grep -q could fail the check on printf's broken pipe.

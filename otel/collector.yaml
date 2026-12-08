@@ -38,6 +38,15 @@ receivers:
         username: svc-collector
         password: ${file:/run/secrets/kafka_svc_collector}
         mechanism: SCRAM-SHA-512
+  # Kong's prometheus plugin through its status listener (plan 07-06): requests by status code and latency per Kong
+  # service and route, which the gateway recording rules in grafana/prometheus/rules.yaml read.
+  prometheus:
+    config:
+      scrape_configs:
+        - job_name: kong
+          scrape_interval: 15s
+          static_configs:
+            - targets: [kong:8100]
 processors:
   batch: {}
 exporters:
@@ -56,7 +65,7 @@ service:
       processors: [batch]
       exporters: [otlp]
     metrics:
-      receivers: [otlp, sqlquery, kafkametrics]
+      receivers: [otlp, sqlquery, kafkametrics, prometheus]
       processors: [batch]
       exporters: [otlp]
     traces:

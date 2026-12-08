@@ -104,7 +104,8 @@ export function buildKong(declarations: Declarations[]): string {
               { name: 'pre-function', config: { access: [PRE_LUA] } },
               { name: 'rate-limiting', config: { policy: 'local', minute: RATE_LIMIT_PER_MINUTE } },
               { name: 'post-function', config: { access: [postLua(routeKey(r))] } },
-              { name: 'prometheus' },
+              // Status codes and latency feed the gateway recording rules (plan 07-06, E09 REQ-06); Kong 3.9 has both off by default.
+              { name: 'prometheus', config: { status_code_metrics: true, latency_metrics: true } },
               { name: 'opentelemetry', config: { traces_endpoint: OTLP_TRACES_ENDPOINT } },
             ],
           })),

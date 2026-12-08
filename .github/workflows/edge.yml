@@ -14,6 +14,8 @@ on:
       - keycloak/**
       - deploy/**
       - platform/**
+      - otel/**
+      - grafana/**
       - pnpm-lock.yaml
       - .github/workflows/edge.yml
   workflow_dispatch:

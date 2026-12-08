@@ -1,0 +1,18 @@
+# Service-level measures as Prometheus recording rules, evaluated by the Prometheus inside otel-lgtm
+# (plan 07-06; E09 REQ-06; ADR 0018; design-checkpoint 4.14). Both are measured at the gateway, from Kong's
+# prometheus plugin, per Kong service: a service's group of routes with one timeout (sample, sample-t15000).
+# A request fails when Kong answers 5xx, whether Kong or the service made it; 4xx and 429 are the caller's.
+# The 5m measures feed the alerts in grafana/alerting/setpiece.yaml; the 28d ones are the rolling four weeks
+# that targets are set against (M0018).
+groups:
+  - name: setpiece-gateway
+    interval: 30s
+    rules:
+      - record: setpiece:gateway_success_ratio:rate5m
+        expr: sum by (service) (rate(kong_http_requests_total{code!~"5.."}[5m])) / sum by (service) (rate(kong_http_requests_total[5m]))
+      - record: setpiece:gateway_latency_p95_ms:rate5m
+        expr: histogram_quantile(0.95, sum by (service, le) (rate(kong_request_latency_ms_bucket[5m])))
+      - record: setpiece:gateway_success_ratio:rate28d
+        expr: sum by (service) (increase(kong_http_requests_total{code!~"5.."}[28d])) / sum by (service) (increase(kong_http_requests_total[28d]))
+      - record: setpiece:gateway_latency_p95_ms:rate28d
+        expr: histogram_quantile(0.95, sum by (service, le) (increase(kong_request_latency_ms_bucket[28d])))
