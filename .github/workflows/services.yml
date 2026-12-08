@@ -152,7 +152,7 @@ jobs:
       fail-fast: false
       matrix:
         service: ${{ fromJSON(needs.changed.outputs.services) }}
-    uses: Outer-Pale/chassis/.github/workflows/release.yml@v0.1.9
+    uses: Outer-Pale/chassis/.github/workflows/release.yml@v0.1.12
     with:
       context: .
       dockerfile: services/${{ matrix.service }}/Dockerfile
@@ -175,7 +175,7 @@ jobs:
       fail-fast: false
       matrix:
         service: ${{ fromJSON(needs.changed.outputs.services) }}
-    uses: Outer-Pale/chassis/.github/workflows/release.yml@v0.1.9
+    uses: Outer-Pale/chassis/.github/workflows/release.yml@v0.1.12
     with:
       context: .
       dockerfile: services/${{ matrix.service }}/Dockerfile
