@@ -25,7 +25,7 @@ kong.ctx.shared.chassis_authorization = kong.request.get_header("authorization")
 
 for name, _ in pairs(kong.request.get_headers()) do
   local lower = string.lower((string.gsub(name, "_", "-")))
-  if drop[lower] or string.sub(lower, 1, 8) == "x-chassis-" then
+  if drop[lower] or string.sub(lower, 1, 10) == "x-chassis-" then
     kong.service.request.clear_header(name)
   end
 end

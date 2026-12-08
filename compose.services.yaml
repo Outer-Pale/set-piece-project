@@ -135,7 +135,7 @@ services:
         target: /run/secrets/chassis/db-password
   kong:
     labels:
-      setpiece.config-hash: c5bf5bf5e2a6e7028b139ba0de327143dd3e40af39e3c5d6862d7552de31649b
+      setpiece.config-hash: 45f3c588af531f0c5ca035af82f60ef956d0cd5d938db588e5e86efa47fdd667
   pg-init-services:
     image: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     entrypoint:

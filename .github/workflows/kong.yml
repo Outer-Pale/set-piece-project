@@ -31,3 +31,7 @@ jobs:
               -e KONG_UNTRUSTED_LUA_SANDBOX_REQUIRES=resty.http \
               "$KONG_IMAGE" kong config parse /kong/declarative/kong.yaml
           done
+      - name: pre-function clears forged identity and x-chassis-* headers (design-checkpoint §4.6)
+        run: |
+          docker run --rm -v "$PWD/platform/generate:/g:ro" --entrypoint luajit \
+            "$KONG_IMAGE" /g/test/pre-strip.lua /g/lua/pre.lua
