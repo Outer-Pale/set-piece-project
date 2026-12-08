@@ -16,7 +16,7 @@ completed: 2026-12-08
 
 # Phase 2 Plan 24: sample and edge-auth checked in Actions Summary
 
-Re-planned on 8 Dec 2026 from a host run to the `edge` workflow (note at the top of the plan). Every check in Tasks 2 and 3 passes in run 47989113843 on PR #41: 23 of 23 in `scripts/service-check`, recorded in `02-EXIT-EVIDENCE.md`.
+Re-planned on 8 Dec 2026 from a host run to the `edge` workflow (note at the top of the plan). Every check in Tasks 2 and 3 passes in run 47993911602 on PR #41 (head c54f563): 24 of 24 in `scripts/service-check`, including Kong's no-retry and health checks (Q5), recorded in `02-EXIT-EVIDENCE.md`.
 
 ## Deviations
 

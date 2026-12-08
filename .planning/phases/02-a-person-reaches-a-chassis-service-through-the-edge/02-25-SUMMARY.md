@@ -16,7 +16,7 @@ completed: 2026-12-08
 
 # Phase 2 Plan 25: S1's identity half through the real edge Summary
 
-Re-planned on 8 Dec 2026 from a host run to the `edge` workflow. Tasks 1 and 2 pass in run 47989113843 on PR #41: `edge-check s1`, 12 refusals, token shape and the expired token (25 of 25), and a second `keycloak-init` changes no organization. Status is **partial** only because Task 3 is gate G2, Harry's go or no-go; the evidence index is in `02-EXIT-EVIDENCE.md`.
+Re-planned on 8 Dec 2026 from a host run to the `edge` workflow. Tasks 1 and 2 pass in run 47993911602 on PR #41 (head c54f563): `edge-check s1`, 12 refusals, token shape and the expired token (25 of 25), and a second `keycloak-init` duplicates no organisation, member or user. Status is **partial** only because Task 3 is gate G2, Harry's go or no-go; the evidence index is in `02-EXIT-EVIDENCE.md`.
 
 ## Bugs the edge run found and fixed
 
@@ -24,3 +24,5 @@ Re-planned on 8 Dec 2026 from a host run to the `edge` workflow. Tasks 1 and 2 p
 - Keycloak's hostname (`http://keycloak:8080`) and edge-auth's expected issuer (`http://localhost:8080/...`) disagreed. Both now come from `PUBLIC_URL` (default `https://localhost`), per design-checkpoint 4.12.
 - Kong's certificate now names `localhost` and `127.0.0.1`, so checks verify TLS.
 - `edge-check` counted health-probe completion lines as requests reaching `sample`.
+- Kong never took a stopped `sample` out: the generated upstream had no active unhealthy thresholds and its passive check counted only HTTP failures. The generator now uses Phase 1's proven `kong.spike.yaml` thresholds; with `sample` stopped Kong answers 504 then 503, and 200 again once it is back.
+- When Kong is published on a port other than 443, `PUBLIC_URL` must carry that port (the token's issuer includes it). `scripts/up` refuses a mismatch; the `stack` and `edge` workflows use 8443.
