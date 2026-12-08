@@ -19,7 +19,7 @@ export default defineConfig({
           ],
         },
       },
-      { test: { ...shared, name: 'host', include: ['test/**/*.test.ts'] } },
+      { test: { ...shared, name: 'host', include: ['test/**/*.test.ts'], setupFiles: ['test/host/kong-ready.ts'] } },
     ],
   },
 });

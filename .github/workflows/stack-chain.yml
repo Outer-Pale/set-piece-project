@@ -84,6 +84,9 @@ jobs:
               --data-urlencode "query={service_name=~\".+\"} |= \`\"service\":\"$svc\"\`" --data-urlencode limit=5000 --data-urlencode since=1h \
               > ".work/$svc-loki.json" 2>&1 || true
           done
+          # Which spans Tempo holds for sample, for the trace test.
+          scripts/compose exec -T otel-lgtm curl -sS -G http://localhost:3200/api/search \
+            --data-urlencode 'q={resource.service.name="sample"}' --data-urlencode limit=50 > .work/sample-tempo.json 2>&1 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -94,6 +97,7 @@ jobs:
             .work/stack-logs.txt
             .work/sample-loki.json
             .work/sample-sink-loki.json
+            .work/sample-tempo.json
           if-no-files-found: ignore
           include-hidden-files: true
       - name: Down
