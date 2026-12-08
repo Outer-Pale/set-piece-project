@@ -26,31 +26,33 @@ jobs:
         run: |
           cosign initialize
           find ~/.sigstore -name 'trusted_root.json' | head; cp "$(find ~/.sigstore -name 'trusted_root.json' | head -1)" trusted_root.json
-      - name: Save the image with its signatures
-        run: cosign save "$REF" --dir img && find img -maxdepth 3 | head -30 && du -sh img
       - name: Download the signature bundle only
         run: |
-          cosign download signature "$REF" > sig.json 2>err.txt || cat err.txt
-          head -c 1500 sig.json; echo
-          ls -la
-      - name: Offline A, --local-image with --trusted-root, no network
+          cosign download signature "$REF" > sig.json
+          wc -l sig.json; jq -c 'keys, .mediaType, (.dsseEnvelope.payloadType // "no dsse"), (.messageSignature.messageDigest // "no messageSignature")' sig.json
+          jq -r '.dsseEnvelope.payload // empty' sig.json | base64 -d | jq -c . | head -c 1500; echo
+      - name: Offline C, cosign verify of the image ref with --bundle and --trusted-root, no network
         run: |
-          sudo unshare -n env HOME="$HOME" PATH="$PATH" cosign verify --local-image img --trusted-root trusted_root.json \
+          sudo unshare -n env HOME="$HOME" PATH="$PATH" cosign verify "$REF" --bundle sig.json --trusted-root trusted_root.json \
             --certificate-identity-regexp '^https://github\.com/Outer-Pale/chassis/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             --certificate-github-workflow-repository Outer-Pale/set-piece-project \
             --certificate-github-workflow-ref refs/heads/main \
-            --certificate-github-workflow-trigger push > /dev/null && echo "OFFLINE A PASS" || echo "OFFLINE A FAIL"
-      - name: Offline A', --local-image with --offline and the cached TUF root, no network
+            --certificate-github-workflow-trigger push 2>&1 | tail -5 && echo "OFFLINE C exit ${PIPESTATUS[0]}"
+      - name: Offline D, verify-blob-attestation against the digest, no network
         run: |
-          sudo unshare -n env HOME="$HOME" PATH="$PATH" cosign verify --local-image img --offline \
+          sudo unshare -n env HOME="$HOME" PATH="$PATH" cosign verify-blob-attestation --bundle sig.json --trusted-root trusted_root.json \
+            --type https://sigstore.dev/cosign/sign/v1 \
+            --digest bcad75bb901e41457147bea0d16157d0709019463adef90b026962a93a6f4bbc --digestAlg sha256 \
             --certificate-identity-regexp '^https://github\.com/Outer-Pale/chassis/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$' \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null && echo "OFFLINE A' PASS" || echo "OFFLINE A' FAIL"
-      - name: Offline B, does a wrong identity fail offline too
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-repository Outer-Pale/set-piece-project \
+            --certificate-github-workflow-ref refs/heads/main \
+            --certificate-github-workflow-trigger push 2>&1 | tail -5; echo "OFFLINE D exit ${PIPESTATUS[0]}"
+      - name: Offline D2, same with another digest must fail
         run: |
-          sudo unshare -n env HOME="$HOME" PATH="$PATH" cosign verify --local-image img --trusted-root trusted_root.json \
-            --certificate-identity-regexp '^https://github\.com/Outer-Pale/other/' \
-            --certificate-oidc-issuer https://token.actions.githubusercontent.com > /dev/null && echo "OFFLINE B WRONGLY PASSED" || echo "OFFLINE B refused as expected"
-      - name: Size of the signature artifacts alone
-        run: |
-          ls img; cat img/index.json | jq . | head -40
+          sudo unshare -n env HOME="$HOME" PATH="$PATH" cosign verify-blob-attestation --bundle sig.json --trusted-root trusted_root.json \
+            --type https://sigstore.dev/cosign/sign/v1 \
+            --digest 0000000000000000000000000000000000000000000000000000000000000000 --digestAlg sha256 \
+            --certificate-identity-regexp '^https://github\.com/Outer-Pale/chassis/' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com 2>&1 | tail -3; echo "OFFLINE D2 exit ${PIPESTATUS[0]}"
