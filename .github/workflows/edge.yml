@@ -79,6 +79,14 @@ jobs:
       - name: service-check
         if: (success() || failure()) && steps.up.outcome == 'success'
         run: scripts/service-check .work/service-evidence.md
+      # Plan 07-11: Keycloak's rebuild by pg_restore keeps every person id, on the same stack. Last, because it
+      # restarts Keycloak and runs scripts/up again.
+      - name: keycloak-restore-check
+        if: (success() || failure()) && steps.up.outcome == 'success'
+        run: |
+          set -o pipefail
+          set -a; . ./.env.dev; set +a
+          scripts/keycloak-restore-check --dev 2>&1 | tee .work/keycloak-restore-evidence.txt
       - name: Container state on failure
         if: failure()
         run: |
@@ -96,6 +104,7 @@ jobs:
           path: |
             .work/edge-evidence.txt
             .work/service-evidence.md
+            .work/keycloak-restore-evidence.txt
           if-no-files-found: ignore
           include-hidden-files: true
       - name: Down

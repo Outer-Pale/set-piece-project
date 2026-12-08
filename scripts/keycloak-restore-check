@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# Plan 07-11's check (E09 spec REQ-18, ROADMAP Phase 7 success criterion 5), against a running stack with people
+# in the realm: dump and restore Keycloak's database, run the next scripts/up, and show that the realm and every
+# person keep their ids and that S1's request still succeeds through Kong. A fresh realm would give new ids.
+#   scripts/keycloak-restore-check [scripts/up arguments]     for example --dev in CI
+# It prints PASS or FAIL per step, never a token or a password, and exits non-zero on any FAIL.
+set -Euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+rc=0
+pass() { echo "PASS $*"; }
+fail() { echo "FAIL $*"; rc=1; }
+
+# The realm's id, then each person's id, one per line.
+ids() {
+  scripts/compose exec -T -u postgres postgres psql -v ON_ERROR_STOP=1 -At -d keycloak -c \
+    "select 'realm ' || id from realm where name = 'setpiece' union all
+     (select 'user ' || u.id from user_entity u join realm r on r.id = u.realm_id where r.name = 'setpiece' order by u.id)"
+}
+
+before=$(ids) || { echo "FAIL could not read the realm and its people"; exit 1; }
+people=$(grep -c '^user ' <<< "$before" || true)
+if grep -q '^realm ' <<< "$before" && [ "$people" -gt 0 ]; then
+  pass "the setpiece realm has $people people before the rebuild"
+else
+  fail "no setpiece realm or no people to compare: $before"
+fi
+
+if scripts/keycloak-restore dump "$work/keycloak.dump" && scripts/keycloak-restore restore "$work/keycloak.dump"; then
+  pass "pg_dump, drop and pg_restore --create of the keycloak database"
+else
+  fail "scripts/keycloak-restore dump and restore"
+fi
+
+if diff <(printf '%s\n' "$before") <(ids); then pass "after the restore, the realm and every person keep their ids"
+else fail "ids changed by the restore"; fi
+
+if scripts/up "$@" > "$work/up.log" 2>&1; then pass "the next scripts/up $*"
+else fail "the next scripts/up $*"; tail -n 20 "$work/up.log"; fi
+
+if diff <(printf '%s\n' "$before") <(ids); then pass "after keycloak-init, the realm and every person keep their ids (no fresh realm)"
+else fail "ids changed after keycloak-init"; fi
+echo "keycloak-init's last lines:"; scripts/compose logs --no-log-prefix --tail 5 keycloak-init 2>&1 | sed 's/^/    | /'
+
+if scripts/edge-check s1 > "$work/s1.log" 2>&1; then pass "S1's request through Kong still succeeds"
+else fail "S1 after the rebuild"; sed 's/^/    | /' "$work/s1.log"; fi
+
+exit "$rc"
