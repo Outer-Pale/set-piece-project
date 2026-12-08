@@ -572,7 +572,7 @@ function hostPerson(tenant: Person["tenant"]): Person {
 }
 
 /** One HTTPS request to Kong, verifying its certificate (never insecure); the body is parsed as JSON when it is JSON. */
-function hostHttps(method: string, path: string, headers: Record<string, string>, body?: string): Promise<Reply> {
+export function hostHttps(method: string, path: string, headers: Record<string, string>, body?: string): Promise<Reply> {
   const url = new URL(path, HOST.baseUrl());
   const ca = readFileSync(HOST.cacert());
   const started = performance.now();
@@ -597,7 +597,7 @@ function hostHttps(method: string, path: string, headers: Record<string, string>
 }
 
 /** A test user's access token through Kong's public token route, as scripts/edge-check fetches it (so `iss` is the public URL). */
-async function hostLogin(username: string): Promise<HostUser> {
+export async function hostLogin(username: string): Promise<HostUser> {
   const password = readFileSync(HOST.passwordFile(), "utf8").replace(/\r?\n$/, "");
   const form = new URLSearchParams({ client_id: "setpiece-test", username, password, grant_type: "password", scope: "openid organization" });
   const r = await hostHttps("POST", "/realms/setpiece/protocol/openid-connect/token", { "content-type": "application/x-www-form-urlencoded" }, form.toString());

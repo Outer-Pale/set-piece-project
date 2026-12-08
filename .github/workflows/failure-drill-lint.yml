@@ -1,0 +1,29 @@
+name: failure-drill-lint
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+# Plan 06-10: scripts/failure-drill stops real dependencies, so it is checked here first. --list and --dry-run need no
+# running stack and no node_modules.
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck and bash -n
+        run: |
+          shellcheck scripts/failure-drill
+          bash -n scripts/failure-drill
+      - name: --list names the six S5 steps in order
+        run: |
+          scripts/failure-drill --list
+          test "$(scripts/failure-drill --list | cut -d: -f1 | tr '\n' ' ')" = "kafka connect postgres openfga edge-auth keycloak "
+      - name: --dry-run touches nothing and exits 0
+        run: scripts/failure-drill --dry-run
