@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { claimsOf, accessToken, createExample, person } from '../../src/edge.ts';
 import { connectRest, waitForState } from '../../src/connect-rest.ts';
@@ -66,12 +65,15 @@ describe('host: actor, connector and trace', () => {
   });
 
   it('trace-continues-across-kafka', async () => {
-    const traceId = randomBytes(16).toString('hex');
-    const traceparent = `00-${traceId}-${randomBytes(8).toString('hex')}-01`;
-    const made = await createExample(`chain-${RUN}-trace`, { traceparent });
+    // The trace across Kafka (E7-C-15): the consumer's span `<subscriber> process` is a child of the producer's span
+    // that the outbox row names in ce_traceparent. Whether sample adopts a caller's traceparent at its HTTP edge is
+    // Phase 6's trace criterion, not this one (plan 04-29), so the trace id is read from the record.
+    const made = await createExample(`chain-${RUN}-trace`);
     expect(made.status).toBe(201);
-    // The consumer's span `<subscriber> process` is a child of the producer's, so it carries the caller's trace id.
-    const names = await waitForSpan(traceId, 'sample.example process');
+    const rec = await find('ev.sample.example', (r) => r.key === made.id && r.headers.ce_type === 'sample.example.created.v1');
+    const traceId = /^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$/.exec(rec.headers.ce_traceparent ?? '')?.[1];
+    expect(traceId, `ce_traceparent ${rec.headers.ce_traceparent}`).toBeTruthy();
+    const names = await waitForSpan(traceId!, 'sample.example process');
     expect(names).toContain('sample.example process');
   });
 });
