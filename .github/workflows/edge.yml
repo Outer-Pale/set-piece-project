@@ -27,6 +27,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
+      # 8443, as in the stack workflow: a runner once had 443 in use already.
+      KONG_PUBLISH_PORT: "8443"
+      PUBLIC_URL: https://localhost:8443
+      EDGE_BASE_URL: https://localhost:8443
       EDGE_AUTH_CONTAINER: setpiece-edge-auth-1
       SAMPLE_CONTAINER: setpiece-sample-1
     steps:

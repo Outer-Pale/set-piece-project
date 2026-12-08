@@ -136,7 +136,7 @@ start_sample_test() {
 }
 # An internal token for sample from the real edge-auth, for a person's Keycloak token (never printed).
 access_token() { # a person's Keycloak access token through Kong's public route (never printed)
-  curl -fsS --cacert secrets/kong_tls.crt https://localhost/realms/setpiece/protocol/openid-connect/token \
+  curl -fsS --cacert secrets/kong_tls.crt "${PUBLIC_URL:-https://localhost}/realms/setpiece/protocol/openid-connect/token" \
     --data-urlencode client_id=setpiece-test --data-urlencode username=test-dev \
     --data-urlencode "password@secrets/keycloak_test_user_password" -d grant_type=password | jq -er .access_token
 }
@@ -231,7 +231,7 @@ kong_retries_and_passive() { # RESEARCH Q5: retries 0 (one token.issued per requ
   # The test client's tokens live 30 s and a request to a stopped upstream can wait for Kong's timeout,
   # so each request gets a fresh token.
   local since codes issued i code more="" out=0
-  via_kong() { curl -sS -o /dev/null -w '%{http_code}' --cacert secrets/kong_tls.crt -H "Authorization: Bearer $(access_token)" https://localhost/v1/examples/42; }
+  via_kong() { curl -sS -o /dev/null -w '%{http_code}' --cacert secrets/kong_tls.crt -H "Authorization: Bearer $(access_token)" "${PUBLIC_URL:-https://localhost}/v1/examples/42"; }
   docker stop "$(container sample)" >/dev/null
   since=$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)
   codes="$(via_kong) $(via_kong) $(via_kong)"
