@@ -10,13 +10,13 @@ provides:
 key-files:
   created: [.github/workflows/edge.yml, scripts/service-check, .planning/phases/02-a-person-reaches-a-chassis-service-through-the-edge/02-EXIT-EVIDENCE.md]
   modified: [scripts/edge-check, scripts/secrets-init, compose.base.yaml, compose.services.yaml, platform/generate/realm.ts, platform/generate/compose.ts, keycloak/init/token-shape.sh]
-status: partial
+status: complete
 completed: 2026-12-08
 ---
 
 # Phase 2 Plan 25: S1's identity half through the real edge Summary
 
-Re-planned on 8 Dec 2026 from a host run to the `edge` workflow. Tasks 1 and 2 pass in run 47993911602 on PR #41 (head c54f563): `edge-check s1`, 12 refusals, token shape and the expired token (25 of 25), and a second `keycloak-init` duplicates no organisation, member or user. Status is **partial** only because Task 3 is gate G2, Harry's go or no-go; the evidence index is in `02-EXIT-EVIDENCE.md`.
+Re-planned on 8 Dec 2026 from a host run to the `edge` workflow. Tasks 1 and 2 pass in run 47993911602 on PR #41 (head c54f563): `edge-check s1`, 12 refusals, token shape and the expired token (25 of 25), and a second `keycloak-init` duplicates no organisation, member or user. Task 3, gate G2: Harry chose **Go** on 8 Dec 2026 (09:28 UTC) on this evidence; the index is in `02-EXIT-EVIDENCE.md`.
 
 ## Bugs the edge run found and fixed
 
