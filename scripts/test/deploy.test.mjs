@@ -56,6 +56,7 @@ test('a signed release is verified, checked out at its commit and brought up wit
   assert.ok(lastCosign < checkout && checkout < up, r.calls.join('\n'));
   assert.ok(r.calls.includes('git fetch --quiet origin main +refs/tags/v1.0.0:refs/tags/v1.0.0'));
   assert.equal(r.calls[up], `up  IMAGE_EDGE_AUTH=${EDGE} IMAGE_INIT=${INIT} IMAGE_SAMPLE=${SAMPLE} `);
+  assert.ok(r.calls.includes(`up-release ${join(r.dir, 'release.new')}`), 'scripts/up was not pointed at the staged release');
   assert.equal(r.status, 0, 'the checkout rewrote the running script and it ran the new text');
   assert.ok(!r.calls.some((c) => c.includes('build-local') || c.includes('--dev')));
   assert.equal(readFileSync(join(r.dir, 'deployed'), 'utf8'), '');
