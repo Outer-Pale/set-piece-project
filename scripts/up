@@ -114,5 +114,19 @@ fi
 # wait on those the files in use define.
 mapfile -t names < <(grep -Fxf <(docker compose "${files[@]}" config --services) <(grep -Ev '^[[:space:]]*(#|$)' platform/services.txt))
 
+# Each Collector's probe sidecar shares its network namespace (network_mode: service:<name>, plan 01-09). A Collector
+# stopped and started outside Compose comes back in a new namespace and leaves its sidecar probing the old one,
+# unhealthy for good, so a sidecar started before its Collector is restarted, which joins the current one.
+docker compose -f compose.base.yaml up -d otel-collector otel-hostmetrics
+for c in otel-collector otel-hostmetrics; do
+  sidecar=$(docker compose -f compose.base.yaml ps -a -q "$c-health")
+  [ -n "$sidecar" ] || continue
+  started() { date -d "$(docker inspect -f '{{.State.StartedAt}}' "$1")" +%s%N; }
+  if [ "$(started "$sidecar")" -lt "$(started "$(docker compose -f compose.base.yaml ps -q "$c")")" ]; then
+    echo "scripts/up: $c started after its sidecar; restarting $c-health"
+    docker restart "$sidecar" > /dev/null
+  fi
+done
+
 # Step 3: every long-running service.
 docker compose "${files[@]}" up -d --wait --wait-timeout 600 "${names[@]}"

@@ -35,6 +35,7 @@ function host({ marked = true, release = {}, env: dotenv } = {}) {
   mkdirSync(join(repo, 'platform'));
   mkdirSync(join(repo, 'kong'));
   copyFileSync(UP_SOURCE, join(repo, 'scripts/up'));
+  copyFileSync(resolve(UP_SOURCE, '../compose'), join(repo, 'scripts/compose'));
   chmodSync(join(repo, 'scripts/up'), 0o755);
   script(join(repo, 'scripts/secrets-init'), `echo "secrets-init" >> "${log}"`);
   script(join(repo, 'scripts/build-local'), `echo "build-local" >> "${log}"`);
