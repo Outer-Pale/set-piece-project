@@ -8,11 +8,14 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # The config-hash variables compose.base.yaml requires (plan 03-13).
 . scripts/compose
 
+# The host's deploy state lives in /etc/setpiece; SETPIECE_ETC moves it, for the tests.
+ETC=${SETPIECE_ETC:-/etc/setpiece}
+
 dev=0
 [ "${1:-}" = --dev ] && dev=1
 if [ "$dev" -eq 1 ]; then
-  if [ -e /etc/setpiece/deployed ]; then
-    echo "scripts/up: --dev refused on a deployed host (/etc/setpiece/deployed exists)" >&2
+  if [ -e "$ETC/deployed" ]; then
+    echo "scripts/up: --dev refused on a deployed host ($ETC/deployed exists)" >&2
     exit 2
   fi
   scripts/build-local
@@ -41,6 +44,33 @@ env_val() { # the last KEY=value in .env, without an export prefix, quotes or a 
       sed -E "s/^\"(.*)\"$/\\1/; s/^'(.*)'$/\\1/"
   fi
 }
+# On a deployed host, run only the release deploy checked: a clean tracked tree that is the signed tree, and exactly
+# the release's images (E09 spec REQ-10 and REQ-11; design-checkpoint 4.10 "Deploy" step 3, "Images by digest").
+# scripts/deploy points SETPIECE_RELEASE at the release it is bringing up, before it keeps it.
+if [ -e "$ETC/deployed" ]; then
+  refuse() { echo "scripts/up: refused on a deployed host: $*" >&2; exit 2; }
+  dir=${SETPIECE_RELEASE:-$ETC/release}
+  [ "$dir" = "$ETC/release" ] || [ "$dir" = "$ETC/release.new" ] || refuse "SETPIECE_RELEASE must be $ETC/release or $ETC/release.new"
+  release=$dir/release.json
+  [ -f "$release" ] || refuse "no release in $release; run scripts/deploy <version>"
+  command -v jq > /dev/null || refuse "jq is needed to read $release"
+  # Compose reads .env more loosely than env_val (spaces, `KEY: value`, comments) and from other files these name,
+  # so only the exact lines scripts/deploy writes are accepted.
+  for v in COMPOSE_ENV_FILES COMPOSE_PROJECT_DIR; do [ -z "${!v:-}" ] || refuse "$v is set, so Compose would not read this checkout's .env"; done
+  if [ -f .env ] && bad=$(grep -n 'IMAGE_' .env | grep -Ev $'^[0-9]+:IMAGE_[A-Z0-9_]+=[^[:space:]#]+\r?$'); then
+    refuse "a .env line is not IMAGE_<NAME>=<image> as scripts/deploy writes it: ${bad%%$'\n'*}"
+  fi
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || refuse "tracked files differ from the checkout (git status)"
+  [ "$(git rev-parse 'HEAD^{tree}')" = "$(jq -r .tree "$release")" ] || refuse "HEAD's tree is not the signed tree in $release"
+  mapfile -t names < <({ jq -r '.images | keys[]' "$release"; [ -f .env ] && sed -nE 's/^[[:space:]]*(export[[:space:]]+)?(IMAGE_[A-Za-z0-9_]*)=.*/\2/p' .env; compgen -e | grep '^IMAGE_'; } | sort -u)
+  for name in "${names[@]}"; do
+    want=$(jq -r --arg n "$name" '.images[$n] // empty' "$release")
+    [ -n "$want" ] || refuse "$name is not in the release"
+    [ "$(env_val "$name")" = "$want" ] || refuse "$name in .env is not the release's $want"
+    [ -z "${!name+x}" ] || [ "${!name}" = "$want" ] || refuse "$name in the environment is not the release's $want"
+  done
+fi
+
 port=${KONG_PUBLISH_PORT:-$(env_val KONG_PUBLISH_PORT)}
 url=${PUBLIC_URL:-$(env_val PUBLIC_URL)}
 url=${url%/}
@@ -75,13 +105,29 @@ fi
 
 files=(-f compose.base.yaml)
 # The generated services file needs built images, so it is used only when IMAGE_EDGE_AUTH names one.
-[ -f compose.services.yaml ] && [ -n "${IMAGE_EDGE_AUTH:-}" ] && files+=(-f compose.services.yaml)
+# It may be named in the shell or in .env (a deployed host's .env, plan 07-09).
+[ -f compose.services.yaml ] && [ -n "${IMAGE_EDGE_AUTH:-$(env_val IMAGE_EDGE_AUTH)}" ] && files+=(-f compose.services.yaml)
 if [ "$dev" -eq 1 ]; then
   files+=(-f compose.dev.yaml)
 fi
 # platform/services.txt lists the base's and the generated file's long-running services (plan 02-21);
 # wait on those the files in use define.
 mapfile -t names < <(grep -Fxf <(docker compose "${files[@]}" config --services) <(grep -Ev '^[[:space:]]*(#|$)' platform/services.txt))
+
+# Each Collector's probe sidecar shares its network namespace (network_mode: service:<name>, plan 01-09). A Collector
+# stopped and started outside Compose comes back in a new namespace and leaves its sidecar probing the old one,
+# unhealthy for good, so a sidecar started before its Collector is restarted, which joins the current one.
+# Compose itself recreates a sidecar whose Collector it recreates, so both are brought up together first.
+docker compose -f compose.base.yaml up -d otel-collector otel-collector-health otel-hostmetrics otel-hostmetrics-health
+for c in otel-collector otel-hostmetrics; do
+  sidecar=$(docker compose -f compose.base.yaml ps -q "$c-health")
+  [ -n "$sidecar" ] || continue
+  started() { date -d "$(docker inspect -f '{{.State.StartedAt}}' "$1")" +%s%N; }
+  if [ "$(started "$sidecar")" -lt "$(started "$(docker compose -f compose.base.yaml ps -q "$c")")" ]; then
+    echo "scripts/up: $c started after its sidecar; restarting $c-health"
+    docker restart "$sidecar" > /dev/null
+  fi
+done
 
 # Step 3: every long-running service.
 docker compose "${files[@]}" up -d --wait --wait-timeout 600 "${names[@]}"
