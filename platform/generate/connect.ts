@@ -50,6 +50,8 @@ export function buildConnector(d: Declarations): Record<string, string> {
   if (svc === 'problems') throw new ReservedNameError('service.name "problems" is reserved (D-13)');
   const events = d.events;
   if (events === undefined) throw new Error(`service ${svc} declares no events; no connector to build`);
+  // The outbox is a table in the service's own database, and the connector signs in as its <db>_cdc role.
+  if (!d.database) throw new Error(`service ${svc} declares events but no database; the outbox needs one`);
   for (const a of events.aggregates) {
     if (a === 'audit') throw new ReservedNameError('events.aggregates: "audit" is reserved (E7-W-10)');
   }

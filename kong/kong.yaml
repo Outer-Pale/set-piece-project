@@ -174,6 +174,9 @@ services:
                   kong.service.request.set_header("x-chassis-correlation-id", res.headers["x-chassis-correlation-id"])
                   kong.service.request.set_header("x-chassis-budget-ms", res.headers["x-chassis-budget-ms"])
           - name: prometheus
+            config:
+              status_code_metrics: true
+              latency_metrics: true
           - name: opentelemetry
             config:
               traces_endpoint: http://otel-collector:4318/v1/traces
@@ -287,6 +290,9 @@ services:
                   kong.service.request.set_header("x-chassis-correlation-id", res.headers["x-chassis-correlation-id"])
                   kong.service.request.set_header("x-chassis-budget-ms", res.headers["x-chassis-budget-ms"])
           - name: prometheus
+            config:
+              status_code_metrics: true
+              latency_metrics: true
           - name: opentelemetry
             config:
               traces_endpoint: http://otel-collector:4318/v1/traces
@@ -400,6 +406,9 @@ services:
                   kong.service.request.set_header("x-chassis-correlation-id", res.headers["x-chassis-correlation-id"])
                   kong.service.request.set_header("x-chassis-budget-ms", res.headers["x-chassis-budget-ms"])
           - name: prometheus
+            config:
+              status_code_metrics: true
+              latency_metrics: true
           - name: opentelemetry
             config:
               traces_endpoint: http://otel-collector:4318/v1/traces
@@ -513,6 +522,9 @@ services:
                   kong.service.request.set_header("x-chassis-correlation-id", res.headers["x-chassis-correlation-id"])
                   kong.service.request.set_header("x-chassis-budget-ms", res.headers["x-chassis-budget-ms"])
           - name: prometheus
+            config:
+              status_code_metrics: true
+              latency_metrics: true
           - name: opentelemetry
             config:
               traces_endpoint: http://otel-collector:4318/v1/traces
@@ -626,6 +638,9 @@ services:
                   kong.service.request.set_header("x-chassis-correlation-id", res.headers["x-chassis-correlation-id"])
                   kong.service.request.set_header("x-chassis-budget-ms", res.headers["x-chassis-budget-ms"])
           - name: prometheus
+            config:
+              status_code_metrics: true
+              latency_metrics: true
           - name: opentelemetry
             config:
               traces_endpoint: http://otel-collector:4318/v1/traces
@@ -739,6 +754,9 @@ services:
                   kong.service.request.set_header("x-chassis-correlation-id", res.headers["x-chassis-correlation-id"])
                   kong.service.request.set_header("x-chassis-budget-ms", res.headers["x-chassis-budget-ms"])
           - name: prometheus
+            config:
+              status_code_metrics: true
+              latency_metrics: true
           - name: opentelemetry
             config:
               traces_endpoint: http://otel-collector:4318/v1/traces
@@ -852,6 +870,9 @@ services:
                   kong.service.request.set_header("x-chassis-correlation-id", res.headers["x-chassis-correlation-id"])
                   kong.service.request.set_header("x-chassis-budget-ms", res.headers["x-chassis-budget-ms"])
           - name: prometheus
+            config:
+              status_code_metrics: true
+              latency_metrics: true
           - name: opentelemetry
             config:
               traces_endpoint: http://otel-collector:4318/v1/traces
@@ -973,6 +994,9 @@ services:
                   kong.service.request.set_header("x-chassis-correlation-id", res.headers["x-chassis-correlation-id"])
                   kong.service.request.set_header("x-chassis-budget-ms", res.headers["x-chassis-budget-ms"])
           - name: prometheus
+            config:
+              status_code_metrics: true
+              latency_metrics: true
           - name: opentelemetry
             config:
               traces_endpoint: http://otel-collector:4318/v1/traces
@@ -1086,6 +1110,9 @@ services:
                   kong.service.request.set_header("x-chassis-correlation-id", res.headers["x-chassis-correlation-id"])
                   kong.service.request.set_header("x-chassis-budget-ms", res.headers["x-chassis-budget-ms"])
           - name: prometheus
+            config:
+              status_code_metrics: true
+              latency_metrics: true
           - name: opentelemetry
             config:
               traces_endpoint: http://otel-collector:4318/v1/traces
@@ -1199,6 +1226,9 @@ services:
                   kong.service.request.set_header("x-chassis-correlation-id", res.headers["x-chassis-correlation-id"])
                   kong.service.request.set_header("x-chassis-budget-ms", res.headers["x-chassis-budget-ms"])
           - name: prometheus
+            config:
+              status_code_metrics: true
+              latency_metrics: true
           - name: opentelemetry
             config:
               traces_endpoint: http://otel-collector:4318/v1/traces
@@ -1312,6 +1342,9 @@ services:
                   kong.service.request.set_header("x-chassis-correlation-id", res.headers["x-chassis-correlation-id"])
                   kong.service.request.set_header("x-chassis-budget-ms", res.headers["x-chassis-budget-ms"])
           - name: prometheus
+            config:
+              status_code_metrics: true
+              latency_metrics: true
           - name: opentelemetry
             config:
               traces_endpoint: http://otel-collector:4318/v1/traces
@@ -1425,6 +1458,9 @@ services:
                   kong.service.request.set_header("x-chassis-correlation-id", res.headers["x-chassis-correlation-id"])
                   kong.service.request.set_header("x-chassis-budget-ms", res.headers["x-chassis-budget-ms"])
           - name: prometheus
+            config:
+              status_code_metrics: true
+              latency_metrics: true
           - name: opentelemetry
             config:
               traces_endpoint: http://otel-collector:4318/v1/traces

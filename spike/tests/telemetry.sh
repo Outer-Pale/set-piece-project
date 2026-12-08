@@ -10,7 +10,7 @@ tl_i1_collector() {
   jq -r '.[0] | "user=\(.Config.User) capadd=\(.HostConfig.CapAdd) capdrop=\(.HostConfig.CapDrop) log=\(.HostConfig.LogConfig.Type) mounts=\([.Mounts[].Destination]) ports=\(.HostConfig.PortBindings)"' <<< "$j"
   jq -e '.[0] | (.Config.User | test("^[1-9]")) and ((.HostConfig.CapAdd // []) | length == 0)
     and (.HostConfig.CapDrop | index("ALL") != null) and .HostConfig.LogConfig.Type == "local"
-    and ([.Mounts[].Destination] == ["/etc/otelcol/config.yaml"])
+    and ([.Mounts[].Destination] | sort == ["/etc/otelcol/config.yaml", "/run/secrets/kafka_svc_collector", "/run/secrets/monitor_db_password"])
     and ([.HostConfig.PortBindings[][] | .HostIp] | all(. == "127.0.0.1"))' <<< "$j" > /dev/null
 }
 tl_i1_hostmetrics() {
@@ -35,7 +35,7 @@ tl_sidecars() {
   return "$bad"
 }
 
-check I-1-collector "Collector non-root, no capability, only its config mounted, port on 127.0.0.1, logs local" tl_i1_collector
+check I-1-collector "Collector non-root, no capability, only its config and its own two secrets mounted, port on 127.0.0.1, logs local" tl_i1_collector
 check I-1-hostmetrics "host-metrics Collector on ops only, own uid, no host mounts, logs through fluentd" tl_i1_hostmetrics
 check I-1-lgtm "otel-lgtm logs with the local driver" test "$(docker inspect -f '{{.HostConfig.LogConfig.Type}}' setpiece-otel-lgtm-1)" = local
 check A-8-sidecar "both Collector health sidecars are healthy" tl_sidecars
@@ -65,6 +65,43 @@ tl_i2_arrives() {
 }
 check I-2-arrives "its lines reach Loki once the Collector is back" tl_i2_arrives
 docker rm -f spike-late-logger > /dev/null 2>&1
+
+# O-1, O-2 (plan 06-06): the Collector measures slot lag as `monitor` and consumer lag as `svc-collector` itself.
+# K-3 made a slot and K-5 a consumer group earlier in `all`. Scraped every 15 s, so allow two minutes.
+tl_series() {
+  local i out
+  for i in $(seq 1 24); do
+    out=$(tl_in -G localhost:9090/api/v1/series --data-urlencode "match[]={__name__=~\"$1\"}" | jq -c '[.data[] | del(.service_name, .service_instance_id, .job, .instance)] | .[:3]')
+    [ "$out" != "[]" ] && [ -n "$out" ] && { echo "$out"; return 0; }
+    sleep 5
+  done
+  echo "no series matching $1 after 120 s"; return 1
+}
+tl_slot() { tl_series 'postgresql_replication_slot_lag.*' && tl_series 'postgresql_replication_slot_max_wal_keep_size.*'; }
+check O-1-slot-lag "the Collector reports replication slot lag and the slot size limit" tl_slot
+# Lag needs a group with committed offsets (K-5's reader commits none): read one record as a probe group.
+tl_lag_group() {
+  docker exec setpiece-kafka-1 /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 \
+    --consumer.config /tmp/admin.properties --topic ev.spike.example --group spike-lag-probe --from-beginning \
+    --max-messages 1 --timeout-ms 15000 > /dev/null 2>&1
+  tl_series 'kafka_consumer_group_lag.*'
+}
+check O-2-consumer-lag "the Collector reports Kafka consumer group lag" tl_lag_group
+
+# O-3 (plan 06-09): the alert rules load from their file and evaluate without error. A bad rule file stops
+# Grafana from starting at all, so this also guards otel-lgtm's health.
+tl_rules() {
+  local p i out
+  p=$(cat secrets/grafana_admin_password)
+  for i in $(seq 1 20); do
+    out=$(curl -s -u "admin:$p" "127.0.0.1:$(tl_port GRAFANA_PORT 3000)/api/prometheus/grafana/api/v1/rules" \
+      | jq -r '.data.groups[] | select(.name == "setpiece") | .rules[] | "\(.name): health \(.health), \(.state)"')
+    [ "$(grep -c 'health ok' <<<"$out")" = 7 ] && { echo "$out"; return 0; }
+    sleep 5
+  done
+  echo "${out:-no setpiece rule group}"; return 1
+}
+check O-3-rules "Grafana loads the seven alert rules from grafana/alerting and evaluates them" tl_rules
 
 # I-3: retention as configured, and data survives a recreate. The -q greps read a here-string, not a pipe:
 # under pipefail an early-exiting grep -q could fail the check on printf's broken pipe.
