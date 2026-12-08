@@ -92,4 +92,4 @@ services:
         tag: sample
   kong:
     labels:
-      setpiece.config-hash: 7d344688febd97d36469b5fcdbef0a55d97ddab91546748abcfcd0ceab35fdc0
+      setpiece.config-hash: 7be139d51a4e99f12a052b95284b36d6354f812b4c754ad8350393a026277e0e
