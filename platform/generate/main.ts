@@ -72,7 +72,8 @@ export function readInputs(root: string): Inputs {
 function writeAtomic(path: string, content: string): void {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.tmp-${process.pid}`;
-  writeFileSync(tmp, content);
+  // A generated shell script (kafka/init.sh) is committed 100755, like every script the stack runs (spike X-exec).
+  writeFileSync(tmp, content, { mode: path.endsWith('.sh') ? 0o755 : 0o644 });
   renameSync(tmp, path);
 }
 
