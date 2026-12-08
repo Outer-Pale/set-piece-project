@@ -87,6 +87,8 @@ jobs:
           for c in setpiece-edge-auth-1 setpiece-sample-1 setpiece-kong-1 setpiece-keycloak-init-1; do
             echo "== $c"; docker logs --tail 80 "$c" 2>&1 || true
           done
+          echo "== Kong's health checker, DNS and balancer lines"
+          docker logs setpiece-kong-1 2>&1 | grep -E 'healthcheck|dns|balancer|target' | tail -80 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
