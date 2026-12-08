@@ -1,0 +1,91 @@
+name: platform-release
+
+# A tag v<version> on main becomes a signed platform release (plan 07-05; E09 spec REQ-07; design-checkpoint 4.10
+# "Deploy"; ADR 0027). release.json names every service image by digest, IMAGE_INIT, the commit and its tree id.
+# A service's digest is the newest image-<service> artifact that services.yml's release job uploaded from main at or
+# before the tagged commit; a service with none keeps the previous release's digest. release.json is signed keyless
+# with cosign sign-blob, and the release carries it, its Sigstore bundle and change notes generated from merged PRs.
+# scripts/deploy verifies release.json against exactly this workflow at refs/tags/v<version>.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: The tagged commit is on main
+        run: |
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$TAG is not on main"; exit 1; }
+      - name: Download each service's newest image from main at or before the tag
+        run: |
+          set -euo pipefail
+          mkdir -p published
+          for dir in services/*/; do
+            svc=$(basename "$dir")
+            [ -f "$dir/Dockerfile" ] || continue
+            # Every page, read before the loop so a failed call stops the step. Among the runs whose commit the tag
+            # contains, the one at the latest commit wins (most commits behind it), not the newest artifact: runs can
+            # finish out of order or be re-run.
+            pages=$(gh api --paginate --slurp "repos/$REPO/actions/artifacts?name=image-$svc&per_page=100")
+            list=$(jq -r '[.[].artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")] | .[] | "\(.workflow_run.id) \(.workflow_run.head_sha)"' <<< "$pages")
+            run="" best=-1
+            while read -r id sha; do
+              [ -n "$id" ] || continue
+              git merge-base --is-ancestor "$sha" "$GITHUB_SHA" 2>/dev/null || continue
+              n=$(git rev-list --count "$sha")
+              if [ "$n" -gt "$best" ]; then run=$id best=$n; fi
+            done <<< "$list"
+            if [ -n "$run" ]; then
+              gh run download "$run" -R "$REPO" -n "image-$svc" -D "published/image-$svc"
+              echo "$svc: $(cat "published/image-$svc/image-ref.txt") (run $run)"
+            else
+              echo "$svc: no image published from main; the previous release's digest is kept"
+            fi
+          done
+      - name: Fetch the previous release's release.json
+        run: |
+          set -euo pipefail
+          prev=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_SHA^" 2>/dev/null || true)
+          if [ -n "$prev" ] && gh release download "$prev" -R "$REPO" -p release.json -O previous.json; then
+            echo "previous release: $prev"
+          else
+            echo "no previous release"
+          fi
+      - name: Write release.json
+        run: |
+          set -euo pipefail
+          args=(--version "$TAG" --commit "$GITHUB_SHA" --tree "$(git rev-parse "$GITHUB_SHA^{tree}")" --published published --out release.json)
+          [ -f previous.json ] && args+=(--previous previous.json)
+          node scripts/release-json.mjs "${args[@]}"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign release.json keyless
+        run: cosign sign-blob --yes --bundle release.json.sigstore.json release.json
+      - name: Verify with the identity scripts/deploy uses (must pass)
+        run: |
+          cosign verify-blob release.json --bundle release.json.sigstore.json \
+            --certificate-identity "https://github.com/$REPO/.github/workflows/platform-release.yml@refs/tags/$TAG" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-repository "$REPO"
+      - name: Publish the release with change notes
+        run: gh release create "$TAG" -R "$REPO" --verify-tag --generate-notes --title "$TAG" release.json release.json.sigstore.json
