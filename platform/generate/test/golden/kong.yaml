@@ -70,9 +70,17 @@ services:
 
                   kong.ctx.shared.chassis_authorization = kong.request.get_header("authorization")
 
-                  for name, _ in pairs(kong.request.get_headers()) do
+                  -- get_headers() alone stops at 100 headers, so a forged header after the 100th would be kept.
+                  -- Read up to the PDK's maximum and refuse a request with more than that.
+                  local headers, err = kong.request.get_headers(1000)
+                  if err == "truncated" then
+                    return kong.response.exit(431, '{"type":"about:blank","title":"Request Header Fields Too Large","status":431}',
+                      { ["Content-Type"] = "application/problem+json" })
+                  end
+
+                  for name, _ in pairs(headers) do
                     local lower = string.lower((string.gsub(name, "_", "-")))
-                    if drop[lower] or string.sub(lower, 1, 8) == "x-chassis-" then
+                    if drop[lower] or string.sub(lower, 1, 10) == "x-chassis-" then
                       kong.service.request.clear_header(name)
                     end
                   end
