@@ -88,7 +88,7 @@ check() {
   if [ -n "${DRILL_CHECK:-}" ]; then
     "$DRILL_CHECK" "$1" "$2"
   else
-    (cd "$e2e" && DRILL_PHASE=$2 DRILL_STATE=$state COMPOSE=$compose node_modules/.bin/vitest run "drill/$1.test.ts")
+    (cd "$e2e" && AUTHZ_TARGET=host DRILL_PHASE=$2 DRILL_STATE=$state COMPOSE=$compose node_modules/.bin/vitest run --project drill "drill/$1.test.ts")
   fi
 }
 

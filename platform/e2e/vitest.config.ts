@@ -20,6 +20,8 @@ export default defineConfig({
           ...(ON_HOST ? { testNamePattern: HOST_SKIP_PATTERN } : {}),
         },
       },
+      // The S5 drill (plan 06-11): run only by scripts/failure-drill, one file and one phase at a time, against the stack.
+      { test: { name: "drill", include: ["drill/*.test.ts"], fileParallelism: false, testTimeout: 240_000 } },
     ],
   },
 });
