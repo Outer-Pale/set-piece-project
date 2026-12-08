@@ -88,10 +88,6 @@ services:
       # Docker's DNS answers with a 600 s TTL, so a restarted upstream that comes back on a new
       # address stays unreachable for ten minutes. 5 s keeps Kong's targets in step (plan 03-13; edge Q5).
       KONG_DNS_VALID_TTL: "5"
-      # A target whose container exists but has not started yet is not in Docker's DNS. Kong keeps that answer
-      # for 30 s by default, so it kept sending 503 "failure to get a peer from the ring-balancer" for up to 43 s
-      # after sample was healthy (edge run on PR #60, 8 Dec 2026). 1 s lets it find the target at once.
-      KONG_DNS_NOT_FOUND_TTL: "1"
     volumes:
       - ./kong/kong.yaml:/etc/kong/kong.yaml:ro  # generated (plan 02-07); the spike overlay mounts kong/kong.spike.yaml instead
     secrets: [kong_tls.crt, kong_tls.key]
