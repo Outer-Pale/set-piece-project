@@ -81,6 +81,8 @@ cosign verify-blob "$work/release.json" --new-bundle-format \
 [ "$(jq -r .version "$work/release.json")" = "$tag" ] || die "release.json names version $(jq -r .version "$work/release.json"), not $tag"
 init=$(jq -r '.images.IMAGE_INIT // empty' "$work/release.json")
 [ -n "$init" ] || die "release.json names no IMAGE_INIT"
+# scripts/up starts the services only when IMAGE_EDGE_AUTH is set, so a release without it would come up empty.
+[ -n "$(jq -r '.images.IMAGE_EDGE_AUTH // empty' "$work/release.json")" ] || die "release.json names no IMAGE_EDGE_AUTH"
 
 # 2. Every image is checked from its bundle before anything starts: the bundle's signed statement must name the
 #    image's digest; services are signed by the chassis workflow and the init image by Setpiece's own
@@ -118,17 +120,16 @@ echo "release $tag verified: release.json and ${#entries[@]} images"
 commit=$(jq -r .commit "$work/release.json") tree=$(jq -r .tree "$work/release.json")
 [[ "$commit" =~ ^[0-9a-f]{40}$ && "$tree" =~ ^[0-9a-f]{40}$ ]] || die "release.json has no commit and tree id"
 git fetch --quiet origin main "+refs/tags/$tag:refs/tags/$tag" || die "could not fetch main and $tag from origin"
+# The tree is checked before the checkout, so a refusal leaves the working tree as it was.
+[ "$(git rev-parse "$commit^{tree}")" = "$tree" ] || die "the tree of $commit is not the signed tree $tree"
 git checkout --quiet --force --detach "$commit" || die "could not check out $commit"
-[ "$(git rev-parse 'HEAD^{tree}')" = "$tree" ] || die "the tree of $commit is not the signed tree $tree"
 
 # 4. .env names exactly the release's images; its other settings (PUBLIC_URL, KONG_PUBLISH_PORT) are kept.
-{ if [ -f .env ]; then grep -v '^IMAGE_' .env || true; fi; for entry in "${entries[@]}"; do echo "${entry%% *}=${entry#* }"; done; } > .env.deploy
+{ if [ -f .env ]; then grep -Ev '^[[:space:]]*(export[[:space:]]+)?IMAGE_' .env || true; fi; for entry in "${entries[@]}"; do echo "${entry%% *}=${entry#* }"; done; } > .env.deploy
 mv .env.deploy .env
 
-# 5. Keep the release the host now runs, and mark the host as deployed (E09 REQ-11).
-install -d -m 0755 "$ETC/release"
-rm -f "$ETC/release/"*
-cp "$work/release.json" "$work/"*.sigstore.json "$ETC/release/"
+# 5. Mark the host as deployed (E09 REQ-11), before anything starts, so --dev is refused from here on.
+install -d -m 0755 "$ETC"
 touch "$ETC/deployed"
 
 # 6. Bring it up with the release's images.
@@ -138,7 +139,14 @@ fi
 for entry in "${entries[@]}"; do export "${entry%% *}=${entry#* }"; done
 scripts/up
 
-# 7. Say loudly when Kong serves the self-signed certificate secrets-init wrote (E09 REQ-14).
+# 7. Only once it is up, keep the release the host now runs (design-checkpoint 4.10 "Where the release comes from").
+rm -rf "$ETC/release.new"
+install -d -m 0755 "$ETC/release.new"
+cp "$work/release.json" "$work/"*.sigstore.json "$ETC/release.new/"
+rm -rf "$ETC/release"
+mv "$ETC/release.new" "$ETC/release"
+
+# 8. Say loudly when Kong serves the self-signed certificate secrets-init wrote (E09 REQ-14).
 if openssl x509 -in secrets/kong_tls.crt -noout -subject 2>/dev/null | grep -q 'setpiece self-signed'; then
   echo "WARNING: Kong is serving the self-signed certificate secrets-init wrote (secrets/kong_tls.crt)." >&2
   echo "WARNING: browsers and clients will not trust it; replace secrets/kong_tls.crt and kong_tls.key with a real one." >&2

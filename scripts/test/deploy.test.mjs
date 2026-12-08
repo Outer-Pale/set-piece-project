@@ -13,11 +13,12 @@ import { COMMIT, TREE, deployRoot } from './deploy-root.mjs';
 const d = (c) => c.repeat(64);
 const SAMPLE = `ghcr.io/outer-pale/sample@sha256:${d('b')}`;
 const INIT = `ghcr.io/outer-pale/setpiece-init@sha256:${d('f')}`;
+const EDGE = `ghcr.io/outer-pale/edge-auth@sha256:${d('a')}`;
 const IDENTITY = 'https://github.com/Outer-Pale/set-piece-project/.github/workflows';
 
 const release = (version, images) => ({ version, commit: COMMIT, tree: TREE, images });
 
-function run(args, { release: rel = release('v1.0.0', { IMAGE_INIT: INIT, IMAGE_SAMPLE: SAMPLE }), failOn = '', env = {}, before } = {}) {
+function run(args, { release: rel = release('v1.0.0', { IMAGE_EDGE_AUTH: EDGE, IMAGE_INIT: INIT, IMAGE_SAMPLE: SAMPLE }), failOn = '', env = {}, before } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'deploy-'));
   const log = join(dir, 'calls.log');
   writeFileSync(join(dir, 'release.json'), JSON.stringify(rel));
@@ -46,34 +47,52 @@ const touched = (calls) => calls.filter((c) => /^(git|up|docker) /.test(c));
 test('a signed release is verified, checked out at its commit and brought up with its images', () => {
   const r = run(['1.0.0']);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /release v1\.0\.0 verified: release\.json and 2 images/);
-  assert.equal(cosignCalls(r.calls).length, 3);
+  assert.match(r.stdout, /release v1\.0\.0 verified: release\.json and 3 images/);
+  assert.equal(cosignCalls(r.calls).length, 4);
   // Every check comes before the checkout, and the checkout before scripts/up.
   const lastCosign = r.calls.findLastIndex((c) => c.startsWith('cosign '));
   const checkout = r.calls.indexOf(`git checkout --quiet --force --detach ${COMMIT}`);
   const up = r.calls.findIndex((c) => c.startsWith('up '));
   assert.ok(lastCosign < checkout && checkout < up, r.calls.join('\n'));
   assert.ok(r.calls.includes('git fetch --quiet origin main +refs/tags/v1.0.0:refs/tags/v1.0.0'));
-  assert.equal(r.calls[up], `up  IMAGE_INIT=${INIT} IMAGE_SAMPLE=${SAMPLE} `);
+  assert.equal(r.calls[up], `up  IMAGE_EDGE_AUTH=${EDGE} IMAGE_INIT=${INIT} IMAGE_SAMPLE=${SAMPLE} `);
+  assert.equal(r.status, 0, 'the checkout rewrote the running script and it ran the new text');
   assert.ok(!r.calls.some((c) => c.includes('build-local') || c.includes('--dev')));
   assert.equal(readFileSync(join(r.dir, 'deployed'), 'utf8'), '');
-  assert.deepEqual(readdirSync(join(r.dir, 'release')).sort(), ['IMAGE_INIT.sigstore.json', 'IMAGE_SAMPLE.sigstore.json', 'release.json', 'release.json.sigstore.json']);
+  assert.deepEqual(readdirSync(join(r.dir, 'release')).sort(), ['IMAGE_EDGE_AUTH.sigstore.json', 'IMAGE_INIT.sigstore.json', 'IMAGE_SAMPLE.sigstore.json', 'release.json', 'release.json.sigstore.json']);
   assert.match(r.stdout, /release v1\.0\.0 is deployed/);
 });
 
 test('.env keeps its other settings and names exactly the release\'s images', () => {
-  const r = run(['1.0.0'], { before: (repo) => writeFileSync(join(repo, '.env'), 'PUBLIC_URL=https://setpiece.example\nIMAGE_OLD=ghcr.io/outer-pale/old@sha256:00\nIMAGE_SAMPLE=stale\n') });
+  const r = run(['1.0.0'], { before: (repo) => writeFileSync(join(repo, '.env'), 'PUBLIC_URL=https://setpiece.example\nIMAGE_OLD=ghcr.io/outer-pale/old@sha256:00\nexport IMAGE_GONE=x\n  IMAGE_SAMPLE=stale\n') });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(readFileSync(join(r.repo, '.env'), 'utf8'), `PUBLIC_URL=https://setpiece.example\nIMAGE_INIT=${INIT}\nIMAGE_SAMPLE=${SAMPLE}\n`);
+  assert.equal(readFileSync(join(r.repo, '.env'), 'utf8'), `PUBLIC_URL=https://setpiece.example\nIMAGE_EDGE_AUTH=${EDGE}\nIMAGE_INIT=${INIT}\nIMAGE_SAMPLE=${SAMPLE}\n`);
 });
 
 test('refuses a checkout whose tree is not the signed tree, before writing anything or starting', () => {
   const r = run(['1.0.0'], { env: { TREE: '3'.repeat(40) } });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /is not the signed tree/);
-  assert.ok(!r.calls.some((c) => c.startsWith('up ')));
+  assert.ok(!r.calls.some((c) => c.startsWith('up ') || c.startsWith('git checkout')), r.calls.join('\n'));
   assert.ok(!existsSync(join(r.dir, 'deployed')));
   assert.ok(!existsSync(join(r.repo, '.env')));
+});
+
+test('when scripts/up fails, the kept release is still the previous one', () => {
+  const r = run(['1.0.0'], {
+    env: { UP_FAIL: '1' },
+  });
+  assert.notEqual(r.status, 0);
+  assert.ok(!r.stdout.includes('is deployed'));
+  assert.ok(!existsSync(join(r.dir, 'release', 'release.json')), 'the failed release was kept as the current one');
+  assert.ok(existsSync(join(r.dir, 'deployed')), 'the marker comes before anything starts');
+});
+
+test('refuses a release without IMAGE_EDGE_AUTH, which scripts/up would bring up empty', () => {
+  const r = run(['1.0.0'], { release: release('v1.0.0', { IMAGE_INIT: INIT, IMAGE_SAMPLE: SAMPLE }) });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /names no IMAGE_EDGE_AUTH/);
+  assert.deepEqual(touched(r.calls), []);
 });
 
 test('warns loudly when Kong serves the self-signed certificate, and only then', () => {
@@ -143,13 +162,13 @@ test('refuses a release.json that names another version', () => {
 });
 
 test('refuses an image not named by digest', () => {
-  const r = run(['1.0.0'], { release: release('v1.0.0', { IMAGE_INIT: INIT, IMAGE_SAMPLE: 'ghcr.io/outer-pale/sample:latest' }) });
+  const r = run(['1.0.0'], { release: release('v1.0.0', { IMAGE_EDGE_AUTH: EDGE, IMAGE_INIT: INIT, IMAGE_SAMPLE: 'ghcr.io/outer-pale/sample:latest' }) });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /IMAGE_SAMPLE: .* is not an image by digest/);
 });
 
 test('refuses a release with no IMAGE_INIT', () => {
-  const r = run(['1.0.0'], { release: release('v1.0.0', { IMAGE_SAMPLE: SAMPLE }) });
+  const r = run(['1.0.0'], { release: release('v1.0.0', { IMAGE_EDGE_AUTH: EDGE, IMAGE_SAMPLE: SAMPLE }) });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /names no IMAGE_INIT/);
 });
@@ -188,7 +207,7 @@ test('--init caches the trusted root cosign fetched through TUF', () => {
 
 test('refuses an image variable that is not IMAGE_<NAME> before fetching its bundle', () => {
   for (const key of ['IMAGE_../x', 'image_sample']) {
-    const r = run(['1.0.0'], { release: release('v1.0.0', { IMAGE_INIT: INIT, [key]: SAMPLE }) });
+    const r = run(['1.0.0'], { release: release('v1.0.0', { IMAGE_EDGE_AUTH: EDGE, IMAGE_INIT: INIT, [key]: SAMPLE }) });
     assert.equal(r.status, 1, key);
     assert.match(r.stderr, /names an image variable/);
     assert.ok(!r.calls.some((c) => c.startsWith('curl ') && c.includes(key)), `${key} was fetched`);
