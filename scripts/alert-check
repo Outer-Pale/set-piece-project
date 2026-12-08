@@ -45,7 +45,7 @@ rules() { # "<title>: <health> <state>" for each rule in Grafana's setpiece grou
 }
 
 echo "requests through Kong: $(through_kong)"
-if until_true 120 has 'kong_http_requests_total{service="sample"}' && has 'kong_request_latency_ms_bucket{service="sample"}'; then
+if until_true 120 has 'kong_http_requests_total{service=~"sample.*"}' && has 'kong_request_latency_ms_bucket{service=~"sample.*"}'; then
   pass "Kong's request and latency metrics for sample reach Prometheus through the Collector"
 else
   fail "no kong_http_requests_total or kong_request_latency_ms_bucket for sample in Prometheus"
@@ -54,10 +54,10 @@ fi
 group=$(prom /api/v1/rules | jq -r '.data.groups[] | select(.name == "setpiece-gateway") | .rules[] | "\(.name) \(.health)"')
 if [ "$(grep -c ' ok$' <<< "$group")" = 4 ]; then pass "Prometheus loads the four gateway recording rules, all healthy"
 else fail "gateway recording rules: ${group:-none loaded}"; fi
-if until_true 120 has 'setpiece:gateway_success_ratio:rate5m{service="sample"}' && has 'setpiece:gateway_latency_p95_ms:rate5m{service="sample"}'; then
-  pass "sample's success ratio ($(prom /api/v1/query --data-urlencode 'query=setpiece:gateway_success_ratio:rate5m{service="sample"}' | jq -r '.data.result[0].value[1]')) and p95 are recorded"
+if until_true 120 has 'setpiece:gateway_error_ratio:rate5m{service=~"sample.*"}' && has 'setpiece:gateway_latency_p95_ms:rate5m{service=~"sample.*"}'; then
+  pass "sample's error ratio ($(prom /api/v1/query --data-urlencode 'query=setpiece:gateway_error_ratio:rate5m{service=~"sample.*"}' | jq -r '.data.result[0].value[1]')) and p95 are recorded"
 else
-  fail "no recorded success ratio or p95 for sample"
+  fail "no recorded error ratio or p95 for sample"
 fi
 
 if has 'system_filesystem_usage_bytes{mountpoint="/"}'; then pass "the host Collector reports the root filesystem the disk alert reads"

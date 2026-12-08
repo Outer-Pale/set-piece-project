@@ -104,7 +104,7 @@ groups:
               instant: true
               # Plan 07-06 (E09 REQ-04, REQ-06): over 1% of requests through Kong answered 5xx in the last 5 minutes.
               # The target is 99%, a LOOK starting value (E09 Q-3): never 100%, and no four weeks of measurement yet.
-              expr: 1 - setpiece:gateway_success_ratio:rate5m > 0.01
+              expr: setpiece:gateway_error_ratio:rate5m > 0.01
           - refId: B
             datasourceUid: __expr__
             model:

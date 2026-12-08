@@ -28,7 +28,7 @@ Fires when a service's breaker to another service has been open (or due to probe
 
 ## Gateway errors
 
-Fires when more than 1% of requests through Kong for one group of routes answered 5xx over 5 minutes, for a minute. The measure is the recording rule `setpiece:gateway_success_ratio:rate5m` in `grafana/prometheus/rules.yaml`; 99% is a starting target (plan 07-06), to be reset from four weeks of `setpiece:gateway_success_ratio:rate28d`.
+Fires when more than 1% of requests through Kong for one group of routes answered 5xx over 5 minutes, for a minute. The measure is the recording rule `setpiece:gateway_error_ratio:rate5m` in `grafana/prometheus/rules.yaml`; 1% (99% success) is a starting target (plan 07-06), to be reset from four weeks of `setpiece:gateway_error_ratio:rate28d`.
 
 1. Is the service running and ready (`scripts/compose ps`)? A stopped service shows as Kong's own 503 or 502.
 2. Its logs: one exception record per failing request names the cause.
