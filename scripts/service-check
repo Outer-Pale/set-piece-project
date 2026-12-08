@@ -69,21 +69,25 @@ no_build_output() { # REQ-3.4: no dist/ and no .ts under the contract package in
     console.log(bad.length ? bad.join("\n") : "no dist/ outside node_modules, no .ts in contract packages");
     process.exit(bad.length ? 1 : 0);'
 }
-reproducible() { # REQ-5.19: a second build of an unchanged tree gives the same image ids
+reproducible() { # REQ-5.19: build-local caches, so a second build of an unchanged tree gives the same image ids
   local before after
   before=$(for s in "${services[@]}"; do docker image inspect --format '{{.Id}}' "$(grep "^IMAGE_$(tr 'a-z-' 'A-Z_' <<<"$s")=" .env.dev | cut -d= -f2)"; done)
   scripts/build-local >/dev/null 2>&1 || { echo "second build-local failed"; return 1; }
   after=$(for s in "${services[@]}"; do docker image inspect --format '{{.Id}}' "$(grep "^IMAGE_$(tr 'a-z-' 'A-Z_' <<<"$s")=" .env.dev | cut -d= -f2)"; done)
   printf 'before:\n%s\nafter:\n%s\n' "$before" "$after"
-  [ "$before" = "$after" ]
+  [ "$(grep -c '^sha256:' <<<"$before")" = "${#services[@]}" ] && [ "$before" = "$after" ]
 }
 token_free() { # REQ-3.4, T-02-71: the package token is in no layer or history entry (counts only)
   local tok img h s
   tok=$(cat "$token_file")
   img=$(image_of "$1")
   h=$(docker history --no-trunc "$img" | grep -cF "$tok")
-  s=$(docker save "$img" | grep -caF "$tok")
-  echo "history matches: $h; image archive matches: $s"
+  # docker export is an uncompressed tar of the filesystem; docker save may gzip layers and hide a match.
+  local cid
+  cid=$(docker create "$img")
+  s=$(docker export "$cid" | grep -caF "$tok")
+  docker container rm "$cid" >/dev/null
+  echo "history matches: $h; filesystem matches: $s"
   [ "$h" = 0 ] && [ "$s" = 0 ]
 }
 
