@@ -29,9 +29,9 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 ## Current Position
 
 Phase: 5 (Permissions) — IN REVIEW (draft PR Outer-Pale/set-piece-project#25)
-Plan: 31 of 37 done (05-01 to 05-30, 05-33, plus the bug fix OUT-328); 05-31 and 05-32 wait for Harry; 05-34 to 05-37 blocked on AUTHZ-05
-Status: Waiting for Harry (host run, rulings, D-13 grant, tags)
-Last activity: 2026-12-01 — Phase 5 shipped as a draft PR
+Plan: 32 of 33 done (05-01 to 05-30, 05-32, 05-33, plus the bug fix OUT-328); 05-31 runs in Actions once Phase 4's 04-29 reconcile reaches this branch; 05-34 to 05-37 canceled (AUTHZ-05 waived)
+Status: Waiting on 05-31's stack run and Harry's tags
+Last activity: 2026-12-08 — Harry's 05-32 rulings recorded (all names kept)
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -71,5 +71,5 @@ None.
 ## Session Continuity
 
 Last session: 2026-12-01T12:05:42.983Z
-Stopped at: Phase 5 shipped as draft PR #25; 05-31 and 05-32 wait for Harry
+Stopped at: 05-32 complete; 05-31 waits on Phase 4's 04-29 reconcile
 Resume file: .planning/phases/05-permissions/HARRY-ACTIONS.md

@@ -17,4 +17,4 @@ status: complete
 
 ## Verify
 
-Task 1 and Task 3 automated checks from 05-32-PLAN.md both exit 0 (see the PR).
+Task 1's automated check printed `T1 ok` and Task 3's printed `T3 ok` (both exit 0).
