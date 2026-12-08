@@ -321,7 +321,7 @@ Plans:
   3. A revoke is sent before its change, a failed revoke fails the request, a retried revoke is identical, and a revoke with a forged `If-Match` gets 412 and stores nothing.
   4. A relationship write outside `permissions` fails lint, and `permissions` refuses a grant on a type the caller does not own.
   5. `sample`'s calls to `permissions` go through a breaker that is on by default with stated starting thresholds (finding S-1: opens at 50% failures over at least 20 calls in 10 s, stays open 5 s); and, once OUT-5 or a waiver allows, racing grants and revokes never leave a revoke undone.
-**Plans**: 37 plans (23 waves; chassis and Setpiece tracks in parallel until the 0.1.7 release in wave 8; Harry's stops are host availability in wave 17 and the AUTHZ-05 ruling with the D-11, D-17 and D-30 confirmations in wave 18; the phase ships as one draft Setpiece PR in wave 19; plans 05-34 to 05-37 are blocked on AUTHZ-05 and run only if Harry accepts §4.5b; the Setpiece `services` and `authz` proofs stay pending while Phase 2's D-13 grant is missing; Linear sub-issues: plan 05-NN is OUT-(290+NN), OUT-291 to OUT-327)
+**Plans**: 37 plans (23 waves; chassis and Setpiece tracks in parallel until the 0.1.7 release in wave 8; wave 17 runs authz-check on Phase 1's stack in Actions (re-planned 8 Dec 2026); Harry's stop is the D-11, D-17 and D-30 confirmations in wave 18 (AUTHZ-05 waived 7 Dec 2026); the phase ships as one draft Setpiece PR in wave 19; plans 05-34 to 05-37 are canceled (AUTHZ-05 waived); the Setpiece `services` and `authz` proofs stay pending while Phase 2's D-13 grant is missing; Linear sub-issues: plan 05-NN is OUT-(290+NN), OUT-291 to OUT-327)
 
 Plans:
 **Wave 1**
@@ -387,7 +387,7 @@ Plans:
 - [ ] 05-30-PLAN.md — (wave 16) The host check script for Phase 5, linted in CI
 
 **Wave 17** *(blocked on Wave 16 completion)*
-- [ ] 05-31-PLAN.md — (wave 17) Host run: S1 and S2 through Kong on harry-msi-server, and the Phase 5 exit evidence
+- [ ] 05-31-PLAN.md — (wave 17) Stack run: S1 and S2 through Kong on Phase 1's stack in GitHub Actions, and the Phase 5 exit evidence
 
 **Wave 18** *(blocked on Wave 17 completion)*
 - [ ] 05-32-PLAN.md — (wave 18) Harry's list completed, his AUTHZ-05 ruling, and his confirmation of the one-way names
