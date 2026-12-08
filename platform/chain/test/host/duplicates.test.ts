@@ -41,9 +41,11 @@ describe('host: duplicates', () => {
     const burst = Array.from({ length: 10 }, (_, i) => createExample(`chain-${RUN}-burst-${i}`).catch(() => ({ status: 0, id: '', etag: '' })));
     await sleep(300);
     compose(['kill', 'sample']);
-    const results = await Promise.all(burst);
-    // 90 s, not the default 180 s, so a sample that does not come back fails here with its state, inside the test's own 180 s.
+    // Start sample before waiting for the burst: requests Kong had sent to the killed container wait for its timeouts
+    // (about 50 s in run 48183927129), which with the restart and the wait below ran past the test's 180 s. 90 s, not the
+    // default 180 s, so a sample that does not come back fails here with its state.
     await ensureSampleUp(90_000);
+    const results = await Promise.all(burst);
     const created = results.filter((r) => r.status === 201).length;
 
     const since = `handled_at >= ${q(start)}`;
