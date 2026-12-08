@@ -78,6 +78,12 @@ jobs:
           set -a; . ./.env.dev 2>/dev/null || true; set +a
           scripts/compose ps -a || true
           scripts/compose logs --no-color --tail 200 > .work/stack-logs.txt 2>&1 || true
+          # The services log to the Collector, not to Docker: their lines are in Loki.
+          for svc in sample sample-sink; do
+            scripts/compose exec -T otel-lgtm curl -sS -G http://localhost:3100/loki/api/v1/query_range \
+              --data-urlencode "query={service_name=\"$svc\"}" --data-urlencode limit=5000 --data-urlencode since=1h \
+              > ".work/$svc-loki.json" 2>&1 || true
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -86,6 +92,8 @@ jobs:
             .work/stack-state.txt
             .work/chain-evidence.txt
             .work/stack-logs.txt
+            .work/sample-loki.json
+            .work/sample-sink-loki.json
           if-no-files-found: ignore
           include-hidden-files: true
       - name: Down

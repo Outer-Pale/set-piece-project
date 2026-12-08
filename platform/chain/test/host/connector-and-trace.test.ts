@@ -52,8 +52,14 @@ describe('host: actor, connector and trace', () => {
       sql(SAMPLE_DB, `alter role ${role} login;`);
     }
     // `scripts/up` runs the connector containers again, which repair a failed task (design-checkpoint 4.10).
-    const up = spawnSync(`${ROOT}scripts/up`, [], { encoding: 'utf8', timeout: 300_000, maxBuffer: 64 * 1024 * 1024 });
+    // SEED_TEST_USERS keeps the test person that `scripts/up --dev` seeded; up recreates sample without the faults
+    // override, so it goes back on for the tests after this one (plan 04-29).
+    const up = spawnSync(`${ROOT}scripts/up`, [], {
+      encoding: 'utf8', timeout: 300_000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, SEED_TEST_USERS: 'true' },
+    });
     expect(up.status, (up.stderr ?? '').slice(-400)).toBe(0);
+    const faults = compose(['-f', `${ROOT}platform/chain/overrides/faults.yaml`, 'up', '-d', '--no-deps', '--wait', '--force-recreate', 'sample'], undefined, 180_000);
+    expect(faults.status, faults.stderr.slice(-400)).toBe(0);
     await waitForState('cdc-sample', 'RUNNING', 120_000);
   });
 
