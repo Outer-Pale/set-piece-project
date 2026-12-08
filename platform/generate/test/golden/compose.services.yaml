@@ -52,8 +52,12 @@ services:
         source: ./edge-auth/clients.json
         target: /etc/edge-auth/clients.json
         read_only: true
+      - type: bind
+        source: ./platform/index.json
+        target: /etc/chassis/platform/index.json
+        read_only: true
     labels:
-      setpiece.config-hash: 9f7773666e796291cdae806648730984f8f161e16915a7153f5a9f9e1b20eb8f
+      setpiece.config-hash: 3408b46f251c34878018d61f4777fd49e7d958fc9beecbe0403aafaf82294f54
   sample:
     image: ${IMAGE_SAMPLE:?}
     restart: unless-stopped
@@ -91,11 +95,22 @@ services:
         mode: non-blocking
         tag: sample
     depends_on:
+      sample-connector:
+        condition: service_completed_successfully
       sample-migrate:
         condition: service_completed_successfully
     secrets:
       - source: sample_app
         target: /run/secrets/chassis/db-password
+      - source: svc-sample
+        target: /run/secrets/chassis/kafka-password
+    volumes:
+      - type: bind
+        source: ./platform/index.json
+        target: /etc/chassis/platform/index.json
+        read_only: true
+    labels:
+      setpiece.config-hash: d34d275bbca5aab322786b537cf0fac855b3277de28de32ff7fd0695074eb608
   sample-migrate:
     image: ${IMAGE_SAMPLE:?}
     entrypoint:
@@ -133,6 +148,48 @@ services:
     secrets:
       - source: sample_owner
         target: /run/secrets/chassis/db-password
+  sample-connector:
+    image: ${IMAGE_INIT:?}
+    command:
+      - cdc-sample
+      - /connect/sample.json
+    restart: "no"
+    networks:
+      - data
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      sample-migrate:
+        condition: service_completed_successfully
+      connect:
+        condition: service_healthy
+    environment:
+      CONNECT_URL: http://connect:8083
+      CONNECTOR_TIMEOUT_S: "120"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 64m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
+        fluentd-async: "true"
+        mode: non-blocking
+        tag: sample-connector
+    volumes:
+      - type: bind
+        source: ./connect/sample.json
+        target: /connect/sample.json
+        read_only: true
+    labels:
+      setpiece.config-hash: b8254e15ef0b9b1f86a3831b3d6164edbdd6504d155260ba790d8994cfee5744
   sample-peer:
     image: ${IMAGE_SAMPLE_PEER:?}
     restart: unless-stopped
@@ -175,6 +232,13 @@ services:
     secrets:
       - source: sample_peer_app
         target: /run/secrets/chassis/db-password
+    volumes:
+      - type: bind
+        source: ./platform/index.json
+        target: /etc/chassis/platform/index.json
+        read_only: true
+    labels:
+      setpiece.config-hash: d34d275bbca5aab322786b537cf0fac855b3277de28de32ff7fd0695074eb608
   sample-peer-migrate:
     image: ${IMAGE_SAMPLE_PEER:?}
     entrypoint:
@@ -215,6 +279,11 @@ services:
   kong:
     labels:
       setpiece.config-hash: c8d75a97d8d3815b246ec1c177fee61b8f16f80e0cbc7ee7cbaea52ec83f6a37
+    depends_on:
+      sample:
+        condition: service_healthy
+      sample-peer:
+        condition: service_healthy
   pg-init-services:
     image: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
     entrypoint:
@@ -266,6 +335,21 @@ services:
         read_only: true
     labels:
       setpiece.config-hash: 9ce4504434fdcac1f78e56da03a99c4415b65805865b76bcc465415088a0509e
+  kafka-init:
+    secrets:
+      - source: svc-sample
+        target: /run/secrets/svc-sample
+    volumes:
+      - type: bind
+        source: ./kafka/init.sh
+        target: /kafka/init.sh
+        read_only: true
+    labels:
+      setpiece.config-hash: 1cac2a7a18fc444c11796973150016814b84544cad8a954c0986a852743dec68
+  connect:
+    secrets:
+      - source: sample_cdc
+        target: /run/secrets/sample_cdc
 secrets:
   sample_owner:
     file: ./secrets/sample_owner
@@ -287,3 +371,7 @@ secrets:
     file: ./secrets/sample_peer_app.scram
   sample_peer_cdc_scram:
     file: ./secrets/sample_peer_cdc.scram
+  sample_cdc:
+    file: ./secrets/sample_cdc
+  svc-sample:
+    file: ./secrets/svc-sample

@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# A fake scripts/compose for the slot-recovery tests (plan 04-17). It appends its arguments, one call per line,
+# to $FAKE_COMPOSE_LOG and answers from the table in $FAKE_COMPOSE_SCRIPT.
+#
+# Table lines are `substring<TAB>stdout<TAB>exit code` (the last two optional). The first line whose substring
+# occurs in the joined arguments answers; when another line also matches, the answered line is removed, so a
+# later call gets the next answer and the last matching line repeats. An unmatched call answers nothing, exit 0.
+set -euo pipefail
+args="$*"
+printf '%s\n' "$args" >>"$FAKE_COMPOSE_LOG"
+state="$FAKE_COMPOSE_SCRIPT.state"
+[ -f "$state" ] || cp "$FAKE_COMPOSE_SCRIPT" "$state"
+n=0
+hit=0
+while IFS=$'\t' read -r sub out code || [ -n "$sub" ]; do
+  n=$((n + 1))
+  if [ "${args#*"$sub"}" != "$args" ]; then
+    if [ "$hit" = 0 ]; then hit=$n; hit_out=$out; hit_code=${code:-0}; else more=1; fi
+  fi
+done <"$state"
+[ "$hit" = 0 ] && exit 0
+if [ "${more:-0}" = 1 ]; then sed -i "${hit}d" "$state"; fi
+printf '%s' "$hit_out"
+exit "$hit_code"

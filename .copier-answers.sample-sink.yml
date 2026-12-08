@@ -1,0 +1,5 @@
+# Changes here will be overwritten by Copier
+_src_path: /home/user/chassis/template
+name: sample-sink
+schema_base: https://outer-pale.github.io/set-piece-project
+target: platform

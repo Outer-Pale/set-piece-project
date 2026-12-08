@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "service": {
+    "name": "sample-cmd",
+    "chassisVersion": "0.1.0"
+  },
+  "http": {
+    "port": 8080,
+    "routes": [
+      {
+        "method": "GET",
+        "path": "/v1/examples/{id}",
+        "timeoutMs": 15000,
+        "auth": "internal",
+        "callers": "person",
+        "public": false,
+        "idempotent": true
+      }
+    ]
+  },
+  "uses": [],
+  "secrets": [],
+  "calls": [],
+  "database": {
+    "poolMax": 10
+  },
+  "events": {
+    "schemaBase": "https://schemas.example.test/sample-cmd",
+    "aggregates": [
+      "example"
+    ],
+    "types": [
+      {
+        "type": "sample-cmd.example.created.v1",
+        "aggregate": "example",
+        "kind": "state",
+        "major": 1,
+        "rev": 1
+      }
+    ],
+    "commands": [],
+    "audits": [],
+    "subscriptions": [],
+    "commandTargets": [
+      "a",
+      "b"
+    ],
+    "acceptsCommandsFrom": []
+  }
+}

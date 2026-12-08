@@ -4,8 +4,11 @@ import { parse } from 'yaml';
 import { emitJson } from './emit.ts';
 import { buildClients } from './clients.ts';
 import { buildCompose } from './compose.ts';
+import { buildConnector } from './connect.ts';
+import { buildKafkaInit, eventServices } from './kafka-init.ts';
 import { loadDeclarations, readDeclarationFiles, type DeclarationsFile } from './inputs.ts';
 import { buildKong } from './kong.ts';
+import { buildPlatformIndex, PLATFORM_INDEX_FILE } from './platform-index.ts';
 import { DEFAULT_MAX_CONNECTIONS } from './platform-services.ts';
 import { buildHba, buildInitSql, checkPoolSum } from './pg.ts';
 import { buildRealm, buildTestRealm } from './realm.ts';
@@ -31,8 +34,13 @@ export function generate(inputs: Inputs): Map<string, string> {
     if (text === undefined) throw new Error(`compose hash input ${path} is not a known file`);
     return text;
   };
+  files.set(PLATFORM_INDEX_FILE, buildPlatformIndex(declarations, tenants));
   files.set('pg/init.sql', buildInitSql(declarations));
   files.set('pg/hba.d/services.conf', buildHba(declarations));
+  for (const d of declarations) {
+    if (d.events !== undefined) files.set(`connect/${d.service.name}.json`, emitJson(buildConnector(d)));
+  }
+  if (eventServices(declarations).length > 0) files.set('kafka/init.sh', buildKafkaInit(declarations));
   files.set('compose.services.yaml', buildCompose(declarations, readFile));
   if (inputs.baseYaml !== undefined) files.set('platform/services.txt', buildServicesTxt(inputs.baseYaml, files.get('compose.services.yaml')!));
   return files;
@@ -64,7 +72,8 @@ export function readInputs(root: string): Inputs {
 function writeAtomic(path: string, content: string): void {
   mkdirSync(dirname(path), { recursive: true });
   const tmp = `${path}.tmp-${process.pid}`;
-  writeFileSync(tmp, content);
+  // A generated shell script (kafka/init.sh) is committed 100755, like every script the stack runs (spike X-exec).
+  writeFileSync(tmp, content, { mode: path.endsWith('.sh') ? 0o755 : 0o644 });
   renameSync(tmp, path);
 }
 

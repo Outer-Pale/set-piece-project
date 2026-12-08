@@ -17,6 +17,9 @@ RUN --mount=type=secret,id=npm \
 FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:a84242e747fbb5aaaa0180c273b6f7130ca34b3300082192ef58eea96089eb3c AS base
 WORKDIR /app
 COPY --from=build /out/ /app/
+# sample's own event schemas: its subscription checks every record against them (src/subscriptions.ts).
+COPY --from=build /repo/contracts/sample/schemas /app/contracts/sample/schemas
+COPY --from=build /repo/contracts/sample-sink/schemas /app/contracts/sample-sink/schemas
 USER nonroot
 EXPOSE 8080
 HEALTHCHECK --interval=5s --timeout=3s --start-period=60s --retries=3 \

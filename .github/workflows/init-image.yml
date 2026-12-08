@@ -1,0 +1,89 @@
+name: init-image
+
+on:
+  push:
+    branches: [main, claude/out-197-phase-4]
+    paths:
+      - platform/images/init/**
+      - .github/workflows/init-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - run: shellcheck platform/images/init/connector-up.sh
+      - run: node --test platform/images/init/test/ scripts/test/env-dev-init-image.test.mjs
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    env:
+      IMAGE: ghcr.io/outer-pale/setpiece-init
+      IDENTITY_BASE: https://github.com/Outer-Pale/set-piece-project/.github/workflows
+      OIDC_ISSUER: https://token.actions.githubusercontent.com
+      REPO: Outer-Pale/set-piece-project
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: platform/images/init
+          push: true
+          tags: ghcr.io/outer-pale/setpiece-init:${{ github.sha }}
+          provenance: false
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Sign keyless
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: cosign sign --yes "$IMAGE@$DIGEST"
+      - name: Verify with the exact identity (must pass)
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          REF: ${{ github.ref }}
+        run: |
+          cosign verify "$IMAGE@$DIGEST" \
+            --certificate-identity "$IDENTITY_BASE/init-image.yml@$REF" \
+            --certificate-oidc-issuer "$OIDC_ISSUER" \
+            --certificate-github-workflow-repository "$REPO" >/dev/null
+          echo "PASS cosign verify: identity $IDENTITY_BASE/init-image.yml@$REF"
+      - name: Verify with a different workflow path (must be refused)
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+          REF: ${{ github.ref }}
+        run: |
+          if cosign verify "$IMAGE@$DIGEST" \
+            --certificate-identity "$IDENTITY_BASE/other.yml@$REF" \
+            --certificate-oidc-issuer "$OIDC_ISSUER" \
+            --certificate-github-workflow-repository "$REPO" >/dev/null 2>&1; then
+            echo "FAIL cosign verify accepted a different workflow path"
+            exit 1
+          fi
+          echo "PASS cosign verify refused identity $IDENTITY_BASE/other.yml@$REF"
+      - name: Print the pin
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "IMAGE_INIT=$IMAGE@$DIGEST"

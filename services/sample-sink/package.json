@@ -1,0 +1,34 @@
+{
+  "name": "sample-sink",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26 <27"
+  },
+  "scripts": {
+    "start": "node --import @outer-pale/chassis-core/register src/main.ts",
+    "test": "vitest run",
+    "check": "tsc --noEmit -p tsconfig.json && eslint .",
+    "db:types": "kysely-codegen --dialect postgres --include-pattern public.examples --out-file src/db-types.ts"
+  },
+  "dependencies": {
+    "@outer-pale/chassis-core": "catalog:",
+    "@outer-pale/chassis-db": "catalog:",
+    "@outer-pale/chassis-events": "catalog:",
+    "@outer-pale/chassis-http": "catalog:",
+    "kysely": "catalog:",
+    "typebox": "catalog:"
+  },
+  "devDependencies": {
+    "@outer-pale/chassis-eslint-config": "catalog:",
+    "@outer-pale/chassis-testing": "catalog:",
+    "@outer-pale/chassis-tsconfig": "catalog:",
+    "@types/node": "catalog:",
+    "eslint": "catalog:",
+    "kysely-codegen": "catalog:",
+    "pg": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

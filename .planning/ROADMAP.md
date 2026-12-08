@@ -221,7 +221,91 @@ Plans:
   4. Editing a committed schema revision fails CI.
   5. A quiet database's slot keeps moving, and a slot invalidated on purpose is recovered by the runbook with no event lost.
 **Gate**: **G3 (go or no-go for Harry).**
-**Plans**: TBD
+**Plans**: 37 plans (23 waves; chassis and Setpiece tracks in parallel until the 0.1.6 release in wave 12; plan numbers are not wave order (04-32 to 04-37 were split out of earlier plans); Harry's stops are Pages, D-13, D-19, D-24 and gate G3 in wave 22; wave 21 runs the chain on Phase 1's stack in Actions (Harry, 7 Dec 2026); the phase ships as one Setpiece PR in wave 23; Linear sub-issues: plan 04-NN is OUT-(253+NN), OUT-254 to OUT-290)
+
+Plans:
+**Wave 1**
+- [ ] 04-01-PLAN.md — (wave 1) The chassis event tables: 0002_events.sql, a logical-decoding test Postgres, and the schema snapshot
+- [ ] 04-02-PLAN.md — (wave 1) Declarations gain the events field, and chassis-core reads platform/index.json
+- [ ] 04-03-PLAN.md — (wave 1) The Kafka client in chassis-events only: legitimacy check, exact pin, package wiring and the import ban
+- [ ] 04-04-PLAN.md — (wave 1) The platform init image: the connector script, its stub-Connect tests, and a signed, digest-pinned build
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 04-05-PLAN.md — (wave 2) The chassis-db extension seam: extensions on db.tx, trx.create, per-transaction results, advanceVersion, db.session and the data-migration helper
+- [ ] 04-06-PLAN.md — (wave 2) The envelope, event identities and headers in chassis-events
+- [ ] 04-07-PLAN.md — (wave 2) The declarations export writes schema revision files and asyncapi.yaml
+- [ ] 04-08-PLAN.md — (wave 2) schemaGates: edited revisions and breaking revisions fail against git
+- [ ] 04-09-PLAN.md — (wave 2) The generator writes connect/<svc>.json, with the cmd alternative only for declared targets
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 04-10-PLAN.md — (wave 3) events(...) and trx.publish with every write-time check, A-6 at commit, and the outbox assertion helper
+- [ ] 04-11-PLAN.md — (wave 3) The reusable Pages job and the schema contract steps in release.yml
+- [ ] 04-12-PLAN.md — (wave 3) The generator writes kafka/init.sh, and the Kafka secrets reach kafka-init and Connect
+- [ ] 04-17-PLAN.md — (wave 3) The slot recovery runbook: script, tests with a fake Compose, documentation, and the test-only override
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 04-14-PLAN.md — (wave 4) The generator writes the <svc>-connector containers, platform/index.json and the service's Kafka secret
+- [ ] 04-32-PLAN.md — (wave 4) trx.audit, trx.command and the discard audit type
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 04-13-PLAN.md — (wave 5) Consumer, part 1: a Kafka test container, the serial loop, the delivery count, the inbox, and the offset after commit
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 04-15-PLAN.md — (wave 6) Consumer, part 2: the sender, type and schema checks, unknown types, handlers by topic and type, and the event codes
+- [ ] 04-16-PLAN.md — (wave 6) conformance() grows the event checks, each proven red on a broken fixture
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 04-18-PLAN.md — (wave 7) Consumer, part 3: parking per key, the third-delivery rule, and the parking-failure hold
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 04-34-PLAN.md — (wave 8) Consumer, part 3b: retries on a schedule, the exhaustion report, the parked gauge and the start-up retry
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 04-19-PLAN.md — (wave 9) Consumer, part 4: the redrive CLI and discard with its audit record
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 04-33-PLAN.md — (wave 10) Consumer, part 4b: outsideTransaction mode with its session lock and commit()
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 04-20-PLAN.md — (wave 11) Consumer, part 5: startEvents wiring, Kafka reported but not failing /readyz, drain, and the trace across Kafka
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 04-21-PLAN.md — (wave 12) Release chassis 0.1.6 with the Phase 4 packages
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 04-22-PLAN.md — (wave 13) Service template v4, part 1: an event per change and the events wiring, with outbox tests
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [ ] 04-35-PLAN.md — (wave 14) Service template v4, part 2: committed schemas and AsyncAPI, the revision gate, and the events conformance checks
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [ ] 04-23-PLAN.md — (wave 15) sample on template v4 and chassis 0.1.6, with its contracts and the generated platform files
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [ ] 04-24-PLAN.md — (wave 16) sample subscribes to its own events, with test-only fault switches off by default
+
+**Wave 17** *(blocked on Wave 16 completion)*
+- [ ] 04-25-PLAN.md — (wave 17) The command-subscriber fixture sample-sink
+
+**Wave 18** *(blocked on Wave 17 completion)*
+- [ ] 04-27-PLAN.md — (wave 18) Setpiece publishes its schemas through the chassis Pages job, pinned by SHA
+- [ ] 04-36-PLAN.md — (wave 18) sample sends the fixture command to sample-sink, and the three kinds go through one outbox
+
+**Wave 19** *(blocked on Wave 18 completion)*
+- [ ] 04-26-PLAN.md — (wave 19) The CI chain job: the generated connector against real Postgres, Kafka and Connect, clause by clause
+
+**Wave 20** *(blocked on Wave 19 completion)*
+- [ ] 04-28-PLAN.md — (wave 20) The host chain tests for every consumer-side clause, and scripts/chain-check
+- [ ] 04-37-PLAN.md — (wave 20) The CI chain job, part 2: the unique index, principals, kafka-init, the heartbeat and the slot recovery runbook
+
+**Wave 21** *(blocked on Wave 20 completion)*
+- [ ] 04-29-PLAN.md — (wave 21) Stack run: the chain on Phase 1's stack in GitHub Actions, and the Phase 4 exit evidence
+
+**Wave 22** *(blocked on Wave 21 completion)*
+- [ ] 04-30-PLAN.md — (wave 22) Gate G3: Harry's list completed, and his go or no-go on events as the backbone
+
+**Wave 23** *(blocked on Wave 22 completion)*
+- [ ] 04-31-PLAN.md — (wave 23) Ship Phase 4: jit:run, the CLAUDE.md proposal, and the one PR for OUT-197
 
 ### Phase 5: Permissions
 **Goal**: Every permission check goes through OpenFGA, the creator of an example owns it, grants and revokes stay correct across failures, and calls to other services go through a breaker. S1 and S2 are complete.
@@ -280,7 +364,7 @@ Plans:
 | 1. The platform stack as code | 11/12 | Awaiting host run and gate G1 | - |
 | 2. A person reaches a chassis service through the edge | 31/31 | Complete (gate G2 passed 8 Dec 2026) | 2026-12-08 |
 | 3. Tenant-scoped data | 0/22 | Not started | - |
-| 4. Events through the outbox | 0/TBD | Not started | - |
+| 4. Events through the outbox | 37/37 | Complete (gate G3 passed 8 Dec 2026) | 2026-12-08 |
 | 5. Permissions | 0/TBD | Not started | - |
 | 6. Failure behaviour and alerts | 0/TBD | Not started | - |
 | 7. Release, deploy and upgrade | 0/TBD | Not started | - |

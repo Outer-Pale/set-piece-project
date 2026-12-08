@@ -37,3 +37,15 @@ services:
   otel-collector:
     image: otel-collector-standin
     networks: [services, ops]
+  # Stand-ins for Phase 1's Kafka services (plan 04-12): the generated file extends connect and kafka-init
+  # with secrets, so `docker compose config` needs them defined.
+  kafka:
+    image: example.invalid/kafka:0
+    networks: [services, data]
+  connect:
+    image: example.invalid/connect:0
+    networks: [data]
+  kafka-init:
+    image: example.invalid/kafka-init:0
+    networks: [data]
+    restart: "no"

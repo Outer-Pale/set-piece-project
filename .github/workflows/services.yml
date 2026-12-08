@@ -41,7 +41,7 @@ jobs:
           done
       - name: The workspace's chassis packages are in the lockfile at 0.1.11
         run: |
-          for p in tsconfig eslint-config core http db testing; do
+          for p in tsconfig eslint-config core http db events testing; do
             grep -F "@outer-pale/chassis-$p@0.1.11" pnpm-lock.yaml >/dev/null \
               || { echo "::error::@outer-pale/chassis-$p@0.1.11 is not in pnpm-lock.yaml"; exit 1; }
           done
@@ -112,6 +112,8 @@ jobs:
       NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       # The migration gate compares a service's migrations with this ref: a released file must not change (MG-4).
       MIGRATIONS_BASE_REF: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+      # The schema gate compares a service's contract schemas with this ref: a committed revision must not change (D-15).
+      SCHEMAS_BASE_REF: ${{ github.event.pull_request.base.sha || 'origin/main' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -129,21 +131,28 @@ jobs:
       # sample's database tests start Postgres 18 themselves in Docker (Testcontainers; ubuntu-latest has Docker).
       - name: Test (the log names each conformance check)
         run: pnpm --filter "${{ matrix.service }}" test --reporter=verbose
-      - name: Committed declarations.json and openapi.yaml are what the service exports
+      - name: Committed declarations, schemas, asyncapi.yaml and openapi.yaml are what the service exports
         working-directory: services/${{ matrix.service }}
         run: |
           set -euo pipefail
           pnpm exec chassis declarations export --out ../../contracts
           pnpm exec chassis openapi export --routes src/routes/index.ts --out ../../contracts
-          git diff --exit-code -- "../../contracts/${{ matrix.service }}"
+          # Untracked files count: a new schema revision left uncommitted must fail too (T-04-69).
+          if [ -n "$(git status --porcelain -- "../../contracts/${{ matrix.service }}")" ]; then
+            git status --short -- "../../contracts/${{ matrix.service }}"
+            echo "::error::contracts/${{ matrix.service }} differs from what the service exports"
+            exit 1
+          fi
       - name: Vendored declarations schema equals the installed chassis-core's
         run: cmp platform/generate/schema/declarations.v1.json "services/${{ matrix.service }}/node_modules/@outer-pale/chassis-core/schema/declarations.v1.json"
       - name: Two-process edge-auth to sample test
-        # sample and chassis migrate read the database password from the platform's secret path.
+        # sample and chassis migrate read the database password from the platform's secret path. sample also reads
+        # its Kafka password at start (Phase 4); no broker runs here, and Kafka is informational in /readyz.
         run: |
           set -euo pipefail
           sudo mkdir -p /run/secrets/chassis
           printf 'test-password' | sudo tee /run/secrets/chassis/db-password >/dev/null
+          printf 'test-password' | sudo tee /run/secrets/chassis/kafka-password >/dev/null
           pnpm --filter platform-e2e test
 
   kysely-types:

@@ -26,4 +26,6 @@ for dir in services/*/; do
 done
 mv "$out" .env.dev
 trap - EXIT
+# The signed init image the generated connector containers run (plan 04-04): its pin from platform/images/init/pin.env.
+node scripts/env-dev-init-image.mjs --root .
 echo "wrote .env.dev"

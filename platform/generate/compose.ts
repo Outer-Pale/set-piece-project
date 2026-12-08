@@ -13,7 +13,9 @@ import {
   type PlatformService,
 } from './platform-services.ts';
 import { REALM_NAME } from './realm.ts';
-import { routeKey, type Declarations } from './inputs.ts';
+import { routeKey, servedRoutes, type Declarations } from './inputs.ts';
+import { PLATFORM_INDEX_FILE, PLATFORM_INDEX_MOUNT } from './platform-index.ts';
+import { eventServices, kafkaUser, subscribingServices } from './kafka-init.ts';
 
 /** D-10: every declared secret is mounted here, long form. */
 export const SECRET_DIR = '/run/secrets/chassis';
@@ -81,8 +83,35 @@ function migrateEntry(d: Declarations): Record<string, unknown> {
   };
 }
 
+/**
+ * `<svc>-connector` (D-21, E7-G-7): the platform init image puts connect/<svc>.json into Connect and waits until it runs.
+ * It is the only generated container on `data`, where Connect's unauthenticated REST API lives (K-6, 4.12), and it
+ * mounts no secret: the connector's own passwords are read by Connect itself.
+ */
+function connectorEntry(d: Declarations, readFile: (path: string) => string): Record<string, unknown> {
+  const name = d.service.name;
+  const file = `connect/${name}.json`;
+  const dependsOn: Record<string, unknown> = { 'kafka-init': { condition: 'service_completed_successfully' } };
+  if (d.database) dependsOn[`${name}-migrate`] = { condition: 'service_completed_successfully' };
+  dependsOn.connect = { condition: 'service_healthy' };
+  return {
+    image: '${IMAGE_INIT:?}',
+    // The init image's ENTRYPOINT is connector-up.sh, so the command is only its two arguments (found by the 04-26 chain job).
+    command: [`cdc-${name}`, `/${file}`],
+    restart: quoted('no'),
+    networks: ['data'],
+    depends_on: dependsOn,
+    environment: { CONNECT_URL: 'http://connect:8083', CONNECTOR_TIMEOUT_S: '120' },
+    ...hardening('64m'),
+    logging: logging(`${name}-connector`),
+    volumes: [{ type: 'bind', source: `./${file}`, target: `/${file}`, read_only: true }],
+    labels: { [HASH_LABEL]: configHash([file], readFile) },
+  };
+}
+
 const DB_ROLES = ['owner', 'app', 'cdc'] as const;
 const INIT_SQL = 'pg/init.sql';
+const KAFKA_INIT = 'kafka/init.sh';
 
 /** Top-level secret names for one database: a password and a verifier per role. */
 const passwordSecret = (db: string, role: string): string => `${db}_${role}`;
@@ -113,6 +142,28 @@ function pgInitEntry(databases: string[], readFile: (path: string) => string): R
     ],
     volumes: [{ type: 'bind', source: './pg/init.sql', target: '/pg/init.sql', read_only: true }],
     labels: { [HASH_LABEL]: configHash([INIT_SQL], readFile) },
+  };
+}
+
+/**
+ * `kafka-init` and `connect` are base-file services; these overrides only add what the generator knows (D-18, design-checkpoint 4.10 step 3).
+ * `kafka-init` gets the generated script and each subscribing service's `svc-<name>` password; Connect gets each events-using
+ * service's `<db>_cdc` password at the path the connector's `${dir:/run/secrets:<db>_cdc}` reads.
+ */
+function kafkaInitOverride(declarations: Declarations[], readFile: (path: string) => string): Record<string, unknown> {
+  return {
+    secrets: subscribingServices(declarations).map((d) => ({ source: kafkaUser(d.service.name), target: `/run/secrets/${kafkaUser(d.service.name)}` })),
+    volumes: [{ type: 'bind', source: `./${KAFKA_INIT}`, target: '/kafka/init.sh', read_only: true }],
+    labels: { [HASH_LABEL]: configHash([KAFKA_INIT], readFile) },
+  };
+}
+
+function connectOverride(declarations: Declarations[]): Record<string, unknown> {
+  return {
+    secrets: eventServices(declarations).map((d) => {
+      const name = passwordSecret(dbName(d.service.name), 'cdc');
+      return { source: name, target: `/run/secrets/${name}` };
+    }),
   };
 }
 
@@ -150,21 +201,26 @@ function entry(d: Declarations, extra: PlatformService | undefined, readFile: (p
   const secrets: { source: string; target: string }[] = [...new Set([...d.secrets, ...(extra?.secrets ?? [])])]
     .sort()
     .map((s) => ({ source: s, target: `${SECRET_DIR}/${s}` }));
+  if (d.events) dependsOn[`${name}-connector`] = { condition: 'service_completed_successfully' };
   if (d.database) {
     // D-06, D-09: the service waits for its migrations and holds only `<db>_app`'s password.
     dependsOn[`${name}-migrate`] = { condition: 'service_completed_successfully' };
     secrets.push({ source: `${dbName(name)}_app`, target: DB_PASSWORD_TARGET });
   }
   if (Object.keys(dependsOn).length > 0) out.depends_on = dependsOn;
-  if (secrets.length > 0) out.secrets = secrets;
-  if (extra) {
-    if (extra.networks) out.networks = extra.networks;
-    if (extra.dependsOn) out.depends_on = { ...(out.depends_on as object), ...extra.dependsOn };
-    if (extra.mounts) {
-      out.volumes = extra.mounts.map((m) => ({ type: 'bind', source: m.source, target: m.target, read_only: true }));
-    }
-    out.labels = { [HASH_LABEL]: configHash(extra.hashFiles, readFile) };
+  if (d.events && d.events.subscriptions.length > 0) {
+    // D-28: the service's own Kafka password, at the one path chassis-events reads.
+    secrets.push({ source: kafkaUser(name), target: `${SECRET_DIR}/kafka-password` });
   }
+  if (secrets.length > 0) out.secrets = secrets;
+  if (extra?.networks) out.networks = extra.networks;
+  if (extra?.dependsOn) out.depends_on = { ...(out.depends_on as object), ...extra.dependsOn };
+  // D-23, R12-R1: every service reads the platform index and is recreated when it changes, so it is always mounted and hashed.
+  out.volumes = [
+    ...(extra?.mounts ?? []).map((m) => ({ type: 'bind', source: m.source, target: m.target, read_only: true })),
+    { type: 'bind', source: `./${PLATFORM_INDEX_FILE}`, target: PLATFORM_INDEX_MOUNT, read_only: true },
+  ];
+  out.labels = { [HASH_LABEL]: configHash([...(extra?.hashFiles ?? []), PLATFORM_INDEX_FILE], readFile) };
   return out;
 }
 
@@ -187,6 +243,7 @@ export function buildCompose(
       reserved.add(verifierSecret(dbName(d.service.name), r));
     }
   }
+  for (const d of subscribingServices(declarations)) reserved.add(kafkaUser(d.service.name));
   for (const d of declarations) {
     for (const s of d.secrets) {
       if (reserved.has(s)) {
@@ -198,9 +255,16 @@ export function buildCompose(
   for (const d of declarations) {
     services[d.service.name] = entry(d, table[d.service.name], readFile);
     if (d.database) services[`${d.service.name}-migrate`] = migrateEntry(d);
+    if (d.events) services[`${d.service.name}-connector`] = connectorEntry(d, readFile);
   }
   for (const [name, extra] of Object.entries(table)) {
     if (extra.labelsOnly) services[name] = { labels: { [HASH_LABEL]: configHash(extra.hashFiles, readFile) } };
+  }
+  // Kong resolves each upstream's target name once when it loads kong.yaml and keeps a failed lookup, so a service that
+  // starts after Kong (sample waits for its migrations and connector) gets 503 until Kong restarts. Start Kong after them.
+  const routed = declarations.filter((d) => servedRoutes(d).length > 0).map((d) => d.service.name);
+  if (routed.length > 0 && services.kong) {
+    (services.kong as Record<string, unknown>).depends_on = Object.fromEntries(routed.map((n) => [n, { condition: 'service_healthy' }]));
   }
   const withDb = declarations.filter((d) => d.database).map((d) => dbName(d.service.name));
   const secrets: Record<string, unknown> = {};
@@ -209,12 +273,22 @@ export function buildCompose(
     // `docker compose config` must resolve every file the generated services mount; the superuser secret stays with the base file.
     for (const db of withDb) {
       for (const r of DB_ROLES) {
-        // Only owner and app passwords are mounted by a generated container; cdc's is for Phase 4's connector.
+        // A generated service container mounts owner or app only; cdc's password reaches Connect alone (below).
         if (r !== 'cdc') secrets[passwordSecret(db, r)] = { file: `./secrets/${passwordSecret(db, r)}` };
         secrets[verifierSecret(db, r)] = { file: `./secrets/${passwordSecret(db, r)}.scram` };
       }
     }
   }
-  const doc = withDb.length > 0 ? { services, secrets } : { services };
+  const withEvents = eventServices(declarations);
+  if (withEvents.length > 0) {
+    services['kafka-init'] = kafkaInitOverride(declarations, readFile);
+    services.connect = connectOverride(declarations);
+    for (const d of withEvents) {
+      const cdc = passwordSecret(dbName(d.service.name), 'cdc');
+      secrets[cdc] = { file: `./secrets/${cdc}` };
+    }
+    for (const d of subscribingServices(declarations)) secrets[kafkaUser(d.service.name)] = { file: `./secrets/${kafkaUser(d.service.name)}` };
+  }
+  const doc = Object.keys(secrets).length > 0 ? { services, secrets } : { services };
   return `# GENERATED by pnpm platform:generate from contracts/*/declarations.json. Do not edit.\n${stringify(doc, { lineWidth: 0 })}`;
 }

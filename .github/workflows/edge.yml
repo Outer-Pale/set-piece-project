@@ -45,6 +45,11 @@ jobs:
         run: |
           install -d -m 700 ~/.config/setpiece
           (umask 077; printf '%s' "$TOKEN" > ~/.config/setpiece/packages-token)
+      - name: Log in to GHCR for the signed init image (the connector containers run it; plan 04-04)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
       - name: scripts/up --dev
         id: up
         run: scripts/up --dev

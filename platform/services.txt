@@ -11,3 +11,4 @@ otel-hostmetrics-health
 otel-lgtm
 postgres
 sample
+sample-sink

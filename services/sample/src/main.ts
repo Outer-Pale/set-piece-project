@@ -1,19 +1,25 @@
 import { defineService } from "@outer-pale/chassis-core";
 import { createIdempotencyStore } from "@outer-pale/chassis-db";
+import { startEvents } from "@outer-pale/chassis-events";
 import { http, routeMeta } from "@outer-pale/chassis-http";
 import { Config } from "./config.ts";
-import { openDb, readDbPassword } from "./db.ts";
+import { forEvents, openDb, readDbPassword } from "./db.ts";
+import { ev } from "./events/example.ts";
 import { routes } from "./routes/index.ts";
+import { subscriptions } from "./subscriptions.ts";
+import { configureFaults } from "./testing/faults.ts";
 
 const service = defineService({
   name: "sample",
   config: { schema: Config, file: new URL("../config/config.yaml", import.meta.url).pathname },
   http: { routes: routeMeta(routes) },
   database: { poolMax: 10 },
+  events: ev.declaration,
 });
 
 // The service is ready once it listens and its database is reachable and migrated; /livez and /readyz exist from the start.
 const { config, logger, lifecycle } = await service.start();
+configureFaults(config.settings.testing);
 const db = openDb({ service: "sample", settings: config.settings.db, password: readDbPassword(), lifecycle });
 const app = await http({
   routes,
@@ -22,4 +28,12 @@ const app = await http({
   lifecycle,
   db: createIdempotencyStore(db),
 });
+// Subscriptions start in the background and Kafka shows in /readyz without ever failing it; with none, nothing connects.
+// The consumer's drops, parks and retries reach the service's log only through these; without them they are silent
+// (chassis-events defaults to a no-op logger). The consumer calls (message, fields); pino takes (fields, message).
+const loopLogger = {
+  warn: (message: string, fields?: Record<string, unknown>) => logger.warn(fields ?? {}, message),
+  error: (message: string, fields?: Record<string, unknown>) => logger.error(fields ?? {}, message),
+};
+startEvents({ service: "sample", db: forEvents(db), lifecycle, subscriptions, logger: loopLogger, reportLogger: logger });
 await app.listen({ port: 8080, host: "0.0.0.0" });

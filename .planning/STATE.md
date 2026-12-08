@@ -1,18 +1,18 @@
 ---
 gsd_state_version: "1.0"
 milestone: v1.0
-current_phase: 3
-current_phase_name: Tenant-scoped data
+current_phase: 4
+current_phase_name: Events through the outbox
 status: executing
-stopped_at: Phase 3 context gathered
-last_updated: "2026-12-01T05:07:14.784Z"
+stopped_at: Phase 4 context gathered
+last_updated: "2026-12-01T07:52:26.420Z"
 last_activity: 2026-12-01
 last_activity_desc: Phase 3 execution started
-state_head: a839d474d0306977bc93b5faafbaa9e1b1797825
+state_head: 0811125ceb3147ae0f8e5285002a6124123827b6
 progress:
   total_phases: 7
   completed_phases: 0
-  total_plans: 31
+  total_plans: 37
   completed_plans: 0
 milestone_name: Walking skeleton
 ---
@@ -28,9 +28,9 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 ## Current Position
 
-Phase: 3 (Tenant-scoped data) — EXECUTING
+Phase: 4 (Events through the outbox) — READY TO EXECUTE
 Plan: 1 of 22
-Status: Executing Phase 3
+Status: Ready to execute
 Last activity: 2026-12-01 — Phase 3 execution started
 
 Progress: [░░░░░░░░░░] 0%
@@ -70,6 +70,6 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-12-01T04:23:24.264Z
-Stopped at: Phase 3 context gathered
-Resume file: .planning/phases/03-tenant-scoped-data/03-CONTEXT.md
+Last session: 2026-12-01T06:44:18.471Z
+Stopped at: Phase 4 context gathered
+Resume file: .planning/phases/04-events-through-the-outbox/04-CONTEXT.md

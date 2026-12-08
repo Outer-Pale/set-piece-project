@@ -134,6 +134,8 @@ start_sample_test() {
     --cap-drop ALL --security-opt no-new-privileges:true --stop-timeout 30 \
     -e AUTH__ISSUER=http://edge-auth:8080 -e AUTH__JWKS_URL=http://edge-auth:8080/.well-known/jwks.json \
     -v "$PWD/secrets/sample_app:/run/secrets/chassis/db-password:ro" \
+    -v "$PWD/secrets/svc-sample:/run/secrets/chassis/kafka-password:ro" \
+    -v "$PWD/platform/index.json:/etc/chassis/platform/index.json:ro" \
     -e OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318 -e OTEL_SERVICE_NAME=sample "$tag" >/dev/null
   for i in $(seq 1 45); do
     [ "$(docker inspect --format '{{.State.Health.Status}}' "$sample_test")" = healthy ] && { echo "test target healthy after ${i}x2 s"; return 0; }
