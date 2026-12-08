@@ -278,7 +278,7 @@ Plans:
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. The platform stack as code | 11/12 | Awaiting host run and gate G1 | - |
-| 2. A person reaches a chassis service through the edge | 0/31 | Not started | - |
+| 2. A person reaches a chassis service through the edge | 30/31 | Gate G2 passed (8 Dec 2026); 02-31 waits on Harry's CLAUDE.md answer | - |
 | 3. Tenant-scoped data | 0/22 | Not started | - |
 | 4. Events through the outbox | 0/TBD | Not started | - |
 | 5. Permissions | 0/TBD | Not started | - |
