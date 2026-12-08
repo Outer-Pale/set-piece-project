@@ -1,0 +1,130 @@
+name: platform-release
+
+# A tag v<version> on main becomes a signed platform release (plan 07-05; E09 spec REQ-07; design-checkpoint 4.10
+# "Deploy"; ADR 0027). release.json names every service image by digest, IMAGE_INIT, the commit and its tree id.
+# A service's digest is the newest image-<service> artifact that services.yml's release job uploaded from main at or
+# before the tagged commit; a service with none keeps the previous release's digest. release.json is signed keyless
+# with cosign sign-blob, and the release carries it, its Sigstore bundle, one Sigstore bundle per image
+# (<VARIABLE>.sigstore.json, the image's cosign signature as registry referrer holds it) and change notes generated
+# from merged PRs. scripts/deploy verifies release.json against exactly this workflow at refs/tags/v<version>, and
+# every image from its bundle, offline against a cached trusted root (design-checkpoint 4.10, R12 design M-4).
+# The verify steps here run deploy's exact cosign commands, so a release deploy would refuse is never published.
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+      id-token: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: The tagged commit is on main
+        run: |
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$TAG is not on main"; exit 1; }
+      - name: Download each service's newest image from main at or before the tag
+        run: |
+          set -euo pipefail
+          mkdir -p published
+          for dir in services/*/; do
+            svc=$(basename "$dir")
+            [ -f "$dir/Dockerfile" ] || continue
+            # Every page, read before the loop so a failed call stops the step. Among the runs whose commit the tag
+            # contains, the one at the latest commit wins (most commits behind it), not the newest artifact: runs can
+            # finish out of order or be re-run.
+            pages=$(gh api --paginate --slurp "repos/$REPO/actions/artifacts?name=image-$svc&per_page=100")
+            list=$(jq -r '[.[].artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == "main")] | .[] | "\(.workflow_run.id) \(.workflow_run.head_sha)"' <<< "$pages")
+            run="" best=-1
+            while read -r id sha; do
+              [ -n "$id" ] || continue
+              git merge-base --is-ancestor "$sha" "$GITHUB_SHA" 2>/dev/null || continue
+              n=$(git rev-list --count "$sha")
+              if [ "$n" -gt "$best" ]; then run=$id best=$n; fi
+            done <<< "$list"
+            if [ -n "$run" ]; then
+              gh run download "$run" -R "$REPO" -n "image-$svc" -D "published/image-$svc"
+              echo "$svc: $(cat "published/image-$svc/image-ref.txt") (run $run)"
+            else
+              echo "$svc: no image published from main; the previous release's digest is kept"
+            fi
+          done
+      - name: Fetch the previous release's release.json
+        run: |
+          set -euo pipefail
+          prev=$(git describe --tags --abbrev=0 --match 'v*' "$GITHUB_SHA^" 2>/dev/null || true)
+          if [ -n "$prev" ] && gh release download "$prev" -R "$REPO" -p release.json -O previous.json; then
+            echo "previous release: $prev"
+          else
+            echo "no previous release"
+          fi
+      - name: Write release.json
+        run: |
+          set -euo pipefail
+          args=(--version "$TAG" --commit "$GITHUB_SHA" --tree "$(git rev-parse "$GITHUB_SHA^{tree}")" --published published --out release.json)
+          [ -f previous.json ] && args+=(--previous previous.json)
+          node scripts/release-json.mjs "${args[@]}"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: The trusted root scripts/deploy --init caches
+        run: |
+          cosign initialize
+          cp "$HOME/.sigstore/root/tuf-repo-cdn.sigstore.dev/targets/trusted_root.json" trusted_root.json
+      - name: Save each image's signature bundle, and verify it as scripts/deploy will
+        run: |
+          set -euo pipefail
+          mapfile -t entries < <(jq -r '.images | to_entries[] | "\(.key) \(.value)"' release.json)
+          for entry in "${entries[@]}"; do
+            name=${entry%% *} ref=${entry#* }
+            if [ "$name" = IMAGE_INIT ]; then
+              identity=(--certificate-identity "https://github.com/$REPO/.github/workflows/init-image.yml@refs/heads/main")
+            else
+              identity=(--certificate-identity-regexp '^https://github\.com/Outer-Pale/chassis/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$')
+            fi
+            # Every sign/v1 bundle the registry holds for the digest; lines without a DSSE envelope are skipped. The
+            # first one that passes deploy's exact check is kept, so a stray signature by another identity is ignored.
+            all=$(cosign download signature "$ref")
+            mapfile -t candidates < <(jq -c 'select(try ((.dsseEnvelope.payload | @base64d | fromjson | .predicateType) == "https://sigstore.dev/cosign/sign/v1") catch false)' <<< "$all")
+            kept=""
+            for bundle in "${candidates[@]}"; do
+              printf '%s\n' "$bundle" > "$name.sigstore.json"
+              if cosign verify-blob-attestation --new-bundle-format --bundle "$name.sigstore.json" --trusted-root trusted_root.json \
+                --type https://sigstore.dev/cosign/sign/v1 --digest "${ref##*@sha256:}" --digestAlg sha256 "${identity[@]}" \
+                --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+                --certificate-github-workflow-repository "$REPO" \
+                --certificate-github-workflow-ref refs/heads/main \
+                --certificate-github-workflow-trigger push; then
+                kept=yes
+                break
+              fi
+            done
+            [ -n "$kept" ] || { echo "::error::$name: $ref has no cosign signature bundle that scripts/deploy would accept (${#candidates[@]} sign/v1 bundles found)"; exit 1; }
+          done
+      - name: Sign release.json keyless
+        run: cosign sign-blob --yes --bundle release.json.sigstore.json release.json
+      - name: Verify release.json as scripts/deploy will (must pass)
+        run: |
+          cosign verify-blob release.json --new-bundle-format --bundle release.json.sigstore.json --trusted-root trusted_root.json \
+            --certificate-identity "https://github.com/$REPO/.github/workflows/platform-release.yml@refs/tags/$TAG" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-repository "$REPO" \
+            --certificate-github-workflow-ref "refs/tags/$TAG" \
+            --certificate-github-workflow-trigger push
+      - name: Publish the release with change notes
+        run: gh release create "$TAG" -R "$REPO" --verify-tag --generate-notes --title "$TAG" release.json release.json.sigstore.json IMAGE_*.sigstore.json

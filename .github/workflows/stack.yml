@@ -1,0 +1,67 @@
+# Phase 1's exit check on a GitHub Actions runner: the whole stack from a clean checkout, then
+# K-1 to K-6 against it (ROADMAP Phase 1, success criteria 1 to 5). Evidence is uploaded.
+name: stack
+
+on:
+  pull_request:
+    paths:
+      - compose.base.yaml
+      - scripts/up
+      - scripts/down
+      - scripts/secrets-init
+      - scripts/spike-check
+      - platform/**
+      - spike/**
+      - kong/**
+      - pg/**
+      - kafka/**
+      - connect/**
+      - keycloak/**
+      - otel/**
+      - edge-auth-stub/**
+      - .github/workflows/stack.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stack:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      # A runner once had 443 in use already, so Kong could not publish it. 8443 is free on runners.
+      KONG_PUBLISH_PORT: "8443"
+      # Keycloak's public URL names the same port (scripts/up refuses a mismatch).
+      PUBLIC_URL: https://localhost:8443
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+      - name: Tools
+        run: |
+          docker version --format 'docker {{.Server.Version}}'
+          docker compose version
+          shellcheck --version | head -n 2
+          jq --version
+      - name: spike-check all
+        run: |
+          set -o pipefail
+          scripts/spike-check all 2>&1 | tee exit-evidence.txt
+      - name: Container state on failure
+        if: failure()
+        run: |
+          docker compose -f compose.base.yaml -f spike/compose.spike.yaml ps -a
+          for c in $(docker ps -a --filter label=com.docker.compose.project=setpiece --filter health=unhealthy --format '{{.Names}}'); do
+            echo "== $c"; docker logs --tail 50 "$c" 2>&1
+          done
+          echo "== Kong health-check log lines"; docker logs setpiece-kong-1 2>&1 | grep -i healthcheck | tail -n 40 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exit-evidence
+          path: exit-evidence.txt
+      - name: Down
+        if: always()
+        run: scripts/down

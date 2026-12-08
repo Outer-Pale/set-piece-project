@@ -55,6 +55,8 @@ check alg '.alg == "RS256"' "$hdr"
 check aud "($aud_list) | index(\"$edge_client\") != null" "$pay"
 check client_id ".client_id == \"$client\"" "$pay"
 check iss ".iss == \"$issuer\"" "$pay"
+# edge-auth requires these claims (services/edge-auth/src/authorize.ts).
+check required '([.sub, .client_id, .jti] | all(type == "string" and length > 0)) and (.iat | type == "number") and (.exp | type == "number")' "$pay"
 check organization ".organization == {\"$alias\": {\"tenant_id\": [\"$id\"]}}" "$pay"
 
 # A user in no organization, and a user in two, get no organization claim (exactly-one rule).

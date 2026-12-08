@@ -90,9 +90,9 @@ describe('edge-auth from the platform-services table', () => {
   const doc = build();
   const edge = doc.services['edge-auth'];
 
-  it('sits on services and idp and waits for keycloak-init to complete', () => {
+  it('sits on services and idp and waits for keycloak-init-check to complete', () => {
     expect(edge.networks).toEqual(['services', 'idp']);
-    expect(edge.depends_on['keycloak-init'].condition).toBe('service_completed_successfully');
+    expect(edge.depends_on['keycloak-init-check'].condition).toBe('service_completed_successfully');
   });
   it('mounts tenants.yaml and clients.json read-only and the signing key as a secret file', () => {
     expect(edge.volumes).toEqual([

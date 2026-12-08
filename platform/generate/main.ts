@@ -9,9 +9,11 @@ import { buildKong } from './kong.ts';
 import { DEFAULT_MAX_CONNECTIONS } from './platform-services.ts';
 import { buildHba, buildInitSql, checkPoolSum } from './pg.ts';
 import { buildRealm, buildTestRealm } from './realm.ts';
+import { buildServicesTxt } from './services-txt.ts';
 import { loadTenants } from './tenants.ts';
 
-export type Inputs = { tenantsYaml: string; declarations?: DeclarationsFile[]; maxConnections?: number };
+/** `baseYaml` is compose.base.yaml; without it, platform/services.txt is not generated. */
+export type Inputs = { tenantsYaml: string; declarations?: DeclarationsFile[]; maxConnections?: number; baseYaml?: string };
 
 /** Pure: inputs in, a map of repository-relative path to file content out. */
 export function generate(inputs: Inputs): Map<string, string> {
@@ -32,6 +34,7 @@ export function generate(inputs: Inputs): Map<string, string> {
   files.set('pg/init.sql', buildInitSql(declarations));
   files.set('pg/hba.d/services.conf', buildHba(declarations));
   files.set('compose.services.yaml', buildCompose(declarations, readFile));
+  if (inputs.baseYaml !== undefined) files.set('platform/services.txt', buildServicesTxt(inputs.baseYaml, files.get('compose.services.yaml')!));
   return files;
 }
 
@@ -54,6 +57,7 @@ export function readInputs(root: string): Inputs {
     tenantsYaml: readFileSync(join(root, 'deploy/tenants.yaml'), 'utf8'),
     declarations: readDeclarationFiles(root),
     maxConnections: readMaxConnections(root),
+    baseYaml: readFileSync(join(root, 'compose.base.yaml'), 'utf8'),
   };
 }
 
