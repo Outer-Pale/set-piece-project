@@ -63,12 +63,31 @@ jobs:
             done
             exit "$rc"
           } | tee .work/edge-evidence.txt
+      # Plan 03-21, re-planned 8 Dec 2026 to run from code like 02-24/02-25: Phase 3's data and K-6 checks
+      # against the same stack. .env.dev holds the image tags scripts/compose needs for the services file.
+      - name: data-check and k6-check
+        if: (success() || failure()) && steps.up.outcome == 'success'
+        run: |
+          set -o pipefail
+          set -a; . ./.env.dev; set +a
+          mkdir -p .work
+          {
+            rc=0
+            for sub in tenant etag idempotency order readiness; do
+              echo "== data-check $sub"
+              scripts/data-check "$sub" 2>&1 || rc=1
+            done
+            echo "== k6-check run"
+            scripts/k6-check run 2>&1 || rc=1
+            exit "$rc"
+          } | tee .work/data-evidence.txt
       - name: service-check
         if: (success() || failure()) && steps.up.outcome == 'success'
         run: scripts/service-check .work/service-evidence.md
       - name: Container state on failure
         if: failure()
         run: |
+          . scripts/compose
           docker compose -f compose.base.yaml -f compose.services.yaml ps -a || true
           for c in setpiece-edge-auth-1 setpiece-sample-1 setpiece-kong-1 setpiece-keycloak-init-1; do
             echo "== $c"; docker logs --tail 80 "$c" 2>&1 || true

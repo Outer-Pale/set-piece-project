@@ -52,6 +52,7 @@ jobs:
       - name: Container state on failure
         if: failure()
         run: |
+          . scripts/compose
           docker compose -f compose.base.yaml -f spike/compose.spike.yaml ps -a
           for c in $(docker ps -a --filter label=com.docker.compose.project=setpiece --filter health=unhealthy --format '{{.Names}}'); do
             echo "== $c"; docker logs --tail 50 "$c" 2>&1
