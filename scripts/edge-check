@@ -16,8 +16,8 @@ Subcommands:
 
 Environment (defaults in brackets):
   EDGE_BASE_URL           Kong's public base URL [https://localhost]
-  EDGE_CACERT             Kong's self-signed certificate, verified on every request [secrets/kong-tls.crt]
-  EDGE_TEST_PASSWORD_FILE the test users' password file [secrets/keycloak-test-password]
+  EDGE_CACERT             Kong's self-signed certificate, verified on every request [secrets/kong_tls.crt]
+  EDGE_TEST_PASSWORD_FILE the test users' password file [secrets/keycloak_test_user_password]
   TENANTS_FILE            the tenant list [deploy/tenants.yaml]
   EDGE_AUTH_CONTAINER     [edge-auth]    SAMPLE_CONTAINER [sample]
 EOF
@@ -38,11 +38,9 @@ sub=$1
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 base=${EDGE_BASE_URL:-https://localhost}
-# ASSUMPTION: Phase 1 is not merged. Design-checkpoint 4.10 says scripts/secrets-init writes a self-signed
-# certificate for Kong under ./secrets/ and 4.12 publishes Kong on 443. The file name below is a guess;
-# plan 02-21/02-25 reconcile it with Phase 1's real path (set EDGE_CACERT until then).
-cacert=${EDGE_CACERT:-$root/secrets/kong-tls.crt}
-pwfile=${EDGE_TEST_PASSWORD_FILE:-$root/secrets/keycloak-test-password}
+# scripts/secrets-init writes Kong's self-signed certificate and the test user's password (platform/secrets.base.yaml).
+cacert=${EDGE_CACERT:-$root/secrets/kong_tls.crt}
+pwfile=${EDGE_TEST_PASSWORD_FILE:-$root/secrets/keycloak_test_user_password}
 tenants=${TENANTS_FILE:-$root/deploy/tenants.yaml}
 edge_auth_c=${EDGE_AUTH_CONTAINER:-edge-auth}
 sample_c=${SAMPLE_CONTAINER:-sample}
@@ -66,6 +64,9 @@ pass() { echo "PASS $1"; }
 fail() { echo "FAIL $1: $2" >&2; failed=1; }
 now() { date -u +%Y-%m-%dT%H:%M:%S.%NZ; }
 
+# The code and detail of a Problem response, for a failure message. A Problem never holds a token.
+problem_of() { jq -c '{code, detail}' "$1" 2>/dev/null || echo none; }
+
 # Every request verifies TLS against Kong's own certificate; never -k (I-6).
 curl_edge() { curl --cacert "$cacert" "$@"; }
 
@@ -86,8 +87,14 @@ access_for() { login "$1" "$2" | jq -er .access_token; }
 
 # Log windows: containers are read from a timestamp, so each case sees only its own lines.
 edge_auth_lines() { sleep 1; docker logs --since "$1" "$edge_auth_c" 2>&1 || true; }
-# sample lines other than health probes.
-sample_lines() { sleep 1; { docker logs --since "$1" "$sample_c" 2>&1 || true; } | grep -v -E '/(livez|readyz)' || true; }
+# sample lines other than health probes. A "request completed" line carries no URL, so those lines are dropped
+# too; each request still shows as its "incoming request" line.
+sample_lines() {
+  sleep 1
+  { docker logs --since "$1" "$sample_c" 2>&1 || true; } |
+    jq -cR '(fromjson? // {line: .}) | select(.msg != "request completed")
+      | select((.req.url // "") | test("^/(livez|readyz)") | not)' || true
+}
 
 read -r dev_alias dev_id < <(awk '
   /^[[:space:]]*-?[[:space:]]*alias:/ { sub(/^[^:]*:[[:space:]]*/, ""); alias = $0 }
@@ -141,7 +148,7 @@ cmd_s1() {
   since=$(now)
   call -H "Authorization: Bearer $access" "$base/v1/examples/42"
   if [ "$STATUS" != 200 ]; then
-    fail s1 "GET /v1/examples/42 through Kong gave $STATUS, want 200"
+    fail s1 "GET /v1/examples/42 through Kong gave $STATUS, want 200; problem: $(problem_of "$tmp/body")"
     return
   fi
   issued=$(edge_auth_lines "$since" | jq -cR 'fromjson? | select(.event == "token.issued")')
@@ -200,7 +207,7 @@ cmd_refusals() {
     "$url"
   seen=$(sample_lines "$since")
   if [ "$STATUS" != 200 ]; then
-    fail forged-headers "status $STATUS, want 200 (a forged budget header that reached sample would give 504)"
+    fail forged-headers "status $STATUS, want 200 (a forged budget header that reached sample would give 504); problem: $(problem_of "$tmp/body")"
   elif grep -qF forged <<<"$seen"; then
     fail forged-headers "a forged value appears in sample's log"
   else

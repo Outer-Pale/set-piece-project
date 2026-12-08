@@ -1,0 +1,24 @@
+name: scripts-lint
+
+# shellcheck and bash -n on every shell script in scripts/ (plan 02-22).
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: shellcheck and bash -n
+        run: |
+          mapfile -t files < <(grep -lE '^#!.*\b(ba)?sh\b' scripts/* 2>/dev/null)
+          printf '%s\n' "${files[@]}"
+          shellcheck -x "${files[@]}"
+          for f in "${files[@]}"; do bash -n "$f"; done

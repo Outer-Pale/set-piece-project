@@ -1,13 +1,15 @@
 import { createHash } from 'node:crypto';
 import { Scalar, stringify } from 'yaml';
-import { EDGE_AUTH, PLATFORM_SERVICES, edgeAuthJwksUrl, type PlatformService } from './platform-services.ts';
+import { EDGE_AUTH, PLATFORM_SERVICES, PUBLIC_URL, edgeAuthJwksUrl, type PlatformService } from './platform-services.ts';
+import { REALM_NAME } from './realm.ts';
 import { routeKey, type Declarations } from './inputs.ts';
 
 /** D-10: every declared secret is mounted here, long form. */
 export const SECRET_DIR = '/run/secrets/chassis';
 const HEALTH_BIN = '/app/node_modules/@outer-pale/chassis-core/bin/health.js';
 const OTLP_ENDPOINT = 'http://otel-collector:4318';
-const FLUENTD_ADDRESS = '127.0.0.1:24224';
+// Same address as compose.base.yaml's x-logging, so FLUENT_PORT moves every service's logs together.
+const FLUENTD_ADDRESS = 'tcp://127.0.0.1:${FLUENT_PORT:-24224}';
 
 export const HASH_LABEL = 'setpiece.config-hash';
 
@@ -38,6 +40,7 @@ function entry(d: Declarations, extra: PlatformService | undefined, readFile: (p
   };
   if (name === EDGE_AUTH.service) {
     environment.EDGE_AUTH_ISSUER = EDGE_AUTH.issuer;
+    environment.KEYCLOAK_ISSUER = `${PUBLIC_URL}/realms/${REALM_NAME}`;
   } else {
     // 02-04's override rule: auth.issuer -> AUTH__ISSUER, auth.jwksUrl -> AUTH__JWKS_URL.
     environment.AUTH__ISSUER = EDGE_AUTH.issuer;

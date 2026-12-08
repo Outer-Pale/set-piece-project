@@ -59,7 +59,7 @@ jobs:
       - name: Every tenants.yaml organization exists with its tenant_id
         run: |
           export KEYCLOAK_ADMIN_PASSWORD_FILE="$SECRETS/keycloak-admin-password"
-          bash keycloak/init/check-organizations.sh "$KEYCLOAK_URL" deploy/tenants.yaml
+          node keycloak/init/check-organizations.mjs "$KEYCLOAK_URL" deploy/tenants.yaml
 
       - name: Token shape assertions
         run: |
@@ -76,11 +76,11 @@ jobs:
           org=$(curl -fsS -H "Authorization: Bearer $token" \
             "$KEYCLOAK_URL/admin/realms/setpiece/organizations?search=dev" | jq -er '[.[] | select(.alias == "dev")][0].id')
           curl -fsS -X DELETE -H "Authorization: Bearer $token" "$KEYCLOAK_URL/admin/realms/setpiece/organizations/$org"
-          if bash keycloak/init/check-organizations.sh "$KEYCLOAK_URL" deploy/tenants.yaml; then
-            echo "check-organizations.sh passed with the dev organization deleted" >&2
+          if node keycloak/init/check-organizations.mjs "$KEYCLOAK_URL" deploy/tenants.yaml; then
+            echo "check-organizations.mjs passed with the dev organization deleted" >&2
             exit 1
           fi
-          echo "check-organizations.sh failed as expected"
+          echo "check-organizations.mjs failed as expected"
 
       - name: Keycloak log on failure
         if: failure()

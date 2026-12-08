@@ -1,0 +1,8 @@
+{
+  "edge": ["kong"],
+  "idp": ["keycloak", "keycloak-init", "keycloak-init-check", "kong", "postgres"],
+  "services": ["kafka", "kong", "openfga", "openfga-migrate", "otel-collector", "pg-init", "postgres"],
+  "data": ["connect", "kafka", "kafka-init", "postgres"],
+  "ops": ["kong", "otel-collector", "otel-hostmetrics", "otel-lgtm"],
+  "shared_namespace": { "otel-collector-health": "otel-collector", "otel-hostmetrics-health": "otel-hostmetrics" }
+}

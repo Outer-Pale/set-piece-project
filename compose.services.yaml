@@ -10,6 +10,7 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: edge-auth
       EDGE_AUTH_ISSUER: http://edge-auth:8080
+      KEYCLOAK_ISSUER: ${PUBLIC_URL:-https://localhost}/realms/setpiece
     healthcheck:
       test:
         - CMD
@@ -32,7 +33,7 @@ services:
     logging:
       driver: fluentd
       options:
-        fluentd-address: 127.0.0.1:24224
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
         mode: non-blocking
         tag: edge-auth
@@ -40,7 +41,7 @@ services:
       - source: edge_auth_signing_key
         target: /run/secrets/chassis/edge_auth_signing_key
     depends_on:
-      keycloak-init:
+      keycloak-init-check:
         condition: service_completed_successfully
     volumes:
       - type: bind
@@ -85,10 +86,10 @@ services:
     logging:
       driver: fluentd
       options:
-        fluentd-address: 127.0.0.1:24224
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
         mode: non-blocking
         tag: sample
   kong:
     labels:
-      setpiece.config-hash: 7d344688febd97d36469b5fcdbef0a55d97ddab91546748abcfcd0ceab35fdc0
+      setpiece.config-hash: 7be139d51a4e99f12a052b95284b36d6354f812b4c754ad8350393a026277e0e
