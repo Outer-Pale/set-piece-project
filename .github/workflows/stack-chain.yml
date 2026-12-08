@@ -105,8 +105,8 @@ jobs:
             .work/sample-tempo.json
           if-no-files-found: ignore
           include-hidden-files: true
+      # As edge.yml: without .env.dev, so scripts/down leaves out compose.services.yaml, whose edge-auth repeats the spike
+      # overlay's security_opt and fails validation; --remove-orphans still removes the service containers.
       - name: Down
         if: always()
-        run: |
-          set -a; . ./.env.dev 2>/dev/null || true; set +a
-          scripts/down
+        run: scripts/down

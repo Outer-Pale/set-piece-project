@@ -36,7 +36,7 @@ decisions:
   - "Host tests build their own Kafka headers by hand and produce through the console producer in the kafka container (platform/chain imports no chassis package, 04-26), so chassis-events buildHeaders is not used"
   - "The redrive proof reads order from chassis_inbox.received_at, not testing_effects: the redrive process never configures faults (04-24), so it writes no effect rows"
   - "typescript ^5.9.3 added to platform/chain (same range as the workspace catalog) so tsc --noEmit can run; platform/chain is not in the root workspace"
-status: partial
+status: complete
 completed: 2026-12-01
 plan_head_before: 5b936c6
 actuals:
@@ -128,7 +128,8 @@ None.
 
 ## Pending
 
-- Host run of every test: plan 04-29 on `harry-msi-server`. Not proven here.
+- Done 8 Dec 2026: every test ran on Phase 1's stack in the `stack-chain` workflow and passed (run 48076636391), with the changes listed in [04-29-SUMMARY.md](04-29-SUMMARY.md). Status moved from partial to complete then.
+- (Original note) Host run of every test: plan 04-29 on `harry-msi-server`. Not proven here.
 - The `chain` job's connector-level step on `5232d36` (run 46634028521) was still in progress at write time. It runs the 04-26 and 04-37 `ci` files, not this plan's code; the plan's `host-lint` job in the same run is green.
 
 ## Needs Harry: tags
