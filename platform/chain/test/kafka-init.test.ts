@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { compose } from '../src/target.ts';
+import { compose, KAFKA_TOOLS } from '../src/target.ts';
 
 const ADMIN = '--bootstrap-server kafka:9092 --command-config /etc/kafka/admin.properties';
 
 function kafkaTool(tool: string, args: string): string {
-  const r = compose(['exec', '-T', 'kafka', 'bash', '-c', `/opt/kafka/bin/${tool} ${ADMIN} ${args}`]);
+  const r = compose(['exec', '-T', KAFKA_TOOLS, 'bash', '-c', `/opt/kafka/bin/${tool} ${ADMIN} ${args}`]);
   expect(r.status, r.stderr).toBe(0);
   return r.stdout;
 }

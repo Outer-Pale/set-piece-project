@@ -10,7 +10,7 @@ const env = (name: string, fallback: string): string => process.env[name] ?? fal
 
 const base = () => new URL(env('EDGE_BASE_URL', 'https://localhost'));
 const cacert = () => readFileSync(env('EDGE_CACERT', `${ROOT}secrets/kong-tls.crt`));
-const password = () => readFileSync(env('EDGE_TEST_PASSWORD_FILE', `${ROOT}secrets/keycloak-test-password`), 'utf8').replace(/\r?\n$/, '');
+const password = () => readFileSync(env('EDGE_TEST_PASSWORD_FILE', `${ROOT}secrets/keycloak_test_user_password`), 'utf8').replace(/\r?\n$/, '');
 export const EXAMPLES_PATH = env('EXAMPLES_PATH', '/v1/examples');
 
 export interface HttpResult {

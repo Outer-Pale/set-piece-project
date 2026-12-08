@@ -1,0 +1,24 @@
+# TEST-ONLY override (plan 04-29 reconcile). On Phase 1's stack the kafka container mounts only the broker's own secrets,
+# so the host tests run the Kafka console tools in this container instead: the same image on the data network, with the
+# passwords the tests sign in with, under the names they read (/run/secrets/<name>, /etc/kafka/admin.properties).
+# scripts/chain-check starts it before the host tests and removes it in its EXIT trap; scripts/up never uses this file.
+services:
+  chain-kafka:
+    image: apache/kafka@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f # apache/kafka:4.4.0
+    networks: [data]
+    entrypoint:
+      - bash
+      - -c
+      - |
+        printf 'security.protocol=SASL_PLAINTEXT\nsasl.mechanism=SCRAM-SHA-512\nsasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username="admin" password="%s";\n' "$$(cat /run/secrets/kafka_admin)" > /etc/kafka/admin.properties
+        exec sleep infinity
+    tmpfs: [/tmp, /etc/kafka]
+    secrets:
+      - kafka_admin
+      - source: kafka_connect_producer
+        target: connect_producer
+      - svc-sample
+      - svc-sample-sink
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: "no"

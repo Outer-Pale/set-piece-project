@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { consume } from '../src/kafka-cli.ts';
-import { compose } from '../src/target.ts';
+import { compose, KAFKA_TOOLS } from '../src/target.ts';
 
 // Runs the Kafka console tools inside the kafka container as the named principal, with the password file mounted
 // there. Nothing here imports a Kafka client (E7-C-12).
@@ -18,7 +18,7 @@ printf 'security.protocol=SASL_PLAINTEXT\\nsasl.mechanism=SCRAM-SHA-512\\nsasl.j
 for t in "$@"; do /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --command-config "$f" --create --if-not-exists --topic "$t" --partitions 1 --replication-factor 1; done`;
 
 function produce(user: string, secret: string, topic: string, key: string) {
-  const r = compose(['exec', '-T', 'kafka', 'bash', '-c', PRODUCE, '_', user, secret, topic, key, 'value']);
+  const r = compose(['exec', '-T', KAFKA_TOOLS, 'bash', '-c', PRODUCE, '_', user, secret, topic, key, 'value']);
   return { out: r.stdout + r.stderr, exit: r.status };
 }
 
@@ -39,7 +39,7 @@ describe('kafka principals (E7-G-4, E7-G-5, clause 11)', () => {
 
   it('connect-producer-only-on-three-prefixes', async () => {
     // The topics exist, so a refusal is the ACL and not a missing topic (auto-creation is off).
-    const made = compose(['exec', '-T', 'kafka', 'bash', '-c', CREATE, '_', 'ev.x', 'audit.x', 'cmd.x', 'other.x']);
+    const made = compose(['exec', '-T', KAFKA_TOOLS, 'bash', '-c', CREATE, '_', 'ev.x', 'audit.x', 'cmd.x', 'other.x']);
     expect(made.status, made.stderr).toBe(0);
 
     for (const topic of ['ev.x', 'audit.x', 'cmd.x']) {
