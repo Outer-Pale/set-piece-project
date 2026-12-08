@@ -6,11 +6,14 @@
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
+# The host's deploy state lives in /etc/setpiece; SETPIECE_ETC moves it, for the tests.
+ETC=${SETPIECE_ETC:-/etc/setpiece}
+
 dev=0
 [ "${1:-}" = --dev ] && dev=1
 if [ "$dev" -eq 1 ]; then
-  if [ -e /etc/setpiece/deployed ]; then
-    echo "scripts/up: --dev refused on a deployed host (/etc/setpiece/deployed exists)" >&2
+  if [ -e "$ETC/deployed" ]; then
+    echo "scripts/up: --dev refused on a deployed host ($ETC/deployed exists)" >&2
     exit 2
   fi
   scripts/build-local
@@ -39,6 +42,25 @@ env_val() { # the last KEY=value in .env, without an export prefix, quotes or a 
       sed -E "s/^\"(.*)\"$/\\1/; s/^'(.*)'$/\\1/"
   fi
 }
+# On a deployed host, run only the release deploy checked: a clean tracked tree that is the signed tree, and exactly
+# the release's images (E09 spec REQ-10 and REQ-11; design-checkpoint 4.10 "Deploy" step 3, "Images by digest").
+# scripts/deploy points SETPIECE_RELEASE at the release it is bringing up, before it keeps it.
+if [ -e "$ETC/deployed" ]; then
+  refuse() { echo "scripts/up: refused on a deployed host: $*" >&2; exit 2; }
+  release=${SETPIECE_RELEASE:-$ETC/release}/release.json
+  [ -f "$release" ] || refuse "no release in $release; run scripts/deploy <version>"
+  command -v jq > /dev/null || refuse "jq is needed to read $release"
+  [ -z "$(git status --porcelain --untracked-files=no)" ] || refuse "tracked files differ from the checkout (git status)"
+  [ "$(git rev-parse 'HEAD^{tree}')" = "$(jq -r .tree "$release")" ] || refuse "HEAD's tree is not the signed tree in $release"
+  mapfile -t names < <({ jq -r '.images | keys[]' "$release"; [ -f .env ] && sed -nE 's/^[[:space:]]*(export[[:space:]]+)?(IMAGE_[A-Za-z0-9_]*)=.*/\2/p' .env; compgen -e | grep '^IMAGE_'; } | sort -u)
+  for name in "${names[@]}"; do
+    want=$(jq -r --arg n "$name" '.images[$n] // empty' "$release")
+    [ -n "$want" ] || refuse "$name is not in the release"
+    [ "$(env_val "$name")" = "$want" ] || refuse "$name in .env is not the release's $want"
+    [ -z "${!name+x}" ] || [ "${!name}" = "$want" ] || refuse "$name in the environment is not the release's $want"
+  done
+fi
+
 port=${KONG_PUBLISH_PORT:-$(env_val KONG_PUBLISH_PORT)}
 url=${PUBLIC_URL:-$(env_val PUBLIC_URL)}
 url=${url%/}
