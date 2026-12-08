@@ -68,6 +68,7 @@ describe('the sample route', () => {
       'pre-function', 'rate-limiting', 'post-function', 'prometheus', 'opentelemetry',
     ]);
     expect(r.plugins[1].config.policy).toBe('local');
+    expect(r.plugins[3].config).toEqual({ status_code_metrics: true, latency_metrics: true });
   });
   it('writes the route string into the post-function Lua, equal to the clients.json key', () => {
     expect(routeConstants(post)).toEqual(['GET /v1/examples/{id}']);
