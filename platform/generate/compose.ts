@@ -186,6 +186,8 @@ function entry(
   const environment: Record<string, string> = {
     OTEL_EXPORTER_OTLP_ENDPOINT: OTLP_ENDPOINT,
     OTEL_SERVICE_NAME: name,
+    // 06-07: the SDK's default is 60 s; 15 s puts a breaker or lag point in Grafana well inside each alert's `for`.
+    OTEL_METRIC_EXPORT_INTERVAL: '15000',
   };
   if (name === EDGE_AUTH.service) {
     environment.EDGE_AUTH_ISSUER = EDGE_AUTH.issuer;
