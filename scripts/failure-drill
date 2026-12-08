@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# The S5 failure drill (plan 06-10; RES-01 to RES-03; scenario S5). Each step stops one dependency through Compose, runs its
+# check while it is down, starts it again, waits for healthy, and runs its check again. Every check has three phases:
+# "before" (the dependency is up; a check may keep state for later, such as a token issued before Keycloak stops), "down"
+# and "up". The checks are 06-11's vitest files, platform/e2e/drill/<step>.test.ts, given the phase in DRILL_PHASE.
+# An EXIT trap starts a stopped dependency again on every path. Prints PASS or FAIL per step.
+set -euo pipefail
+
+steps=(kafka connect postgres openfga edge-auth keycloak)
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/failure-drill [--list | --dry-run] [step]
+
+  (no step)  run every step in turn
+  step       run one step: kafka, connect, postgres, openfga, edge-auth or keycloak
+  --list     print each step and what it expects, and exit
+  --dry-run  print the Compose commands a run would make, and exit without touching Compose
+
+Environment (defaults in brackets):
+  COMPOSE      the Compose wrapper [scripts/compose]
+  DRILL_CHECK  a command run as `<check> <step> <before|down|up>` instead of the step's vitest file
+EOF
+}
+
+expects() {
+  case "$1" in
+    kafka) echo "writes still commit through Kong; after restart every event arrives and consumers resume from their offsets" ;;
+    connect) echo "writes still commit through Kong; after restart every event arrives with no duplicate effect" ;;
+    postgres) echo "every service reports not ready and Kong answers 503; after restart they recover without a restart" ;;
+    openfga) echo "checks fail closed with a retryable 503 and sample stays in Kong; after restart they answer 200" ;;
+    edge-auth) echo "Kong answers 503; after restart requests reach sample again" ;;
+    keycloak) echo "a token issued before the stop still reaches sample" ;;
+  esac
+}
+
+mode=run
+case "${1:-}" in
+  -h | --help | help)
+    usage
+    exit 0
+    ;;
+  --list) mode=list && shift ;;
+  --dry-run) mode=dry && shift ;;
+esac
+if [ $# -gt 1 ]; then
+  usage >&2
+  exit 2
+fi
+if [ $# = 1 ]; then
+  case " ${steps[*]} " in
+    *" $1 "*) steps=("$1") ;;
+    *)
+      echo "unknown step: $1" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+fi
+
+if [ "$mode" = list ]; then
+  for s in "${steps[@]}"; do echo "$s: $(expects "$s")"; done
+  exit 0
+fi
+
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+compose=${COMPOSE:-$root/scripts/compose}
+e2e=$root/platform/e2e
+state=$(mktemp -d)
+stopped=
+
+restore() { "$compose" up -d --no-deps --no-recreate --wait "$1"; }
+
+# shellcheck disable=SC2317,SC2329  # called through the EXIT trap
+cleanup() {
+  local code=$?
+  trap - EXIT
+  if [ -n "$stopped" ] && ! restore "$stopped" >/dev/null 2>&1; then
+    echo "FAIL cleanup: $stopped is not healthy; run: $compose up -d --no-deps --wait $stopped" >&2
+    code=1
+  fi
+  rm -rf "$state"
+  exit "$code"
+}
+trap cleanup EXIT
+
+check() {
+  if [ -n "${DRILL_CHECK:-}" ]; then
+    "$DRILL_CHECK" "$1" "$2"
+  else
+    (cd "$e2e" && DRILL_PHASE=$2 DRILL_STATE=$state COMPOSE=$compose node_modules/.bin/vitest run "drill/$1.test.ts")
+  fi
+}
+
+status=0
+for s in "${steps[@]}"; do
+  if [ "$mode" = dry ]; then
+    echo "STEP $s: $(expects "$s")"
+    echo "  would run: $compose stop $s"
+    echo "  would run: $compose up -d --no-deps --no-recreate --wait $s"
+    continue
+  fi
+  echo "STEP $s"
+  failed=
+  check "$s" before || failed=before
+  if [ -z "$failed" ]; then
+    stopped=$s
+    "$compose" stop "$s"
+    check "$s" down || failed=down
+    restore "$s"
+    stopped=
+    if [ -z "$failed" ]; then check "$s" up || failed=up; fi
+  fi
+  if [ -z "$failed" ]; then
+    echo "PASS $s"
+  else
+    echo "FAIL $s ($failed)"
+    status=1
+  fi
+done
+exit "$status"
