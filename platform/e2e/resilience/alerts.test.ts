@@ -33,7 +33,7 @@ describe("resilience: the Phase 6 alerts fire and clear", () => {
     // Whatever happened, the stack is left as scripts/up made it.
     compose(["up", "-d", "--no-deps", "--no-recreate", "--wait", "permissions", "connect"]);
     compose(["up", "-d", "--no-deps", "--wait", "postgres"]);
-  });
+  }, 180_000);
 
   it("alert-breaker-and-consumer-lag: with permissions stopped, Breaker open and Consumer lag fire, then clear", async () => {
     const s = await startStack();
@@ -63,6 +63,7 @@ describe("resilience: the Phase 6 alerts fire and clear", () => {
 
     psql("sample", "drop table drill_wal;");
     mustCompose(["up", "-d", "--no-deps", "--no-recreate", "--wait", "connect"]);
+    // Clearing waits for Connect to start, Debezium to flush its offsets (60 s) and the slot to advance.
     expect(await within(CLEAR_MS, () => quiet("Replication slot lag")), "Replication slot lag clears").toBe(true);
-  });
+  }, 600_000);
 });

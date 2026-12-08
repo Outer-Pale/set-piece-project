@@ -21,10 +21,17 @@ describe("drill: postgres stopped", () => {
   });
 
   it.runIf(PHASE === "down")("postgres-down-not-ready-503: Kong answers 503 and every service reports not ready", async () => {
-    // Kong first, while the token from the before phase is still alive.
+    // Kong first, while the token from the before phase is still alive. A request that reaches sample before its /readyz
+    // fails gets 500 (the query fails); Kong answers 503 once its active check has taken every target out.
     const { id, token } = load<{ id: string; token: string }>("postgres");
-    const read = await hostHttps("GET", `/v1/examples/${id}`, { authorization: `Bearer ${token}` });
-    expect(read.status, JSON.stringify(read.body)).toBe(503);
+    const seen: string[] = [];
+    const kong503 = await within(NOT_READY_MS, async () => {
+      const read = await hostHttps("GET", `/v1/examples/${id}`, { authorization: `Bearer ${token}` });
+      seen.push(`${read.status} ${JSON.stringify(read.body).slice(0, 120)}`);
+      return read.status === 503;
+    });
+    console.log(`postgres down, Kong answers: ${[...new Set(seen)].join(" | ")}`);
+    expect(kong503, `Kong 503 within ${NOT_READY_MS} ms; saw ${seen.slice(-3).join(" | ")}`).toBe(true);
     for (const x of DB_SERVICES) expect(await within(NOT_READY_MS, async () => readyz(x) === 503), `${x} /readyz`).toBe(true);
   });
 
