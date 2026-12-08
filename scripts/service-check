@@ -201,7 +201,7 @@ logs_after_collector_down() { # REQ-3.10: sample started while the Collector is 
   echo "no start-up line from the restart after 180 s"; return 1
 }
 kc_orgs() {
-  docker exec setpiece-keycloak-1 bash -c '/opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 \
+  docker exec -i setpiece-keycloak-1 bash -c '/opt/keycloak/bin/kcadm.sh config credentials --server http://localhost:8080 \
     --realm master --user admin --password "$(cat /dev/stdin)" >/dev/null && /opt/keycloak/bin/kcadm.sh get organizations -r setpiece' \
     < secrets/keycloak_admin_password | jq -c '[.[] | {alias, attributes}] | sort_by(.alias)'
 }
