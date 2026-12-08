@@ -64,6 +64,9 @@ pass() { echo "PASS $1"; }
 fail() { echo "FAIL $1: $2" >&2; failed=1; }
 now() { date -u +%Y-%m-%dT%H:%M:%S.%NZ; }
 
+# The code and detail of a Problem response, for a failure message. A Problem never holds a token.
+problem_of() { jq -c '{code, detail}' "$1" 2>/dev/null || echo none; }
+
 # Every request verifies TLS against Kong's own certificate; never -k (I-6).
 curl_edge() { curl --cacert "$cacert" "$@"; }
 
@@ -84,8 +87,14 @@ access_for() { login "$1" "$2" | jq -er .access_token; }
 
 # Log windows: containers are read from a timestamp, so each case sees only its own lines.
 edge_auth_lines() { sleep 1; docker logs --since "$1" "$edge_auth_c" 2>&1 || true; }
-# sample lines other than health probes.
-sample_lines() { sleep 1; { docker logs --since "$1" "$sample_c" 2>&1 || true; } | grep -v -E '/(livez|readyz)' || true; }
+# sample lines other than health probes. A "request completed" line carries no URL, so those lines are dropped
+# too; each request still shows as its "incoming request" line.
+sample_lines() {
+  sleep 1
+  { docker logs --since "$1" "$sample_c" 2>&1 || true; } |
+    jq -cR '(fromjson? // {line: .}) | select(.msg != "request completed")
+      | select((.req.url // "") | test("^/(livez|readyz)") | not)' || true
+}
 
 read -r dev_alias dev_id < <(awk '
   /^[[:space:]]*-?[[:space:]]*alias:/ { sub(/^[^:]*:[[:space:]]*/, ""); alias = $0 }
@@ -139,7 +148,7 @@ cmd_s1() {
   since=$(now)
   call -H "Authorization: Bearer $access" "$base/v1/examples/42"
   if [ "$STATUS" != 200 ]; then
-    fail s1 "GET /v1/examples/42 through Kong gave $STATUS, want 200"
+    fail s1 "GET /v1/examples/42 through Kong gave $STATUS, want 200; problem: $(problem_of "$tmp/body")"
     return
   fi
   issued=$(edge_auth_lines "$since" | jq -cR 'fromjson? | select(.event == "token.issued")')
@@ -198,7 +207,7 @@ cmd_refusals() {
     "$url"
   seen=$(sample_lines "$since")
   if [ "$STATUS" != 200 ]; then
-    fail forged-headers "status $STATUS, want 200 (a forged budget header that reached sample would give 504)"
+    fail forged-headers "status $STATUS, want 200 (a forged budget header that reached sample would give 504); problem: $(problem_of "$tmp/body")"
   elif grep -qF forged <<<"$seen"; then
     fail forged-headers "a forged value appears in sample's log"
   else
