@@ -7,6 +7,9 @@ k2_ctl() {  # <target> <path>: PUT a test control inside the target
 k2_readyz() {  # <target>: the status code of the target's own /readyz
   dco exec -T "$1" node -e 'fetch("http://127.0.0.1:8080/readyz").then(r=>console.log(r.status))'
 }
+k2_probes() {  # <target>: how many /readyz probes the target has answered
+  dco exec -T "$1" node -e 'fetch("http://127.0.0.1:8080/_spike/probes").then(r=>r.json()).then(b=>console.log(b.probes))'
+}
 k2_until() {  # <predicate> <max s>: k2_hits 20 once a second until the predicate holds; prints the last result and the wait
   local c i
   for i in $(seq 1 "$2"); do
@@ -39,7 +42,10 @@ _c=$(k2_hits 20); check K-2-before "both targets serve when healthy ($_c)" k2_p_
 # 2 s; the wait is polled (up to 20 s) because a loaded runner was slower than a fixed 5 s sleep.
 k2_ctl target-a /_spike/ready/false
 echo "target-a /readyz now answers $(k2_readyz target-a)"
-_c=$(k2_until k2_p_only_b 20); check K-2-out "target-a's /readyz at 503 takes it out: only target-b serves ($_c)" k2_p_only_b "$_c"
+_p=$(k2_probes target-a)
+_c=$(k2_until k2_p_only_b 20)
+echo "Kong's /readyz probes to target-a during the wait: $(( $(k2_probes target-a) - _p ))"
+check K-2-out "target-a's /readyz at 503 takes it out: only target-b serves ($_c)" k2_p_only_b "$_c"
 k2_ctl target-a /_spike/ready/true
 _c=$(k2_until k2_p_both 20); check K-2-back "target-a ready again: both serve ($_c)" k2_p_both "$_c"
 # Passive: target-a answers 500 to traffic while its /readyz stays 200. Failures reach the client
@@ -48,4 +54,4 @@ k2_ctl target-a /_spike/fail/true
 _c=$(k2_hits 20); check K-2-passive-out "target-a failing traffic is taken out: at most 4 errors, then only target-b for the last 10 ($_c)" k2_p_passive "$_c"
 k2_ctl target-a /_spike/fail/false
 _c=$(k2_until k2_p_both 20); check K-2-passive-back "the active check brings target-a back once it stops failing ($_c)" k2_p_both "$_c"
-unset _c
+unset _c _p

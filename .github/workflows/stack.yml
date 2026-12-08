@@ -29,6 +29,9 @@ jobs:
   stack:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      # A runner once had 443 in use already, so Kong could not publish it. 8443 is free on runners.
+      KONG_PUBLISH_PORT: "8443"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,6 +54,7 @@ jobs:
           for c in $(docker ps -a --filter label=com.docker.compose.project=setpiece --filter health=unhealthy --format '{{.Names}}'); do
             echo "== $c"; docker logs --tail 50 "$c" 2>&1
           done
+          echo "== Kong health-check log lines"; docker logs setpiece-kong-1 2>&1 | grep -i healthcheck | tail -n 40 || true
       - uses: actions/upload-artifact@v4
         if: always()
         with:
