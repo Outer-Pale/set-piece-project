@@ -89,3 +89,115 @@ groups:
           summary: "{{ $labels.service_name }}'s breaker to {{ $labels.target }} is not closed"
           description: "Calls to the target failed often enough to open the breaker (50% of at least 20 calls in 10 s); callers get 503 retryable."
           runbook_url: https://github.com/Outer-Pale/set-piece-project/blob/main/docs/process/alerts.md#breaker-open
+      - uid: setpiece-gateway-errors
+        title: Gateway errors
+        condition: B
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              refId: A
+              instant: true
+              # Plan 07-06 (E09 REQ-04, REQ-06): over 1% of requests through Kong answered 5xx in the last 5 minutes.
+              # The target is 99%, a LOOK starting value (E09 Q-3): never 100%, and no four weeks of measurement yet.
+              expr: setpiece:gateway_error_ratio:rate5m > 0.01
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        annotations:
+          summary: "{{ $labels.service }}: more than 1% of requests through Kong fail"
+          description: "Kong answered 5xx to over 1% of requests for this group of routes in the last 5 minutes, either from the service or because Kong could not reach it."
+          runbook_url: https://github.com/Outer-Pale/set-piece-project/blob/main/docs/process/alerts.md#gateway-errors
+      - uid: setpiece-gateway-p95
+        title: Gateway p95 response time
+        condition: B
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              refId: A
+              instant: true
+              # Plan 07-06: the 95th-percentile response time through Kong over the last 5 minutes, per group of routes.
+              # 1000 ms is a LOOK starting value (E09 Q-3), above the skeleton's routes, until four weeks are measured.
+              expr: setpiece:gateway_latency_p95_ms:rate5m > 1000
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        annotations:
+          summary: "{{ $labels.service }}: p95 response time through Kong is over 1 s"
+          description: "One request in twenty through Kong for this group of routes took longer than 1 s over the last 5 minutes."
+          runbook_url: https://github.com/Outer-Pale/set-piece-project/blob/main/docs/process/alerts.md#gateway-p95-response-time
+      - uid: setpiece-low-disk
+        title: Low disk space
+        condition: B
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              refId: A
+              instant: true
+              # Plan 07-06: the host Collector reads its own root filesystem, which is the Docker data disk (otel/hostmetrics.yaml).
+              # Over 90% used is a LOOK starting value (E09 Q-3).
+              expr: 1 - sum by (mountpoint) (system_filesystem_usage_bytes{mountpoint="/", state="free"}) / sum by (mountpoint) (system_filesystem_usage_bytes{mountpoint="/"}) > 0.9
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        annotations:
+          summary: "The Docker data disk is over 90% full"
+          description: "Postgres, Kafka and otel-lgtm all write to this disk; when it fills they stop accepting writes."
+          runbook_url: https://github.com/Outer-Pale/set-piece-project/blob/main/docs/process/alerts.md#low-disk-space
+      - uid: setpiece-parked
+        title: Messages parked
+        condition: B
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              refId: A
+              instant: true
+              # Plan 07-06: chassis-events counts the keys with a parked record per subscriber (chassis.events.parked, 0.1.12).
+              # Any parked key for 2 minutes fires: a LOOK starting value (E09 Q-3).
+              expr: max by (service_name, subscriber) (chassis_events_parked) > 0
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        annotations:
+          summary: "{{ $labels.service_name }} has parked messages for {{ $labels.subscriber }}"
+          description: "A handler kept failing, so its messages were parked; later messages for the same key wait behind them until they are redriven."
+          runbook_url: https://github.com/Outer-Pale/set-piece-project/blob/main/docs/process/alerts.md#messages-parked

@@ -90,6 +90,8 @@ services:
       # Docker's DNS answers with a 600 s TTL, so a restarted upstream that comes back on a new
       # address stays unreachable for ten minutes. 5 s keeps Kong's targets in step (plan 03-13; edge Q5).
       KONG_DNS_VALID_TTL: "5"
+      # The status API serves the prometheus plugin's /metrics; only the Collector scrapes it (plan 07-06). Not published.
+      KONG_STATUS_LISTEN: "0.0.0.0:8100"
     volumes:
       - ./kong/kong.yaml:/etc/kong/kong.yaml:ro  # generated (plan 02-07); the spike overlay mounts kong/kong.spike.yaml instead
     secrets: [kong_tls.crt, kong_tls.key]
@@ -452,6 +454,9 @@ services:
       - ./grafana/alerting/setpiece.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/setpiece.yaml:ro
       - ./grafana/dashboards/provider.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/setpiece.yaml:ro
       - ./grafana/dashboards/services.json:/otel-lgtm/setpiece-dashboards/services.json:ro
+      # Prometheus's own config with rule_files added, and the gateway recording rules (plan 07-06, E09 REQ-06).
+      - ./grafana/prometheus/prometheus.yaml:/otel-lgtm/prometheus.yaml:ro
+      - ./grafana/prometheus/rules.yaml:/otel-lgtm/setpiece-rules.yaml:ro
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
     environment:

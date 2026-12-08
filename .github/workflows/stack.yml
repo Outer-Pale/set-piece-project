@@ -46,6 +46,14 @@ jobs:
           docker compose version
           shellcheck --version | head -n 2
           jq --version
+      # Plan 07-06 (E09 REQ-06): the recording rules and the Prometheus config that loads them, with otel-lgtm's own promtool.
+      - name: promtool check
+        run: |
+          img=$(sed -n 's/^ *image: \(grafana\/otel-lgtm@[^ ]*\).*/\1/p' compose.base.yaml)
+          docker run --rm --entrypoint /otel-lgtm/prometheus/promtool \
+            -v "$PWD/grafana/prometheus/prometheus.yaml:/otel-lgtm/prometheus.yaml:ro" \
+            -v "$PWD/grafana/prometheus/rules.yaml:/otel-lgtm/setpiece-rules.yaml:ro" \
+            "$img" check config /otel-lgtm/prometheus.yaml
       - name: spike-check all
         run: |
           set -o pipefail

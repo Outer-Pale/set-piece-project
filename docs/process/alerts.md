@@ -25,3 +25,35 @@ Fires when a service's breaker to another service has been open (or due to probe
 1. Is the target service running and ready?
 2. The calling service's `chassis.outbound.breaker_open` log line names the target and the failures that opened it.
 3. The breaker closes after one successful probe once the target is back.
+
+## Gateway errors
+
+Fires when more than 1% of requests through Kong for one group of routes answered 5xx over 5 minutes, for a minute. The measure is the recording rule `setpiece:gateway_error_ratio:rate5m` in `grafana/prometheus/rules.yaml`; 1% (99% success) is a starting target (plan 07-06), to be reset from four weeks of `setpiece:gateway_error_ratio:rate28d`.
+
+1. Is the service running and ready (`scripts/compose ps`)? A stopped service shows as Kong's own 503 or 502.
+2. Its logs: one exception record per failing request names the cause.
+3. If it is a dependency (Postgres, OpenFGA), the service answers 503 and that dependency's own alert or health shows why.
+
+## Gateway p95 response time
+
+Fires when one request in twenty through Kong for a group of routes took over 1 s across 5 minutes, for 5 minutes. The measure is `setpiece:gateway_latency_p95_ms:rate5m`; 1 s is a starting target (plan 07-06).
+
+1. Grafana's services dashboard: is it one route group or all of them?
+2. A trace of a slow request in Tempo shows where the time goes: Kong, edge-auth, the service, or its database.
+3. Host load (`docker stats`): a host short of CPU or memory slows everything.
+
+## Low disk space
+
+Fires when the Docker data disk is over 90% used for 5 minutes. Postgres, Kafka and otel-lgtm write there and stop accepting writes when it fills.
+
+1. `docker system df`: old images and build cache are the usual cause; `docker image prune` and `docker builder prune` free them.
+2. Telemetry keeps 35 days of metrics and 7 of logs and traces; Kafka keeps its own retention.
+3. If the data itself has grown, the host needs more disk.
+
+## Messages parked
+
+Fires when a service has had at least one parked key for a subscriber for 2 minutes. A handler kept failing, so its message was parked, and later messages for the same key wait behind it.
+
+1. The service's logs name the parked event and the handler's error.
+2. Fix the cause (a bug, or a dependency that was down), then redrive the parked messages in order (Phase 4's redrive).
+3. The alert resolves when no key is parked.

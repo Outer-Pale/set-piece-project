@@ -14,6 +14,8 @@ on:
       - keycloak/**
       - deploy/**
       - platform/**
+      - otel/**
+      - grafana/**
       - pnpm-lock.yaml
       - .github/workflows/edge.yml
   workflow_dispatch:
@@ -85,6 +87,13 @@ jobs:
           set -o pipefail
           set -a; . ./.env.dev; set +a
           scripts/keycloak-restore-check --dev 2>&1 | tee .work/keycloak-restore-evidence.txt
+      # Plan 07-06: Kong's metrics reach Prometheus, the recording rules record, Grafana evaluates all seven alert
+      # rules, and "Gateway errors" fires while sample is stopped. It stops only sample, so it can run before service-check.
+      - name: alert-check
+        if: (success() || failure()) && steps.up.outcome == 'success'
+        run: |
+          set -o pipefail
+          scripts/alert-check 2>&1 | tee .work/alert-evidence.txt
       - name: service-check
         if: (success() || failure()) && steps.up.outcome == 'success'
         run: scripts/service-check .work/service-evidence.md
@@ -106,6 +115,7 @@ jobs:
             .work/edge-evidence.txt
             .work/service-evidence.md
             .work/keycloak-restore-evidence.txt
+            .work/alert-evidence.txt
           if-no-files-found: ignore
           include-hidden-files: true
       - name: Down
