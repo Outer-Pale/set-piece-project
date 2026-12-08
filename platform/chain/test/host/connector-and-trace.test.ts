@@ -66,9 +66,9 @@ describe('host: actor, connector and trace', () => {
   it('trace-continues-across-kafka', async () => {
     // The trace across Kafka (E7-C-15): the consumer's span `<subscriber> process` is a child of the producer's span
     // that the outbox row names in ce_traceparent. Whether sample adopts a caller's traceparent at its HTTP edge is
-    // Phase 6's trace criterion, not this one (plan 04-29), so the trace id is read from the record. The request
-    // carries a sampled traceparent: Kong samples 1% of new traces by default and passes its decision on, and an
-    // unsampled trace exports no spans (Phase 6's 06-07 sets Kong's rate).
+    // Phase 6's trace criterion, not this one (plan 04-29), so the trace id is read from the record. An unsampled
+    // trace exports no spans, so the record must carry a sampled flag: Kong samples every trace
+    // (KONG_TRACING_SAMPLING_RATE, as Phase 6's 06-07 sets it).
     const sampled = `00-${randomBytes(16).toString('hex')}-${randomBytes(8).toString('hex')}-01`;
     const made = await createExample(`chain-${RUN}-trace`, { traceparent: sampled });
     expect(made.status).toBe(201);
