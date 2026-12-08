@@ -2,6 +2,8 @@
 # Deploy a signed platform release (plan 07-07; E09 spec REQ-09, REQ-12, REQ-13; design-checkpoint 4.10 "Deploy"
 # steps 1 and 2). Part 1: fetch the release and verify release.json and every image it names, refusing anything
 # unsigned or signed by the wrong workflow, repository, ref or trigger. Nothing is started on any failure.
+# Verification needs no network beyond fetching the release: every signature is checked from its Sigstore bundle
+# against the trusted root that `scripts/deploy --init` caches (R12 design M-4).
 # Part 2 (plan 07-08: check out the signed commit, write .env, bring the release up) is not built yet.
 # Needs bash, curl, jq and cosign.
 set -Eeuo pipefail
@@ -9,6 +11,8 @@ set -Eeuo pipefail
 REPO=Outer-Pale/set-piece-project
 ISSUER=https://token.actions.githubusercontent.com
 WORKFLOWS="https://github.com/$REPO/.github/workflows"
+# The host's deploy state lives in /etc/setpiece; SETPIECE_ETC moves it, for the tests.
+TRUSTED_ROOT=${SETPIECE_ETC:-/etc/setpiece}/trusted_root.json
 # Images are signed by the chassis reusable workflow at a version tag; a chassis upgrade changes the tag (S6).
 CHASSIS_IDENTITY_RE='^https://github\.com/Outer-Pale/chassis/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$'
 IMAGE_RE='^ghcr\.io/outer-pale/[a-z0-9-]+@sha256:[0-9a-f]{64}$'
@@ -17,6 +21,7 @@ die() { echo "scripts/deploy: $*" >&2; exit 1; }
 
 usage() {
   echo "Usage: scripts/deploy <version>    for example scripts/deploy 1.0.0 or scripts/deploy v1.0.0-rc.1" >&2
+  echo "       scripts/deploy --init       once, online: cache the Sigstore trusted root in $TRUSTED_ROOT" >&2
   exit 2
 }
 
@@ -29,22 +34,36 @@ for a in "$@"; do
 done
 case "${COMPOSE_FILE:-}" in *compose.dev.yaml*) die "COMPOSE_FILE names compose.dev.yaml, which a deploy refuses" ;; esac
 [ "$#" -eq 1 ] || usage
+
+# --init fetches the trusted root through Sigstore's TUF repository, which checks it against the root of trust
+# that cosign ships. Re-run it after Sigstore rotates its keys.
+if [ "$1" = --init ]; then
+  cosign initialize
+  install -D -m 0644 "$HOME/.sigstore/root/tuf-repo-cdn.sigstore.dev/targets/trusted_root.json" "$TRUSTED_ROOT"
+  echo "cached the Sigstore trusted root in $TRUSTED_ROOT"
+  exit 0
+fi
+
 version=$1
 [[ "$version" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || die "'$version' is not a release version"
 tag=v${version#v}
+[ -f "$TRUSTED_ROOT" ] || die "no trusted root in $TRUSTED_ROOT: run scripts/deploy --init once, online"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-# 1. Fetch release.json and its Sigstore bundle, the GitHub Release assets platform-release.yml publishes.
-for asset in release.json release.json.sigstore.json; do
-  curl -fsSL --retry 3 -o "$work/$asset" "https://github.com/$REPO/releases/download/$tag/$asset" \
-    || die "could not fetch $asset for $tag"
-done
+# fetch <asset>: a GitHub Release asset that platform-release.yml publishes.
+fetch() {
+  curl -fsSL --retry 3 -o "$work/$1" "https://github.com/$REPO/releases/download/$tag/$1" \
+    || die "could not fetch $1 for $tag"
+}
 
-# 2. release.json is signed by Setpiece's own release workflow at exactly this tag.
-cosign verify-blob "$work/release.json" \
+# 1. release.json is signed by Setpiece's own release workflow at exactly this tag.
+fetch release.json
+fetch release.json.sigstore.json
+cosign verify-blob "$work/release.json" --new-bundle-format \
   --bundle "$work/release.json.sigstore.json" \
+  --trusted-root "$TRUSTED_ROOT" \
   --certificate-identity "$WORKFLOWS/platform-release.yml@refs/tags/$tag" \
   --certificate-oidc-issuer "$ISSUER" \
   --certificate-github-workflow-repository "$REPO" \
@@ -56,18 +75,26 @@ cosign verify-blob "$work/release.json" \
 init=$(jq -r '.images.IMAGE_INIT // empty' "$work/release.json")
 [ -n "$init" ] || die "release.json names no IMAGE_INIT"
 
-# 3. Every image is checked before anything starts: services against the chassis workflow called from main,
-#    the init image against Setpiece's own init-image.yml on main (design-checkpoint 4.10, R14-R M5).
+# 2. Every image is checked from its bundle before anything starts: the bundle's signed statement must name the
+#    image's digest; services are signed by the chassis workflow and the init image by Setpiece's own
+#    init-image.yml, both called from this repository on main (design-checkpoint 4.10, R14-R M5).
 mapfile -t entries < <(jq -r '.images | to_entries[] | "\(.key) \(.value)"' "$work/release.json")
 for entry in "${entries[@]}"; do
   name=${entry%% *} ref=${entry#* }
   [[ "$ref" =~ $IMAGE_RE ]] || die "$name: $ref is not an image by digest"
+  [[ "$name" =~ ^IMAGE_[A-Z0-9_]+$ ]] || die "release.json names an image variable '$name'"
   if [ "$name" = IMAGE_INIT ]; then
     identity=(--certificate-identity "$WORKFLOWS/init-image.yml@refs/heads/main")
   else
     identity=(--certificate-identity-regexp "$CHASSIS_IDENTITY_RE")
   fi
-  cosign verify "$ref" "${identity[@]}" \
+  fetch "$name.sigstore.json"
+  cosign verify-blob-attestation --new-bundle-format \
+    --bundle "$work/$name.sigstore.json" \
+    --trusted-root "$TRUSTED_ROOT" \
+    --type https://sigstore.dev/cosign/sign/v1 \
+    --digest "${ref##*@sha256:}" --digestAlg sha256 \
+    "${identity[@]}" \
     --certificate-oidc-issuer "$ISSUER" \
     --certificate-github-workflow-repository "$REPO" \
     --certificate-github-workflow-ref refs/heads/main \
