@@ -7,7 +7,8 @@ import { routeKey, type Declarations } from './inputs.ts';
 export const SECRET_DIR = '/run/secrets/chassis';
 const HEALTH_BIN = '/app/node_modules/@outer-pale/chassis-core/bin/health.js';
 const OTLP_ENDPOINT = 'http://otel-collector:4318';
-const FLUENTD_ADDRESS = '127.0.0.1:24224';
+// Same address as compose.base.yaml's x-logging, so FLUENT_PORT moves every service's logs together.
+const FLUENTD_ADDRESS = 'tcp://127.0.0.1:${FLUENT_PORT:-24224}';
 
 export const HASH_LABEL = 'setpiece.config-hash';
 

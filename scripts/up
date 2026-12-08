@@ -38,7 +38,11 @@ docker compose -f compose.base.yaml up -d --wait --wait-timeout 300 postgres ope
 
 # The realm (plan 02-21): keycloak-init applies the generated realm, then keycloak-init-check fails
 # loudly if an organization from deploy/tenants.yaml is missing. Both are one-shots.
-docker compose -f compose.base.yaml up -d keycloak-init-check
+# A failed import fails this `up` on the unmet dependency, so show keycloak-init's logs before exiting.
+if ! docker compose -f compose.base.yaml up -d keycloak-init-check; then
+  docker compose -f compose.base.yaml logs keycloak-init >&2
+  exit 1
+fi
 check=$(docker compose -f compose.base.yaml ps -a -q keycloak-init-check)
 rc=$(docker wait "$check")
 if [ "$rc" -ne 0 ]; then
