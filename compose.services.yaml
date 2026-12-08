@@ -601,4 +601,4 @@ secrets:
   client-sample:
     file: ./secrets/client-sample
   openfga-key:
-    file: ./secrets/openfga-key
+    file: ./secrets/openfga_preshared_key
