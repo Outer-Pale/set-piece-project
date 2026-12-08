@@ -137,12 +137,13 @@ if [ -f "$PACKAGES_TOKEN" ]; then
   docker login ghcr.io --username setpiece --password-stdin < "$PACKAGES_TOKEN" > /dev/null || die "docker login ghcr.io failed"
 fi
 for entry in "${entries[@]}"; do export "${entry%% *}=${entry#* }"; done
-scripts/up
-
-# 7. Only once it is up, keep the release the host now runs (design-checkpoint 4.10 "Where the release comes from").
+# scripts/up checks the tree and the images against this release (plan 07-09), staged until it is up.
 rm -rf "$ETC/release.new"
 install -d -m 0755 "$ETC/release.new"
 cp "$work/release.json" "$work/"*.sigstore.json "$ETC/release.new/"
+SETPIECE_RELEASE=$ETC/release.new scripts/up
+
+# 7. Only once it is up, keep the release the host now runs (design-checkpoint 4.10 "Where the release comes from").
 rm -rf "$ETC/release"
 mv "$ETC/release.new" "$ETC/release"
 
