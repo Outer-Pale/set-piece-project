@@ -1,0 +1,54 @@
+name: compose
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  compose-config:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # Dummy values: `config` only needs the variables to be set.
+      IMAGE_SAMPLE: example.invalid/sample:0
+      IMAGE_EDGE_AUTH: example.invalid/edge-auth:0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Plan 02-21 switches BASE to the real compose.base.yaml.
+      - name: docker compose config on the committed and the golden file
+        run: |
+          BASE=platform/generate/test/fixtures/compose.base.fixture.yaml
+          for f in compose.services.yaml platform/generate/test/golden/compose.services.yaml; do
+            echo "== docker compose config $f"
+            docker compose --project-directory . -f "$BASE" -f "$f" config --quiet
+          done
+      - name: every generated service has each hardening key
+        run: |
+          BASE=platform/generate/test/fixtures/compose.base.fixture.yaml
+          F=platform/generate/test/golden/compose.services.yaml
+          docker compose --project-directory . -f "$BASE" -f "$F" config --format json > .compose.json
+          # The services the generated file defines, read without the base. kong is a label-only override (no image), so it is skipped.
+          names=$(grep -E '^  [a-z][a-z0-9-]*:$' "$F" | tr -d ' :' | grep -vx kong)
+          test -n "$names"
+          for n in $names; do
+            jq -e --arg n "$n" '
+              .services[$n] as $s
+              | ($s.read_only == true)
+              and ($s.cap_drop == ["ALL"])
+              and ($s.security_opt == ["no-new-privileges:true"])
+              and ($s.user == "65532:65532")
+              and (($s.tmpfs | length) > 0)
+              and ($s.mem_limit != null)
+              and ($s.pids_limit != null)
+              and ($s.stop_grace_period == "30s")
+              and ($s.healthcheck.test[0] == "CMD")
+              and ($s.logging.driver == "fluentd")
+              and ($s.logging.options.mode == "non-blocking")
+            ' .compose.json > /dev/null || { echo "hardening check failed for $n"; exit 1; }
+            echo "hardening ok: $n"
+          done

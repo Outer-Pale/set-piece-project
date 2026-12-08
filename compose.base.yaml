@@ -78,7 +78,7 @@ services:
       KONG_UNTRUSTED_LUA_SANDBOX_REQUIRES: resty.http
       KONG_NGINX_WORKER_PROCESSES: "2"
     volumes:
-      - ./kong/kong.yaml:/etc/kong/kong.yaml:ro
+      - ./kong/kong.spike.yaml:/etc/kong/kong.yaml:ro  # Phase 1's hand-written routes until 02-22 moves them to the spike overlay
     secrets: [kong_tls.crt, kong_tls.key]
     ports:
       - "0.0.0.0:${KONG_PUBLISH_PORT:-443}:8443"
@@ -283,7 +283,7 @@ services:
     # Keycloak only takes a config file whose name ends in .conf.
     command: ["--config-file=/run/secrets/keycloak.conf", "start", "--import-realm"]
     volumes:
-      - ./keycloak/realm.json:/opt/keycloak/data/import/realm.json:ro
+      - ./keycloak/realm.spike.json:/opt/keycloak/data/import/realm.json:ro  # Phase 1's hand-written realm until 02-21 applies the generated one
     secrets:
       - source: keycloak_conf
         target: keycloak.conf

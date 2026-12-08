@@ -1,0 +1,185 @@
+import type { Tenants } from './tenants.ts';
+
+export const REALM_NAME = 'setpiece';
+export const EDGE_CLIENT_ID = 'setpiece-edge';
+export const EDGE_SCOPE_NAME = 'setpiece-edge-claims';
+export const ORGANIZATION_SCOPE_NAME = 'organization';
+export const ACCESS_TOKEN_ALG = 'RS256';
+
+/**
+ * The deploy realm (design-checkpoint 4.6 "Keycloak realm as code", five settings):
+ * 1 audience mapper (edge client in aud), 2 organization as a default client scope,
+ * 3 addOrganizationAttributes on the Organization Membership mapper,
+ * 4 at+jwt header type on each client, 5 client_id claim mapper (per client, see clientIdMapper).
+ * The realm CI job (plan 02-05) proves the mapper JSON against a real Keycloak.
+ */
+/**
+ * The client_id claim. The session-note mapper the plan assumed (RESEARCH A5, note 'clientId') puts
+ * nothing in a person's token (plan 02-05, realm job), so each client carries a hardcoded claim equal
+ * to its own id. It cannot live in the shared scope, so the realm test checks every client has one.
+ */
+function clientIdMapper(clientId: string) {
+  return {
+    name: 'client-id-claim',
+    protocol: 'openid-connect',
+    protocolMapper: 'oidc-hardcoded-claim-mapper',
+    config: {
+      'claim.name': 'client_id',
+      'claim.value': clientId,
+      'jsonType.label': 'String',
+      'id.token.claim': 'false',
+      'access.token.claim': 'true',
+      'introspection.token.claim': 'true',
+    },
+  };
+}
+
+export function buildRealm(tenants: Tenants): Record<string, unknown> {
+  const edgeClient = {
+    clientId: EDGE_CLIENT_ID,
+    name: EDGE_CLIENT_ID,
+    enabled: true,
+    protocol: 'openid-connect',
+    publicClient: true,
+    standardFlowEnabled: true,
+    directAccessGrantsEnabled: false,
+    serviceAccountsEnabled: false,
+    redirectUris: [],
+    protocolMappers: [clientIdMapper(EDGE_CLIENT_ID)],
+    defaultClientScopes: [ORGANIZATION_SCOPE_NAME, EDGE_SCOPE_NAME],
+    attributes: {
+      'access.token.header.type.rfc9068': 'true',
+      'access.token.signed.response.alg': ACCESS_TOKEN_ALG,
+      'pkce.code.challenge.method': 'S256',
+    },
+  };
+
+  const edgeScope = {
+    name: EDGE_SCOPE_NAME,
+    protocol: 'openid-connect',
+    attributes: { 'include.in.token.scope': 'false', 'display.on.consent.screen': 'false' },
+    protocolMappers: [
+      {
+        name: 'edge-audience',
+        protocol: 'openid-connect',
+        protocolMapper: 'oidc-audience-mapper',
+        config: {
+          'included.client.audience': EDGE_CLIENT_ID,
+          'id.token.claim': 'false',
+          'access.token.claim': 'true',
+          'introspection.token.claim': 'true',
+        },
+      },
+    ],
+  };
+
+  const organizationScope = {
+    name: ORGANIZATION_SCOPE_NAME,
+    protocol: 'openid-connect',
+    attributes: { 'include.in.token.scope': 'true', 'display.on.consent.screen': 'false' },
+    protocolMappers: [
+      {
+        name: 'organization',
+        protocol: 'openid-connect',
+        protocolMapper: 'oidc-organization-membership-mapper',
+        config: {
+          addOrganizationAttributes: 'true',
+          addOrganizationId: 'false',
+          'id.token.claim': 'true',
+          'access.token.claim': 'true',
+          'introspection.token.claim': 'true',
+        },
+      },
+    ],
+  };
+
+  return {
+    realm: REALM_NAME,
+    enabled: true,
+    organizationsEnabled: true,
+    defaultSignatureAlgorithm: ACCESS_TOKEN_ALG,
+    clientScopes: [edgeScope, organizationScope],
+    clients: [edgeClient],
+    organizations: tenants.tenants.map((t) => ({
+      alias: t.alias,
+      name: t.name,
+      enabled: true,
+      attributes: { tenant_id: [t.id] },
+    })),
+  };
+}
+
+export const TEST_CLIENT_ID = 'setpiece-test';
+export const OTHER_CLIENT_ID = 'setpiece-other';
+/** The test users' shared password comes from a mounted secret file through keycloak-config-cli
+ * variable substitution; it is never written into the file. The exact syntax and secret name are
+ * confirmed by plan 02-05's realm job. */
+export const TEST_PASSWORD_SUBSTITUTION = '$(file:UTF-8:/run/secrets/keycloak-test-password)';
+
+const NIL_TENANT_ID = '00000000-0000-0000-0000-000000000000';
+
+type Json = Record<string, any>;
+
+/**
+ * The test realm: one full realm, everything in buildRealm plus test clients, the negative-case
+ * organizations and the test users. Never a layer on top of realm.json (RESEARCH Pitfall 3);
+ * additions are appended so every realm.json path keeps its value.
+ */
+export function buildTestRealm(tenants: Tenants): Record<string, unknown> {
+  const realm = buildRealm(tenants) as Json;
+  const baseClient = realm.clients[0] as Json;
+  const devAlias = tenants.tenants[0]!.alias;
+
+  const testClient = {
+    ...baseClient,
+    clientId: TEST_CLIENT_ID,
+    name: TEST_CLIENT_ID,
+    protocolMappers: [clientIdMapper(TEST_CLIENT_ID)],
+    directAccessGrantsEnabled: true,
+    attributes: { ...baseClient.attributes, 'access.token.lifespan': '30' },
+  };
+  // No edge audience scope: its tokens carry the wrong aud (and no client_id claim).
+  const otherClient = {
+    ...baseClient,
+    clientId: OTHER_CLIENT_ID,
+    name: OTHER_CLIENT_ID,
+    protocolMappers: [clientIdMapper(OTHER_CLIENT_ID)],
+    directAccessGrantsEnabled: true,
+    defaultClientScopes: [ORGANIZATION_SCOPE_NAME],
+  };
+
+  const negativeOrgs = [
+    { alias: 'unknown-tenant', name: 'Not in tenants.yaml', enabled: true, attributes: { tenant_id: ['1b2c3d4e-5f60-4718-8293-a4b5c6d7e8f9'] } },
+    { alias: 'nil-tenant', name: 'Nil tenant id', enabled: true, attributes: { tenant_id: [NIL_TENANT_ID] } },
+    {
+      alias: 'two-tenant-ids',
+      name: 'Two tenant ids',
+      enabled: true,
+      attributes: { tenant_id: ['2c3d4e5f-6071-4829-93a4-b5c6d7e8f9a0', '3d4e5f60-7182-493a-a4b5-c6d7e8f9a0b1'] },
+    },
+  ];
+  const members: Record<string, string[]> = {
+    [devAlias]: ['test-dev', 'test-two-orgs'],
+    'unknown-tenant': ['test-unknown', 'test-two-orgs'],
+    'nil-tenant': ['test-nil'],
+    'two-tenant-ids': ['test-two-ids'],
+  };
+  const organizations = [...realm.organizations, ...negativeOrgs].map((o: Json) => ({
+    ...o,
+    ...(members[o.alias] ? { members: members[o.alias]!.map((username) => ({ username })) } : {}),
+  }));
+
+  const userNames = ['test-dev', 'test-unknown', 'test-nil', 'test-two-ids', 'test-no-org', 'test-two-orgs'];
+  const users = userNames.map((username) => ({
+    username,
+    enabled: true,
+    emailVerified: true,
+    // Keycloak's user profile requires these; without them login fails with "Account is not fully set up".
+    firstName: 'Test',
+    lastName: username,
+    email: `${username}@example.test`,
+    credentials: [{ type: 'password', value: TEST_PASSWORD_SUBSTITUTION, temporary: false }],
+  }));
+
+  return { ...realm, clients: [...realm.clients, testClient, otherClient], organizations, users };
+}

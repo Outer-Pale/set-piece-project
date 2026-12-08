@@ -1,0 +1,110 @@
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { generate } from '../main.ts';
+
+const repoRoot = resolve(import.meta.dirname, '../../..');
+const files = generate({ tenantsYaml: readFileSync(join(repoRoot, 'deploy/tenants.yaml'), 'utf8') });
+const realm = JSON.parse(files.get('keycloak/realm.json')!);
+const testRealm = JSON.parse(files.get('keycloak/realm.test.json')!);
+
+/** Every path in `base` exists in `sup` with the same value; arrays may only grow at the end. */
+function missingPaths(base: unknown, sup: unknown, path = '$'): string[] {
+  if (Array.isArray(base)) {
+    if (!Array.isArray(sup) || sup.length < base.length) return [`${path} (array shorter or missing)`];
+    return base.flatMap((v, i) => missingPaths(v, sup[i], `${path}[${i}]`));
+  }
+  if (base !== null && typeof base === 'object') {
+    if (sup === null || typeof sup !== 'object' || Array.isArray(sup)) return [`${path} (not an object)`];
+    return Object.entries(base).flatMap(([k, v]) => missingPaths(v, (sup as any)[k], `${path}.${k}`));
+  }
+  return base === sup ? [] : [`${path} (${JSON.stringify(base)} vs ${JSON.stringify(sup)})`];
+}
+
+const scopes = (r: any) => Object.fromEntries(r.clientScopes.map((s: any) => [s.name, s]));
+
+describe('REQ-5.2 realm.json', () => {
+  it.each([
+    ['audience mapper', (r: any) => scopes(r)['setpiece-edge-claims'].protocolMappers.find((m: any) => m.protocolMapper === 'oidc-audience-mapper').config['included.client.audience'], 'setpiece-edge'],
+    ['organization default scope on the edge client', (r: any) => r.clients[0].defaultClientScopes.includes('organization'), true],
+    ['organization attributes', (r: any) => scopes(r).organization.protocolMappers[0].config.addOrganizationAttributes, 'true'],
+    ['at+jwt header type', (r: any) => r.clients[0].attributes['access.token.header.type.rfc9068'], 'true'],
+    ['client_id claim', (r: any) => r.clients[0].protocolMappers.find((m: any) => m.config['claim.name'] === 'client_id').config['claim.value'], 'setpiece-edge'],
+  ])('has %s', (_n, pick, expected) => {
+    expect(pick(realm)).toEqual(expected);
+  });
+
+  it('has no users and only the edge client', () => {
+    expect(realm.users).toBeUndefined();
+    expect(realm.clients.map((c: any) => c.clientId)).toEqual(['setpiece-edge']);
+  });
+});
+
+describe('REQ-5.2 realm.test.json', () => {
+  it('is a superset of realm.json, path by path', () => {
+    expect(missingPaths(realm, testRealm)).toEqual([]);
+  });
+
+  it('adds the test clients and the negative organizations', () => {
+    expect(testRealm.clients.map((c: any) => c.clientId)).toEqual(['setpiece-edge', 'setpiece-test', 'setpiece-other']);
+    const test = testRealm.clients[1];
+    expect(test.directAccessGrantsEnabled).toBe(true);
+    expect(test.attributes['access.token.lifespan']).toBe('30');
+    expect(test.defaultClientScopes).toContain('setpiece-edge-claims');
+    expect(testRealm.clients[2].defaultClientScopes).not.toContain('setpiece-edge-claims');
+    const orgs = Object.fromEntries(testRealm.organizations.map((o: any) => [o.alias, o]));
+    expect(orgs['unknown-tenant']).toBeDefined();
+    expect(orgs['nil-tenant'].attributes.tenant_id).toEqual(['00000000-0000-0000-0000-000000000000']);
+    expect(orgs['two-tenant-ids'].attributes.tenant_id).toHaveLength(2);
+    const names = testRealm.users.map((u: any) => u.username);
+    expect(names).toEqual(expect.arrayContaining(['test-dev', 'test-no-org', 'test-two-orgs']));
+    const memberOf = (u: string) => testRealm.organizations.filter((o: any) => (o.members ?? []).some((m: any) => m.username === u)).length;
+    expect(memberOf('test-no-org')).toBe(0);
+    expect(memberOf('test-two-orgs')).toBe(2);
+    expect(memberOf('test-dev')).toBe(1);
+  });
+
+  it('writes no literal password into either realm file', () => {
+    for (const r of [realm, testRealm]) {
+      const values: unknown[] = [];
+      const walk = (v: any): void => {
+        if (Array.isArray(v)) v.forEach(walk);
+        else if (v && typeof v === 'object') {
+          for (const [k, x] of Object.entries(v)) {
+            if (k === 'password' || (k === 'value' && v.type === 'password')) values.push(x);
+            walk(x);
+          }
+        }
+      };
+      walk(r);
+      for (const x of values) expect(String(x)).toMatch(/^\$\((file|env):/);
+    }
+    expect(JSON.stringify(testRealm)).toContain('$(file:UTF-8:/run/secrets/');
+  });
+});
+
+describe('REQ-5.4 shared edge scope', () => {
+  const edgeScope = 'setpiece-edge-claims';
+  // setpiece-other is the deliberate exception: its tokens must lack the edge audience.
+  const exceptions = ['setpiece-other'];
+
+  it.each([['realm.json', realm], ['realm.test.json', testRealm]])('%s: the scope carries the audience mapper', (_n, r: any) => {
+    const mappers = scopes(r)[edgeScope].protocolMappers.map((m: any) => m.protocolMapper);
+    expect(mappers).toContain('oidc-audience-mapper');
+  });
+
+  // The session-note client_id mapper emitted nothing for a person (realm job), so the claim is a
+  // hardcoded mapper on each client; this keeps a new client from missing it.
+  it.each([['realm.json', realm], ['realm.test.json', testRealm]])('%s: every client has a client_id claim equal to its own id', (_n, r: any) => {
+    const wrong = r.clients.filter((c: any) => {
+      const m = (c.protocolMappers ?? []).find((x: any) => x.config['claim.name'] === 'client_id');
+      return m?.config['claim.value'] !== c.clientId || m.protocolMapper !== 'oidc-hardcoded-claim-mapper';
+    });
+    expect(wrong.map((c: any) => c.clientId)).toEqual([]);
+  });
+
+  it.each([['realm.json', realm], ['realm.test.json', testRealm]])('%s: every client lists the scope (the audience mapper)', (_n, r: any) => {
+    const missing = r.clients.filter((c: any) => !exceptions.includes(c.clientId) && !c.defaultClientScopes.includes(edgeScope));
+    expect(missing.map((c: any) => c.clientId)).toEqual([]);
+  });
+});

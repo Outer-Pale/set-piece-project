@@ -1,0 +1,10 @@
+{
+  "routes": {
+    "GET /v1/examples/{id}": {
+      "callers": "person",
+      "service": "sample",
+      "timeoutMs": 15000
+    }
+  },
+  "schemaVersion": 1
+}
