@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# shellcheck disable=SC2317 # the checks are called indirectly, through section()
+# Phase 2's container checks for sample and edge-auth (plan 02-24, re-planned 8 Dec 2026 to run in the
+# `edge` workflow after `scripts/up --dev`). Writes one Markdown section per check, each with the command,
+# its output and a `Result: pass|fail` line, to the evidence file given (default service-evidence.md).
+# Never prints a token: the package token is only searched for, and the search prints counts.
+#   scripts/service-check [evidence-file]
+set -uo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
+
+evidence=${1:-service-evidence.md}
+token_file=${SETPIECE_PACKAGES_TOKEN_FILE:-$HOME/.config/setpiece/packages-token}
+services=(edge-auth sample)
+container() { echo "setpiece-$1-1"; }
+image_of() { docker inspect --format '{{.Image}}' "$(container "$1")"; }
+node_in() { docker exec "$(container "$1")" /nodejs/bin/node "${@:2}"; }
+
+failed=0
+: > "$evidence"
+# section <title> <command...>: runs the command, records it and its output, and passes on exit 0.
+section() {
+  local title=$1 out rc
+  shift
+  out=$("$@" 2>&1); rc=$?
+  {
+    # shellcheck disable=SC2016 # the backticks are Markdown, not a command
+    printf '## %s\n\n```\n$ %s\n%s\n```\n\n' "$title" "$*" "$out"
+    if [ "$rc" -eq 0 ]; then echo "Result: pass"; else echo "Result: fail"; fi
+    echo
+  } >> "$evidence"
+  if [ "$rc" -eq 0 ]; then echo "PASS $title"; else echo "FAIL $title"; failed=1; fi
+}
+
+healthy() { # REQ-3.2: healthy by its own exec-form health check
+  local s
+  s=$(docker inspect --format '{{.State.Health.Status}}' "$(container "$1")")
+  echo "$(container "$1"): $s"
+  [ "$s" = healthy ]
+}
+healthcheck_shape() { # REQ-3.12: exec form, 5 s interval, 3 retries, 60 s start period
+  docker inspect --format '{{json .Config.Healthcheck}}' "$(container "$1")" | tee /dev/stderr |
+    jq -e '.Test[0] == "CMD" and .Interval == 5000000000 and .Retries == 3 and .StartPeriod == 60000000000' >/dev/null
+}
+runtime_shape() { # SVC-01: non-root, one exposed port, Node 26
+  local c user ports v
+  c=$(container "$1")
+  user=$(docker inspect --format '{{.Config.User}}' "$c")
+  ports=$(docker inspect --format '{{json .Config.ExposedPorts}}' "$c")
+  v=$(node_in "$1" -v)
+  echo "user=$user exposed=$ports node=$v"
+  case "$user" in 65532:65532 | 65532 | nonroot | nonroot:nonroot) ;; *) return 1 ;; esac
+  [ "$(jq 'length' <<<"$ports")" = 1 ] && [[ $v == v26.* ]]
+}
+no_shell() { # distroless: no shell to exec into
+  if docker exec "$(container "$1")" sh -c true 2>&1; then echo "sh ran"; return 1; fi
+  echo "sh refused, as expected"
+}
+no_build_output() { # REQ-3.4: no dist/ and no .ts under the contract package in the image
+  node_in "$1" -e '
+    const fs = require("node:fs"), path = require("node:path");
+    const bad = [];
+    const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) { if (e.name === "dist" && !p.includes("node_modules")) bad.push(p); walk(p); }
+      else if (/\/contracts?[^/]*\/.*\.ts$/.test(p) && !p.endsWith(".d.ts")) bad.push(p);
+    } };
+    walk("/app");
+    console.log(bad.length ? bad.join("\n") : "no dist/ outside node_modules, no .ts in contract packages");
+    process.exit(bad.length ? 1 : 0);'
+}
+reproducible() { # REQ-5.19: a second build of an unchanged tree gives the same image ids
+  local before after
+  before=$(for s in "${services[@]}"; do docker image inspect --format '{{.Id}}' "$(grep "^IMAGE_$(tr 'a-z-' 'A-Z_' <<<"$s")=" .env.dev | cut -d= -f2)"; done)
+  scripts/build-local >/dev/null 2>&1 || { echo "second build-local failed"; return 1; }
+  after=$(for s in "${services[@]}"; do docker image inspect --format '{{.Id}}' "$(grep "^IMAGE_$(tr 'a-z-' 'A-Z_' <<<"$s")=" .env.dev | cut -d= -f2)"; done)
+  printf 'before:\n%s\nafter:\n%s\n' "$before" "$after"
+  [ "$before" = "$after" ]
+}
+token_free() { # REQ-3.4, T-02-71: the package token is in no layer or history entry (counts only)
+  local tok img h s
+  tok=$(cat "$token_file")
+  img=$(image_of "$1")
+  h=$(docker history --no-trunc "$img" | grep -cF "$tok")
+  s=$(docker save "$img" | grep -caF "$tok")
+  echo "history matches: $h; image archive matches: $s"
+  [ "$h" = 0 ] && [ "$s" = 0 ]
+}
+
+for svc in "${services[@]}"; do
+  section "$svc is healthy" healthy "$svc"
+  section "$svc health check is exec form, 5 s, 3 retries, 60 s start" healthcheck_shape "$svc"
+  section "$svc runs non-root on Node 26 with one exposed port" runtime_shape "$svc"
+  section "$svc has no shell" no_shell "$svc"
+  section "$svc image has no build output or contract sources" no_build_output "$svc"
+  section "$svc image holds no package token" token_free "$svc"
+done
+section "a second scripts/build-local gives the same image ids" reproducible
+
+exit "$failed"

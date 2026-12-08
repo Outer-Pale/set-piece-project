@@ -40,18 +40,22 @@ jobs:
           install -d -m 700 ~/.config/setpiece
           (umask 077; printf '%s' "$TOKEN" > ~/.config/setpiece/packages-token)
       - name: scripts/up --dev
+        id: up
         run: scripts/up --dev
       - name: edge-check
         run: |
           set -o pipefail
           {
             rc=0
-            for sub in s1 refusals token-shape; do
+            for sub in s1 refusals token-shape expired; do
               echo "== edge-check $sub"
               scripts/edge-check "$sub" 2>&1 || rc=1
             done
             exit "$rc"
           } | tee edge-evidence.txt
+      - name: service-check
+        if: (success() || failure()) && steps.up.outcome == 'success'
+        run: scripts/service-check service-evidence.md
       - name: Container state on failure
         if: failure()
         run: |
@@ -63,7 +67,9 @@ jobs:
         if: always()
         with:
           name: edge-evidence
-          path: edge-evidence.txt
+          path: |
+            edge-evidence.txt
+            service-evidence.md
           if-no-files-found: ignore
       - name: Down
         if: always()
