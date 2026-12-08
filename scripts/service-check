@@ -228,30 +228,28 @@ keycloak_init_twice() { # REQ-5.3: a second keycloak-init duplicates nothing
 }
 
 kong_retries_and_passive() { # RESEARCH Q5: retries 0 (one token.issued per request) and passive health on sample
-  local access since codes issued i code
-  access=$(access_token) || return 1
+  # The test client's tokens live 30 s and a request to a stopped upstream can wait for Kong's timeout,
+  # so each request gets a fresh token.
+  local since codes issued i code more="" out=0
+  via_kong() { curl -sS -o /dev/null -w '%{http_code}' --cacert secrets/kong_tls.crt -H "Authorization: Bearer $(access_token)" https://localhost/v1/examples/42; }
   docker stop "$(container sample)" >/dev/null
   since=$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)
-  codes=""
-  for i in 1 2 3; do
-    codes="$codes $(curl -sS -o /dev/null -w '%{http_code}' --cacert secrets/kong_tls.crt -H "Authorization: Bearer $access" https://localhost/v1/examples/42)"
-  done
+  codes="$(via_kong) $(via_kong) $(via_kong)"
   sleep 1
   issued=$(docker logs --since "$since" "$(container edge-auth)" 2>&1 | grep -c '"event":"token.issued"')
-  echo "with sample stopped, 3 requests: $codes; token.issued lines: $issued"
-  local more=""
-  for i in 1 2 3 4 5; do
-    more="$more $(curl -sS -o /dev/null -w '%{http_code}' --cacert secrets/kong_tls.crt -H "Authorization: Bearer $access" https://localhost/v1/examples/42)"
+  echo "with sample stopped, 3 requests: $codes; token.issued lines: $issued (one per request: no retries)"
+  for i in $(seq 1 12); do
+    code=$(via_kong); more="$more $code"
+    [ "$code" = 503 ] && { out=1; break; }
   done
-  echo "5 more requests once the passive checks count failures: $more"
+  echo "further requests until Kong answers 503 (no healthy upstream):$more"
   docker start "$(container sample)" >/dev/null
   for i in $(seq 1 45); do
-    access=$(access_token) || return 1
-    code=$(curl -sS -o /dev/null -w '%{http_code}' --cacert secrets/kong_tls.crt -H "Authorization: Bearer $access" https://localhost/v1/examples/42)
+    code=$(via_kong)
     [ "$code" = 200 ] && { echo "sample back: 200 after ${i}x2 s"; break; }
     sleep 2
   done
-  [ "$issued" = 3 ] && ! grep -qvE '^(502|503)$' <<<"$(tr ' ' '\n' <<<"$codes $more" | grep .)" && [ "$code" = 200 ]
+  [ "$issued" = 3 ] && ! grep -qvE '^(502|503|504)$' <<<"$(tr ' ' '\n' <<<"$codes" | grep .)" && [ "$out" = 1 ] && [ "$code" = 200 ]
 }
 
 for svc in "${services[@]}"; do
