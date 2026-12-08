@@ -4,7 +4,7 @@ Everything else in Phase 1 runs in a cloud session or the `stack` workflow. Thes
 
 ## 1. Host capacity (PLAT-02, required for G1)
 
-On `harry-msi-server`, in a checkout of branch `claude/project-thread-c2tece`:
+On `harry-msi-server`, in a checkout of branch `claude/out-194-phase-1` (PR #27). If an earlier run left `secrets/kong_tls.*`, delete those files first: Kong's certificate now names `localhost` and `127.0.0.1`, and `scripts/secrets-init` only writes a secret that is missing.
 
 ```sh
 free -m > .planning/phases/01-host-and-gateway-proven/host-stats.txt
