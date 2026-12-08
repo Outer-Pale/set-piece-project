@@ -78,17 +78,20 @@ describe('host: poison keys and process killers', () => {
 
     // The handler calls process.exit(1) inside the record's transaction: the container restarts, twice, and the third delivery parks without running the handler.
     await waitFor('the record parked at its third delivery', () => parkedByKey(SAMPLE_DB, SAMPLE_SUB, killer.id) === 1, 360_000, 3000);
-    await ensureSampleUp();
-    expect(sampleHealthy()).toBe(true);
     expect(effects(ceId)).toBe(0);
     expect(inbox(SAMPLE_DB, SAMPLE_SUB, ceId)).toBe(0);
     expect(count(SAMPLE_DB, `select count(*) from chassis_parked where partition_key = ${q(killer.id)} and last_error like 'delivered 3 times%'`)).toBe(1);
 
-    // The parked retry (04-34's schedule) would run the exit fault again, and every restart wipes the faults-off flag, so a
-    // later test that recreates sample with the faults override would start a restart loop about once a minute. Drop the
-    // parked record now (test cleanup; the chassis has no discard CLI), then stop the faults and show the loop flows.
+    // Test cleanup (the chassis has no discard CLI). The parked retry (04-34's schedule) would run the exit fault again, and
+    // Debezium can deliver the same event again at a new offset after a connector restart (seen in stack-chain runs
+    // 48131356562 and 48131421591): either one restarts sample about once a minute for the rest of the run, because every
+    // restart wipes the faults-off flag. So mark the event handled, which makes any later delivery a duplicate (the inbox is
+    // read before the park and delivery-count checks), and drop every parked record of the key.
+    sql(SAMPLE_DB, `insert into chassis_inbox (subscriber, source, id) values (${q(SAMPLE_SUB)}, ${q(rec!.headers.ce_source!)}, ${q(ceId)}) on conflict do nothing;`);
     sql(SAMPLE_DB, `delete from chassis_parked where subscriber = ${q(SAMPLE_SUB)} and partition_key = ${q(killer.id)};`);
     expect(parkedByKey(SAMPLE_DB, SAMPLE_SUB, killer.id)).toBe(0);
+    await ensureSampleUp();
+    expect(sampleHealthy()).toBe(true);
     faultsOff();
     const { tenant_id: tenant } = await person();
     await sentinelEvent(tenant, 'after-killer');
