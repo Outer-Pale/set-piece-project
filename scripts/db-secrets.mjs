@@ -3,17 +3,28 @@
 // carry `database`, a password file per role (owner, app, cdc) and a .scram verifier beside it.
 // Usage: node scripts/db-secrets.mjs --secrets <dir> [--root <repo>]
 import { randomInt } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import { scramVerifier } from './scram.mjs';
 import { dbName } from '../platform/generate/db-name.ts';
-import { readDeclarationFiles } from '../platform/generate/inputs.ts';
 
 const ROLES = ['owner', 'app', 'cdc'];
 const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 const password = () => Array.from({ length: 32 }, () => ALPHABET[randomInt(ALPHABET.length)]).join('');
+
+// The same walk as platform/generate/inputs.ts readDeclarationFiles, without its typebox import:
+// scripts/secrets-init runs this on a plain checkout, before any `pnpm install` (plan 03-13).
+function readDeclarationFiles(root) {
+  const dir = join(root, 'contracts');
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir)
+    .sort()
+    .map((name) => join(dir, name, 'declarations.json'))
+    .filter((path) => existsSync(path))
+    .map((path) => ({ text: readFileSync(path, 'utf8') }));
+}
 
 function writeSecret(path, value) {
   writeFileSync(path, value, { mode: 0o444 });

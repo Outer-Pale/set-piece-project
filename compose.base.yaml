@@ -113,6 +113,9 @@ services:
       - max_slot_wal_keep_size=10GB
       - -c
       - hba_file=/etc/postgresql/pg_hba.conf
+      # Plan 03-13 (D-13): explicit, equal to the generator's pool-sum input (base-consistency test).
+      - -c
+      - max_connections=100
     environment:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     volumes:
@@ -172,6 +175,9 @@ services:
     networks: [services]
     command: ["run"]
     working_dir: /run/secrets
+    environment:
+      # Plan 03-13 (D-13): POSTGRES_RESERVED.openfga.
+      OPENFGA_DATASTORE_MAX_OPEN_CONNS: "10"
     secrets:
       - source: openfga_config
         target: config.yaml
@@ -274,6 +280,8 @@ services:
       # The public URL is every token's `iss` (design-checkpoint 4.12); edge-auth checks it (KEYCLOAK_ISSUER).
       # The environment wins over hostname= in keycloak.conf.
       KC_HOSTNAME: ${PUBLIC_URL:-https://localhost}
+      # Plan 03-13 (D-13): POSTGRES_RESERVED.keycloak; Keycloak's default of 100 would take every connection.
+      KC_DB_POOL_MAX_SIZE: "20"
     depends_on:
       postgres:
         condition: service_healthy
