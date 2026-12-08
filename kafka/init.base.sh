@@ -33,4 +33,8 @@ acl --allow-principal User:svc-collector --operation Describe --operation Read -
 acl --allow-principal User:svc-collector --operation Describe --topic '*'
 acl --allow-principal User:svc-spike --operation Read --operation Describe --topic ev.spike.example
 acl --allow-principal User:svc-spike --operation Read --group svc-spike --resource-pattern-type prefixed
+# The generated part (plan 04-12): each service's topics, user and ACLs. compose.services.yaml mounts it here.
+if [ -f /kafka/init.sh ]; then
+  ADMIN_CONFIG=/tmp/admin.properties KAFKA_BIN=$bin bash /kafka/init.sh
+fi
 echo "kafka-init: done"
