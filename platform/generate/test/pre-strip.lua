@@ -11,6 +11,7 @@ local sent = {
   ["x-chassisfoo"] = "kept",
 }
 local cleared = {}
+local order
 kong = {
   ctx = { shared = {} },
   request = {
@@ -19,9 +20,19 @@ kong = {
         if string.lower(k) == name then return v end
       end
     end,
-    get_headers = function() return sent end,
+    -- Like ngx.req.get_headers: at most max (default 100) headers, in arrival order (`order`, if set).
+    get_headers = function(max)
+      max = max or 100
+      local names = order or {}
+      if not order then for k in pairs(sent) do names[#names + 1] = k end end
+      if #names <= max then return sent end
+      local out = {}
+      for i = 1, max do out[names[i]] = sent[names[i]] end
+      return out, "truncated"
+    end,
   },
   service = { request = { clear_header = function(name) cleared[name] = true end } },
+  response = { exit = function(status) return status end },
 }
 
 assert(loadfile(arg[1]))()
@@ -39,5 +50,26 @@ for name, w in pairs(want) do
     failed = true
   end
 end
+-- More headers than get_headers() returns by default: the forged one at the end must still be cleared
+-- (or, past the PDK maximum, the request refused), never passed on.
+local function filled(n)
+  sent, order = {}, {}
+  for i = 1, n do sent["x-filler-" .. i] = "1"; order[i] = "x-filler-" .. i end
+  sent["x-chassis-late"] = "forged"; order[n + 1] = "x-chassis-late"
+end
+cleared = {}
+filled(150)
+local status = assert(loadfile(arg[1]))()
+if not cleared["x-chassis-late"] then
+  print("FAIL x-chassis-late after 150 headers: not cleared")
+  failed = true
+end
+filled(1000)
+status = assert(loadfile(arg[1]))()
+if status ~= 431 then
+  print("FAIL more than 1000 headers: status " .. tostring(status) .. ", want 431")
+  failed = true
+end
+
 if failed then os.exit(1) end
 print("ok: pre.lua clears identity and x-chassis-* headers and keeps the rest")
