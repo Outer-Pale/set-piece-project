@@ -45,16 +45,22 @@ for (let i = 1; i < args.length; i++) {
   if (a.startsWith('--')) {
     const eq = a.indexOf('=');
     if (eq > 0) flags[a.slice(2, eq)] = a.slice(eq + 1);
+    else if (a === '--new-bundle-format') flags['new-bundle-format'] = 'true';
     else flags[a.slice(2)] = args[++i];
   } else positional.push(a);
 }
 const fail = (m) => { console.error('cosign stand-in: ' + m); process.exit(1); };
 let cert;
+// Only offline verification from bundles is modelled; an online \`cosign verify\` fails here.
+if (flags['new-bundle-format'] !== 'true') fail('--trusted-root needs --new-bundle-format');
+if (!flags.bundle || !fs.existsSync(flags.bundle)) fail('no bundle');
+if (!flags['trusted-root'] || !fs.existsSync(flags['trusted-root'])) fail('no trusted root');
 if (sub === 'verify-blob') {
-  if (!flags.bundle || !fs.existsSync(flags.bundle)) fail('no bundle');
   cert = certs.blob;
-} else if (sub === 'verify') {
-  cert = certs[positional[0]];
+} else if (sub === 'verify-blob-attestation') {
+  if (flags.type !== 'https://sigstore.dev/cosign/sign/v1') fail('predicate type');
+  // The bundle's signed statement names one image digest; deploy must pass the digest release.json names.
+  cert = Object.entries(certs).find(([k]) => k.endsWith('@sha256:' + flags.digest))?.[1];
 } else fail('unknown subcommand ' + sub);
 if (!cert) fail('no signature');
 if (flags['certificate-identity'] === undefined && flags['certificate-identity-regexp'] === undefined) fail('keyless verify needs an identity');
@@ -69,12 +75,13 @@ if (flags['certificate-github-workflow-trigger'] !== undefined && flags['certifi
 process.exit(0);
 `;
 
-function run({ certs = goodCerts(), release = goodRelease, fetchFails = false, version = '1.2.0' } = {}) {
+function run({ certs = goodCerts(), release = goodRelease, fetchFails = false, version = '1.2.0', trustedRoot = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'deploy-sig-'));
   const log = join(dir, 'calls.log');
   writeFileSync(log, '');
   writeFileSync(join(dir, 'release.json'), JSON.stringify(release));
   writeFileSync(join(dir, 'certs.json'), JSON.stringify(certs));
+  if (trustedRoot) writeFileSync(join(dir, 'trusted_root.json'), '{}');
   const tool = (name, body) => {
     writeFileSync(join(dir, name), body);
     chmodSync(join(dir, name), 0o755);
@@ -91,7 +98,7 @@ case "$url" in */release.json) cp "${dir}/release.json" "$out" ;; *) echo '{"bun
   for (const t of ['docker', 'git']) tool(t, `#!/usr/bin/env bash\necho "${t} $*" >> "${log}"\nexit 0\n`);
   const r = spawnSync('bash', [DEPLOY, version], {
     encoding: 'utf8',
-    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, CALLS_LOG: log, CERTS: join(dir, 'certs.json'), COMPOSE_FILE: '' },
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, CALLS_LOG: log, CERTS: join(dir, 'certs.json'), COMPOSE_FILE: '', SETPIECE_ETC: dir },
   });
   const calls = readFileSync(log, 'utf8').trim().split('\n').filter(Boolean);
   return { ...r, calls };
@@ -106,7 +113,10 @@ const refused = (r) => {
 test('deploy-sig: a correctly signed release mid chassis upgrade (two chassis tags) is accepted', () => {
   const r = run();
   assert.equal(r.status, 0, r.stderr);
-  for (const img of [INIT, SAMPLE, EDGE]) assert.ok(r.calls.some((c) => c.startsWith('cosign verify ') && c.includes(img)), `${img} was not verified`);
+  for (const img of [INIT, SAMPLE, EDGE]) {
+    const digest = img.split('@sha256:')[1];
+    assert.ok(r.calls.some((c) => c.startsWith('cosign verify-blob-attestation ') && c.includes(`--digest ${digest}`)), `${img} was not verified`);
+  }
   startedNothing(r);
 });
 
@@ -156,4 +166,11 @@ test('deploy-sig: a release that cannot be fetched stops before any verification
   refused(r);
   assert.ok(!r.calls.some((c) => c.startsWith('cosign ')), r.calls.join('\n'));
   assert.ok(r.stderr.length > 0, 'deploy failed silently');
+});
+
+test('deploy-sig: with no cached trusted root it stops before fetching anything', () => {
+  const r = run({ trustedRoot: false });
+  refused(r);
+  assert.match(r.stderr, /scripts\/deploy --init/);
+  assert.deepEqual(r.calls, []);
 });

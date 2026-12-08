@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,12 +27,15 @@ function run(args, { release = { version: 'v1.0.0', images: { IMAGE_INIT: INIT, 
   tool('curl', `out=$5; case "$6" in */release.json) cp "${dir}/release.json" "$out" ;; *) echo bundle > "$out" ;; esac`);
   tool('cosign', `[ -n "$FAIL_ON" ] && [[ "$*" == *"$FAIL_ON"* ]] && exit 1; exit 0`);
   tool('docker', 'exit 0');
-  const r = spawnSync('bash', [DEPLOY, ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, FAIL_ON: failOn, ...env } });
+  writeFileSync(join(dir, 'trusted_root.json'), '{}');
+  const r = spawnSync('bash', [DEPLOY, ...args], { encoding: 'utf8', env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, FAIL_ON: failOn, SETPIECE_ETC: dir, ...env } });
   const calls = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : [];
   return { ...r, calls };
 }
 
 const cosignCalls = (calls) => calls.filter((c) => c.startsWith('cosign '));
+const digestOf = (ref) => ref.split('@sha256:')[1];
+const imageCall = (calls, ref) => cosignCalls(calls).find((c) => c.includes(`--digest ${digestOf(ref)}`));
 
 test('a signed release verifies release.json and every image, and starts nothing yet', () => {
   const r = run(['1.0.0']);
@@ -44,7 +47,8 @@ test('a signed release verifies release.json and every image, and starts nothing
 
 test('release.json is verified against the exact platform-release identity at the tag', () => {
   const [blob] = cosignCalls(run(['v1.0.0-rc.1'], { release: { version: 'v1.0.0-rc.1', images: { IMAGE_INIT: INIT } } }).calls);
-  assert.match(blob, /^cosign verify-blob /);
+  assert.match(blob, /^cosign verify-blob \S+ --new-bundle-format /);
+  assert.match(blob, / --trusted-root \S+\/trusted_root\.json /);
   assert.ok(blob.includes(`--certificate-identity ${IDENTITY}/platform-release.yml@refs/tags/v1.0.0-rc.1`));
   assert.ok(blob.includes('--certificate-oidc-issuer https://token.actions.githubusercontent.com'));
   assert.ok(blob.includes('--certificate-github-workflow-repository Outer-Pale/set-piece-project'));
@@ -53,7 +57,11 @@ test('release.json is verified against the exact platform-release identity at th
 });
 
 test('a service image is pinned to the chassis workflow at a version tag, called from this repository on main', () => {
-  const image = cosignCalls(run(['1.0.0']).calls).find((c) => c.includes(SAMPLE));
+  const r = run(['1.0.0']);
+  const image = imageCall(r.calls, SAMPLE);
+  assert.match(image, /^cosign verify-blob-attestation --new-bundle-format --bundle \S+\/IMAGE_SAMPLE\.sigstore\.json --trusted-root /);
+  assert.ok(image.includes('--type https://sigstore.dev/cosign/sign/v1'));
+  assert.ok(r.calls.some((c) => c.startsWith('curl ') && c.endsWith('/releases/download/v1.0.0/IMAGE_SAMPLE.sigstore.json')));
   assert.ok(image.includes('--certificate-identity-regexp ^https://github\\.com/Outer-Pale/chassis/\\.github/workflows/release\\.yml@refs/tags/v[0-9]+\\.[0-9]+\\.[0-9]+$'));
   assert.ok(image.includes('--certificate-github-workflow-repository Outer-Pale/set-piece-project'));
   assert.ok(image.includes('--certificate-github-workflow-ref refs/heads/main'));
@@ -61,15 +69,15 @@ test('a service image is pinned to the chassis workflow at a version tag, called
 });
 
 test('the init image is pinned to Setpiece\'s own init-image workflow, not the chassis one', () => {
-  const init = cosignCalls(run(['1.0.0']).calls).find((c) => c.includes(INIT));
+  const init = imageCall(run(['1.0.0']).calls, INIT);
   assert.ok(init.includes(`--certificate-identity ${IDENTITY}/init-image.yml@refs/heads/main`));
   assert.ok(!init.includes('chassis'));
 });
 
 for (const [what, failOn] of [
-  ['an unsigned or foreign release.json', 'verify-blob'],
-  ['an unsigned service image', SAMPLE],
-  ['an init image not signed by init-image.yml', INIT],
+  ['an unsigned or foreign release.json', 'release.json.sigstore.json'],
+  ['an unsigned service image', digestOf(SAMPLE)],
+  ['an init image not signed by init-image.yml', digestOf(INIT)],
 ]) {
   test(`refuses ${what} and starts nothing`, () => {
     const r = run(['1.0.0'], { failOn });
@@ -115,4 +123,25 @@ test('with no version it prints usage', () => {
   const r = run([]);
   assert.equal(r.status, 2);
   assert.match(r.stderr, /Usage: scripts\/deploy <version>/);
+});
+
+test('--init caches the trusted root cosign fetched through TUF', () => {
+  const home = mkdtempSync(join(tmpdir(), 'deploy-home-'));
+  const targets = join(home, '.sigstore/root/tuf-repo-cdn.sigstore.dev/targets');
+  mkdirSync(targets, { recursive: true });
+  writeFileSync(join(targets, 'trusted_root.json'), '{"root":1}');
+  const etc = mkdtempSync(join(tmpdir(), 'deploy-etc-'));
+  const r = run(['--init'], { env: { HOME: home, SETPIECE_ETC: join(etc, 'setpiece') } });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(cosignCalls(r.calls), ['cosign initialize']);
+  assert.equal(readFileSync(join(etc, 'setpiece/trusted_root.json'), 'utf8'), '{"root":1}');
+});
+
+test('refuses an image variable that is not IMAGE_<NAME> before fetching its bundle', () => {
+  for (const key of ['IMAGE_../x', 'image_sample']) {
+    const r = run(['1.0.0'], { release: { version: 'v1.0.0', images: { IMAGE_INIT: INIT, [key]: SAMPLE } } });
+    assert.equal(r.status, 1, key);
+    assert.match(r.stderr, /names an image variable/);
+    assert.ok(!r.calls.some((c) => c.startsWith('curl ') && c.includes(key)), `${key} was fetched`);
+  }
 });
