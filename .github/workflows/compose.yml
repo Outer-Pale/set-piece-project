@@ -46,13 +46,15 @@ jobs:
           done
       - name: config fails when IMAGE_INIT is unset (E7-G-8, T-04-42)
         run: |
-          BASE=compose.base.yaml
+          # compose.base.yaml's fga-init also needs IMAGE_INIT, so it is left out here: only the connector may raise the error.
+          BASE=.base-no-fga-init.yaml
+          awk '/^  fga-init:/{skip=1;next} skip&&/^  [a-z]/{skip=0} !skip' compose.base.yaml > "$BASE"
           F=platform/generate/test/golden/compose.services.yaml
           if env -u IMAGE_INIT docker compose --project-directory . -f "$BASE" -f "$F" config --quiet 2> .compose.err; then
             echo "config passed without IMAGE_INIT; the connector must require the pinned init image"; exit 1
           fi
           cat .compose.err
-          grep -q IMAGE_INIT .compose.err || { echo "config failed, but not on IMAGE_INIT"; exit 1; }
+          grep -qE 'connector.*IMAGE_INIT' .compose.err || { echo "config failed, but not on the connector's IMAGE_INIT"; exit 1; }
           docker compose --project-directory . -f "$BASE" -f "$F" config --quiet
           echo "IMAGE_INIT is required and the set value passes"
       - name: platform/services.txt is the long-running services of the base and the generated file
