@@ -1,0 +1,17 @@
+{
+  "name": "platform-e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26 <27"
+  },
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@outer-pale/chassis-testing": "catalog:",
+    "@types/node": "catalog:",
+    "vitest": "catalog:"
+  }
+}

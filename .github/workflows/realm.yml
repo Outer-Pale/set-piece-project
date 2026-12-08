@@ -1,0 +1,87 @@
+name: realm
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  KEYCLOAK_IMAGE: quay.io/keycloak/keycloak:26.8.2@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3
+  CONFIG_CLI_IMAGE: adorsys/keycloak-config-cli:6.6.0-26.8.1@sha256:1fafe0823820981c5d33d0e7682a27a817f4a178ab6933387a5c2fca366f92f2
+  KEYCLOAK_URL: http://localhost:8080
+
+jobs:
+  realm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Throwaway secrets
+        run: |
+          umask 022
+          mkdir -p "$RUNNER_TEMP/secrets"
+          printf '%s' "$(openssl rand -hex 16)" > "$RUNNER_TEMP/secrets/keycloak-admin-password"
+          printf '%s' "$(openssl rand -hex 16)" > "$RUNNER_TEMP/secrets/keycloak-test-password"
+          echo "SECRETS=$RUNNER_TEMP/secrets" >> "$GITHUB_ENV"
+
+      - name: Start Keycloak
+        run: |
+          docker run -d --name keycloak -p 8080:8080 \
+            -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
+            -e KC_BOOTSTRAP_ADMIN_PASSWORD="$(cat "$SECRETS/keycloak-admin-password")" \
+            -e KC_HOSTNAME="$KEYCLOAK_URL" \
+            "$KEYCLOAK_IMAGE" start-dev
+          for i in $(seq 1 90); do
+            curl -fsS "$KEYCLOAK_URL/realms/master/.well-known/openid-configuration" >/dev/null 2>&1 && exit 0
+            sleep 2
+          done
+          docker logs keycloak
+          exit 1
+
+      - name: Import keycloak/realm.test.json (exactly one file)
+        run: |
+          docker run --rm --network host \
+            -e KEYCLOAK_URL="$KEYCLOAK_URL" \
+            -e KEYCLOAK_USER=admin \
+            -e KEYCLOAK_PASSWORD="$(cat "$SECRETS/keycloak-admin-password")" \
+            -e IMPORT_FILES_LOCATIONS=/config/realm.test.json \
+            -e IMPORT_VARSUBSTITUTION_ENABLED=true \
+            -e LOGGING_LEVEL_KEYCLOAKCONFIGCLI=debug \
+            -v "$PWD/keycloak/realm.test.json:/config/realm.test.json:ro" \
+            -v "$SECRETS/keycloak-test-password:/run/secrets/keycloak-test-password:ro" \
+            "$CONFIG_CLI_IMAGE"
+
+      - name: Every tenants.yaml organization exists with its tenant_id
+        run: |
+          export KEYCLOAK_ADMIN_PASSWORD_FILE="$SECRETS/keycloak-admin-password"
+          bash keycloak/init/check-organizations.sh "$KEYCLOAK_URL" deploy/tenants.yaml
+
+      - name: Token shape assertions
+        run: |
+          bash keycloak/init/token-shape.sh \
+            "$KEYCLOAK_URL/realms/setpiece/protocol/openid-connect/token" \
+            setpiece-test test-dev "$SECRETS/keycloak-test-password"
+
+      - name: A missing organization fails the check
+        run: |
+          export KEYCLOAK_ADMIN_PASSWORD_FILE="$SECRETS/keycloak-admin-password"
+          token=$(curl -fsS --data-urlencode "password@$KEYCLOAK_ADMIN_PASSWORD_FILE" -d username=admin \
+            -d grant_type=password -d client_id=admin-cli \
+            "$KEYCLOAK_URL/realms/master/protocol/openid-connect/token" | jq -er .access_token)
+          org=$(curl -fsS -H "Authorization: Bearer $token" \
+            "$KEYCLOAK_URL/admin/realms/setpiece/organizations?search=dev" | jq -er '[.[] | select(.alias == "dev")][0].id')
+          curl -fsS -X DELETE -H "Authorization: Bearer $token" "$KEYCLOAK_URL/admin/realms/setpiece/organizations/$org"
+          if bash keycloak/init/check-organizations.sh "$KEYCLOAK_URL" deploy/tenants.yaml; then
+            echo "check-organizations.sh passed with the dev organization deleted" >&2
+            exit 1
+          fi
+          echo "check-organizations.sh failed as expected"
+
+      - name: Keycloak log on failure
+        if: failure()
+        run: docker logs keycloak | tail -n 200

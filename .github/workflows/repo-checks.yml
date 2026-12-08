@@ -1,0 +1,35 @@
+name: repo-checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  repo-checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: .dockerignore keeps secrets and generated files out of the build context (REQ-3.3)
+        run: |
+          status=0
+          for p in 'secrets/' '.env*' 'generated/'; do
+            if ! grep -qxF -- "$p" .dockerignore; then
+              echo "::error::.dockerignore lacks the entry $p"
+              status=1
+            fi
+          done
+          exit "$status"
+      - name: services build no logger of their own (REQ-3.8)
+        run: |
+          [ -d services ] || { echo "services/ is absent; nothing to check"; exit 0; }
+          if grep -rnE --include='*.ts' --include='*.js' --include='*.mjs' --include='*.cjs' \
+              --exclude-dir=node_modules --exclude-dir=dist \
+              "(\bpino\s*\(|from ['\"]pino['\"]|require\(['\"]pino['\"]\))" services; then
+            echo "::error::a service builds its own logger; use the chassis logger"
+            exit 1
+          fi

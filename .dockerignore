@@ -1,0 +1,6 @@
+secrets/
+.env*
+generated/
+node_modules/
+.git/
+.work/

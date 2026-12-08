@@ -1,0 +1,6 @@
+# The deployment's tenant list (design-checkpoint 4.4). Each id is chosen once and never changed:
+# it goes into every row, event and RLS policy. This is the development tenant.
+tenants:
+  - alias: dev
+    id: 6f0f3c52-5c1e-4b7a-9d3e-2a8b1c4d7e90
+    name: Development
