@@ -271,6 +271,9 @@ services:
         target: keycloak.conf
     environment:
       JAVA_OPTS_KC_HEAP: -Xms256m -Xmx768m
+      # The public URL is every token's `iss` (design-checkpoint 4.12); edge-auth checks it (KEYCLOAK_ISSUER).
+      # The environment wins over hostname= in keycloak.conf.
+      KC_HOSTNAME: ${PUBLIC_URL:-https://localhost}
     depends_on:
       postgres:
         condition: service_healthy

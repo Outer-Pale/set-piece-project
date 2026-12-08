@@ -6,6 +6,12 @@ export const EDGE_AUTH = {
   jwksRoute: 'GET /.well-known/jwks.json',
 } as const;
 
+/**
+ * Keycloak's public URL, the `iss` of a person's token (design-checkpoint 4.12: iss is the public URL, KC_HOSTNAME).
+ * Compose fills it from PUBLIC_URL, the same variable that sets Keycloak's KC_HOSTNAME in compose.base.yaml.
+ */
+export const PUBLIC_URL = '${PUBLIC_URL:-https://localhost}';
+
 export const edgeAuthJwksUrl = (): string => `${EDGE_AUTH.issuer}${EDGE_AUTH.jwksPath}`;
 
 export type Mount = { source: string; target: string };

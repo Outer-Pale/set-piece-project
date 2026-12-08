@@ -16,8 +16,8 @@ Subcommands:
 
 Environment (defaults in brackets):
   EDGE_BASE_URL           Kong's public base URL [https://localhost]
-  EDGE_CACERT             Kong's self-signed certificate, verified on every request [secrets/kong-tls.crt]
-  EDGE_TEST_PASSWORD_FILE the test users' password file [secrets/keycloak-test-password]
+  EDGE_CACERT             Kong's self-signed certificate, verified on every request [secrets/kong_tls.crt]
+  EDGE_TEST_PASSWORD_FILE the test users' password file [secrets/keycloak_test_user_password]
   TENANTS_FILE            the tenant list [deploy/tenants.yaml]
   EDGE_AUTH_CONTAINER     [edge-auth]    SAMPLE_CONTAINER [sample]
 EOF
