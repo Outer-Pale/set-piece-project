@@ -136,3 +136,12 @@ test('--init caches the trusted root cosign fetched through TUF', () => {
   assert.deepEqual(cosignCalls(r.calls), ['cosign initialize']);
   assert.equal(readFileSync(join(etc, 'setpiece/trusted_root.json'), 'utf8'), '{"root":1}');
 });
+
+test('refuses an image variable that is not IMAGE_<NAME> before fetching its bundle', () => {
+  for (const key of ['IMAGE_../x', 'image_sample']) {
+    const r = run(['1.0.0'], { release: { version: 'v1.0.0', images: { IMAGE_INIT: INIT, [key]: SAMPLE } } });
+    assert.equal(r.status, 1, key);
+    assert.match(r.stderr, /names an image variable/);
+    assert.ok(!r.calls.some((c) => c.startsWith('curl ') && c.includes(key)), `${key} was fetched`);
+  }
+});

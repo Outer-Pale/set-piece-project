@@ -92,20 +92,29 @@ jobs:
           mapfile -t entries < <(jq -r '.images | to_entries[] | "\(.key) \(.value)"' release.json)
           for entry in "${entries[@]}"; do
             name=${entry%% *} ref=${entry#* }
-            all=$(cosign download signature "$ref")
-            jq -c 'select((.dsseEnvelope.payload | @base64d | fromjson | .predicateType) == "https://sigstore.dev/cosign/sign/v1")' <<< "$all" | head -n 1 > "$name.sigstore.json"
-            [ -s "$name.sigstore.json" ] || { echo "::error::$name: $ref has no cosign signature bundle"; exit 1; }
             if [ "$name" = IMAGE_INIT ]; then
               identity=(--certificate-identity "https://github.com/$REPO/.github/workflows/init-image.yml@refs/heads/main")
             else
               identity=(--certificate-identity-regexp '^https://github\.com/Outer-Pale/chassis/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+$')
             fi
-            cosign verify-blob-attestation --new-bundle-format --bundle "$name.sigstore.json" --trusted-root trusted_root.json \
-              --type https://sigstore.dev/cosign/sign/v1 --digest "${ref##*@sha256:}" --digestAlg sha256 "${identity[@]}" \
-              --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-              --certificate-github-workflow-repository "$REPO" \
-              --certificate-github-workflow-ref refs/heads/main \
-              --certificate-github-workflow-trigger push
+            # Every sign/v1 bundle the registry holds for the digest; lines without a DSSE envelope are skipped. The
+            # first one that passes deploy's exact check is kept, so a stray signature by another identity is ignored.
+            all=$(cosign download signature "$ref")
+            mapfile -t candidates < <(jq -c 'select(try ((.dsseEnvelope.payload | @base64d | fromjson | .predicateType) == "https://sigstore.dev/cosign/sign/v1") catch false)' <<< "$all")
+            kept=""
+            for bundle in "${candidates[@]}"; do
+              printf '%s\n' "$bundle" > "$name.sigstore.json"
+              if cosign verify-blob-attestation --new-bundle-format --bundle "$name.sigstore.json" --trusted-root trusted_root.json \
+                --type https://sigstore.dev/cosign/sign/v1 --digest "${ref##*@sha256:}" --digestAlg sha256 "${identity[@]}" \
+                --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+                --certificate-github-workflow-repository "$REPO" \
+                --certificate-github-workflow-ref refs/heads/main \
+                --certificate-github-workflow-trigger push; then
+                kept=yes
+                break
+              fi
+            done
+            [ -n "$kept" ] || { echo "::error::$name: $ref has no cosign signature bundle that scripts/deploy would accept (${#candidates[@]} sign/v1 bundles found)"; exit 1; }
           done
       - name: Sign release.json keyless
         run: cosign sign-blob --yes --bundle release.json.sigstore.json release.json
