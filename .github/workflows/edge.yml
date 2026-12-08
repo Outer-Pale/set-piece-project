@@ -45,6 +45,7 @@ jobs:
       - name: edge-check
         run: |
           set -o pipefail
+          mkdir -p .work
           {
             rc=0
             for sub in s1 refusals token-shape expired; do
@@ -52,10 +53,10 @@ jobs:
               scripts/edge-check "$sub" 2>&1 || rc=1
             done
             exit "$rc"
-          } | tee edge-evidence.txt
+          } | tee .work/edge-evidence.txt
       - name: service-check
         if: (success() || failure()) && steps.up.outcome == 'success'
-        run: scripts/service-check service-evidence.md
+        run: scripts/service-check .work/service-evidence.md
       - name: Container state on failure
         if: failure()
         run: |
@@ -68,9 +69,10 @@ jobs:
         with:
           name: edge-evidence
           path: |
-            edge-evidence.txt
-            service-evidence.md
+            .work/edge-evidence.txt
+            .work/service-evidence.md
           if-no-files-found: ignore
+          include-hidden-files: true
       - name: Down
         if: always()
         run: scripts/down

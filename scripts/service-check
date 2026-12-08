@@ -2,13 +2,14 @@
 # shellcheck disable=SC2317,SC2329 # the checks are called indirectly, through section()
 # Phase 2's container checks for sample and edge-auth (plan 02-24, re-planned 8 Dec 2026 to run in the
 # `edge` workflow after `scripts/up --dev`). Writes one Markdown section per check, each with the command,
-# its output and a `Result: pass|fail` line, to the evidence file given (default service-evidence.md).
+# its output and a `Result: pass|fail` line, to the evidence file given (default .work/service-evidence.md; keep it out of the build context, or the rebuild check sees a changed tree).
 # Never prints a token: the package token is only searched for, and the search prints counts.
 #   scripts/service-check [evidence-file]
 set -uo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
 
-evidence=${1:-service-evidence.md}
+evidence=${1:-.work/service-evidence.md}
+mkdir -p "$(dirname "$evidence")"
 token_file=${SETPIECE_PACKAGES_TOKEN_FILE:-$HOME/.config/setpiece/packages-token}
 services=(edge-auth sample)
 container() { echo "setpiece-$1-1"; }
