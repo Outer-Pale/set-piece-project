@@ -90,8 +90,8 @@ Who decides: Harry ruled on 8 Dec 2026 (11:50) that during the walking skeleton 
 
 | Item | Answer | Date |
 |------|--------|------|
-| Pages enabled (`gh api repos/Outer-Pale/set-piece-project/pages -q .build_type` prints `workflow`) | Still Harry's: a repository setting this session cannot change. It does not block G3; nothing is published until it is on and `pages` runs on main. | 8 Dec 2026 |
-| D-13 schema base | Kept as planned (`https://outer-pale.github.io/set-piece-project/<svc>/<ce_type>/<rev>.json`). Harry's ruling to make, because it is permanent once published; nothing is published yet, so he can still name a domain before enabling Pages. | 8 Dec 2026 |
+| Pages enabled (`gh api repos/Outer-Pale/set-piece-project/pages -q .build_type` prints `workflow`) | Done by Harry (8 Dec 2026, 19:22): source set to GitHub Actions. The failed deploy of pages run 48108127546 (main 75b6e38) was rerun and passed. | 8 Dec 2026 |
+| D-13 schema base | Confirmed by Harry (8 Dec 2026, 19:22): `https://outer-pale.github.io/set-piece-project/<svc>/<ce_type>/<rev>.json`. Now published, so permanent. | 8 Dec 2026 |
 | D-19 `cmd.*` retention | Kept at 30 days. Reversible: one edit and a `kafka-init` re-run. | 8 Dec 2026 |
 | D-24 as implemented | Accepted. Hold-and-retry-in-place kept order and lost nothing in `poison-key-parks-alone-and-redrives-in-order` and `process-killer-parked-at-third-delivery` on the real stack. | 8 Dec 2026 |
 | G3 go or no-go | **Go** (agent, under Harry's 8 Dec ruling). | 8 Dec 2026 |
@@ -101,6 +101,6 @@ Reasoning for go: G3 retires the outbox risk: no loss, no forgery, slot recovery
 ## After the OUT-197 merge
 
 - Re-prove the init image identity at `refs/heads/main` (E7-G-8): run `init-image` on main and `cosign verify` with `.../init-image.yml@refs/heads/main`. During the phase the identity ends in `@refs/heads/claude/out-197-phase-4`.
-- Check the real Pages URL byte for byte (E07 plan S13). Plan 04-11's `pages.yml` is proven in CI without a deploy (`pages-fixture`: `PASS pages: 4 revisions byte-identical`); the real-URL check stays pending until Pages is enabled and the call from plan 04-27 runs on main.
+- Done 8 Dec 2026: all 10 committed revisions on main 75b6e38 fetched from the real Pages URL and compared with `cmp`: 10 identical, 0 different (`application/json`). Original item: check the real Pages URL byte for byte (E07 plan S13). Plan 04-11's `pages.yml` is proven in CI without a deploy (`pages-fixture`: `PASS pages: 4 revisions byte-identical`); the real-URL check stays pending until Pages is enabled and the call from plan 04-27 runs on main.
 - Once Pages is enabled and the merge has run `pages` on main (plan 04-27), run from a checkout of main: `curl -fsS https://outer-pale.github.io/set-piece-project/sample/sample.example.created.v1/1.json | cmp - contracts/sample/schemas/sample.example.created.v1/1.json` (no output means byte for byte identical). On the branch the same workflow was proven with `deploy: false`: the build job passed, deploy was skipped, and the artifact held all nine revisions.
 - Wiring the init image pin into `scripts/deploy` and `release.json` stays Phase 7.
