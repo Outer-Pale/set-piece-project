@@ -84,7 +84,11 @@ describe('host: poison keys and process killers', () => {
     expect(inbox(SAMPLE_DB, SAMPLE_SUB, ceId)).toBe(0);
     expect(count(SAMPLE_DB, `select count(*) from chassis_parked where partition_key = ${q(killer.id)} and last_error like 'delivered 3 times%'`)).toBe(1);
 
-    // The parked retry would run the exit fault again; stop the faults now, then show the loop flows (a restart wiped the flag file, so this is run time state).
+    // The parked retry (04-34's schedule) would run the exit fault again, and every restart wipes the faults-off flag, so a
+    // later test that recreates sample with the faults override would start a restart loop about once a minute. Drop the
+    // parked record now (test cleanup; the chassis has no discard CLI), then stop the faults and show the loop flows.
+    sql(SAMPLE_DB, `delete from chassis_parked where subscriber = ${q(SAMPLE_SUB)} and partition_key = ${q(killer.id)};`);
+    expect(parkedByKey(SAMPLE_DB, SAMPLE_SUB, killer.id)).toBe(0);
     faultsOff();
     const { tenant_id: tenant } = await person();
     await sentinelEvent(tenant, 'after-killer');
