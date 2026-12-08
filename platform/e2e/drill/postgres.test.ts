@@ -39,7 +39,19 @@ describe("drill: postgres stopped", () => {
     const { id, containers } = load<{ id: string; containers: Record<string, string> }>("postgres");
     for (const x of DB_SERVICES) expect(await within(RECOVER_MS, async () => readyz(x) === 200), `${x} /readyz`).toBe(true);
     for (const x of DB_SERVICES) expect(container(x), `${x} id, restart count, start time`).toBe(containers[x]);
-    const s = await startStack();
-    expect(await within(RECOVER_MS, async () => (await s.read(person(TENANT_A), id)).status === 200)).toBe(true);
+    // Keycloak keeps its database on this Postgres too, so its token endpoint answers 500 for a while after Postgres returns.
+    let s: Awaited<ReturnType<typeof startStack>> | undefined;
+    let last = "";
+    const loggedIn = await within(RECOVER_MS, async () => {
+      try {
+        s = await startStack();
+        return true;
+      } catch (e) {
+        last = String(e);
+        return false;
+      }
+    });
+    expect(loggedIn, `test users log in again within ${RECOVER_MS} ms; last: ${last}`).toBe(true);
+    expect(await within(RECOVER_MS, async () => (await s!.read(person(TENANT_A), id)).status === 200)).toBe(true);
   });
 });
