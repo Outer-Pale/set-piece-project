@@ -6,6 +6,7 @@ import { find, RUN, waitFor } from '../../src/host.ts';
 import { waitForSpan } from '../../src/traces.ts';
 import { compose, ROOT } from '../../src/target.ts';
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 
 // R-14 (the actor), E7-G-7 (connector containers and repair) and E7-C-15 (the trace across Kafka).
 
@@ -65,12 +66,16 @@ describe('host: actor, connector and trace', () => {
   it('trace-continues-across-kafka', async () => {
     // The trace across Kafka (E7-C-15): the consumer's span `<subscriber> process` is a child of the producer's span
     // that the outbox row names in ce_traceparent. Whether sample adopts a caller's traceparent at its HTTP edge is
-    // Phase 6's trace criterion, not this one (plan 04-29), so the trace id is read from the record.
-    const made = await createExample(`chain-${RUN}-trace`);
+    // Phase 6's trace criterion, not this one (plan 04-29), so the trace id is read from the record. The request
+    // carries a sampled traceparent: Kong samples 1% of new traces by default and passes its decision on, and an
+    // unsampled trace exports no spans (Phase 6's 06-07 sets Kong's rate).
+    const sampled = `00-${randomBytes(16).toString('hex')}-${randomBytes(8).toString('hex')}-01`;
+    const made = await createExample(`chain-${RUN}-trace`, { traceparent: sampled });
     expect(made.status).toBe(201);
     const rec = await find('ev.sample.example', (r) => r.key === made.id && r.headers.ce_type === 'sample.example.created.v1');
-    const traceId = /^00-([0-9a-f]{32})-[0-9a-f]{16}-[0-9a-f]{2}$/.exec(rec.headers.ce_traceparent ?? '')?.[1];
-    expect(traceId, `ce_traceparent ${rec.headers.ce_traceparent}`).toBeTruthy();
+    const m = /^00-([0-9a-f]{32})-[0-9a-f]{16}-([0-9a-f]{2})$/.exec(rec.headers.ce_traceparent ?? '');
+    expect(m?.[2], `ce_traceparent ${rec.headers.ce_traceparent} is not sampled`).toBe('01');
+    const traceId = m?.[1];
     const names = await waitForSpan(traceId!, 'sample.example process');
     expect(names).toContain('sample.example process');
   });
