@@ -121,10 +121,8 @@ describe('edge-auth from the platform-services table', () => {
   it('gives sample a config-hash label over the platform index only (D-23)', () => {
     expect(doc.services.sample.labels['setpiece.config-hash']).toMatch(/^[0-9a-f]{64}$/);
   });
-  it('adds a kong override that holds the hash of kong.yaml and starts Kong after the services it routes to', () => {
-    expect(Object.keys(doc.services.kong)).toEqual(['labels', 'depends_on']);
-    expect(doc.services.kong.depends_on.sample).toEqual({ condition: 'service_healthy' });
-    expect(doc.services.kong.depends_on['edge-auth']).toBeUndefined();
+  it('adds a kong override that holds only the hash of kong.yaml', () => {
+    expect(Object.keys(doc.services.kong)).toEqual(['labels']);
     const label = doc.services.kong.labels['setpiece.config-hash'];
     expect(label).toMatch(/^[0-9a-f]{64}$/);
     expect(build({ 'kong/kong.yaml': 'x: 1\n' }).services.kong.labels['setpiece.config-hash']).not.toBe(label);

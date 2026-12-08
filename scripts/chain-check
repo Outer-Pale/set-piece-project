@@ -75,6 +75,8 @@ do_() {
 }
 
 if [ "$dry" = 0 ]; then
+  # The failed-task test runs scripts/up --dev, which seeds test users (T-02-62): never on a deployed host.
+  [ -e /etc/setpiece/deployed ] && { echo "FAIL setup: refused on a deployed host (/etc/setpiece/deployed exists)" >&2; exit 2; }
   for tool in node jq docker; do
     command -v "$tool" >/dev/null || { echo "FAIL setup: $tool is required" >&2; exit 2; }
   done
@@ -100,6 +102,16 @@ cleanup() {
   local code=$?
   trap - EXIT
   set +e
+  if [ "$tools_started" = 1 ]; then
+    echo "STEP delete the topics the tests made, and remove chain-kafka"
+    # shellcheck disable=SC2016  # runs inside chain-kafka
+    "$compose" -f "$tools" exec -T chain-kafka bash -c 'f=$(mktemp)
+      printf "security.protocol=SASL_PLAINTEXT\nsasl.mechanism=SCRAM-SHA-512\nsasl.jaas.config=org.apache.kafka.common.security.scram.ScramLoginModule required username=\"admin\" password=\"%s\";\n" "$(cat /run/secrets/kafka_admin)" > "$f"
+      for t in ev.x audit.x cmd.x other.x ev.other.thing; do
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --command-config "$f" --delete --if-exists --topic "$t"
+      done' >/dev/null 2>&1 || echo "WARN cleanup: the test topics may remain" >&2
+    "$compose" -f "$tools" rm -sf chain-kafka >/dev/null 2>&1 || echo "WARN cleanup: run: $compose -f $tools rm -sf chain-kafka" >&2
+  fi
   if [ "$faults_applied" = 1 ]; then
     # D-29: sample must not stay up with testing.faults on. Recreating it without -f drops the override.
     echo "STEP restore sample without the faults override"
@@ -117,10 +129,6 @@ cleanup() {
     } | psql_su "$sample_db" >/dev/null 2>&1 || echo "WARN cleanup: rows tagged $run_id may remain in $sample_db" >&2
     echo "delete from chassis_parked where partition_key like '%${run_id}%' or body::text like '%${run_id}%';" |
       psql_su "$sink_db" >/dev/null 2>&1 || echo "WARN cleanup: rows tagged $run_id may remain in $sink_db" >&2
-  fi
-  if [ "$tools_started" = 1 ]; then
-    echo "STEP remove chain-kafka"
-    "$compose" -f "$tools" rm -sf chain-kafka >/dev/null 2>&1 || echo "WARN cleanup: run: $compose -f $tools rm -sf chain-kafka" >&2
   fi
   rm -rf "$tmp"
   exit "$code"

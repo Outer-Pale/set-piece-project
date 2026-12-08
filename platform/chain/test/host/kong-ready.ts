@@ -7,5 +7,5 @@ import { waitFor } from '../../src/host.ts';
 // container out until two checks pass, so Kong answers 503 for a few seconds (plan 04-29). Before each file, wait until a
 // read of an example that does not exist reaches sample (404) rather than stopping at Kong (503).
 beforeAll(async () => {
-  await waitFor('Kong routes to sample', async () => (await edgeCall('GET', `${EXAMPLES_PATH}/${randomUUID()}`)).status !== 503, 60_000, 2000);
+  await waitFor('Kong routes to sample', async () => (await edgeCall('GET', `${EXAMPLES_PATH}/${randomUUID()}`)).status === 404, 60_000, 2000);
 });

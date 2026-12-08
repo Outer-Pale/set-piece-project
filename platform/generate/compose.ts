@@ -13,7 +13,7 @@ import {
   type PlatformService,
 } from './platform-services.ts';
 import { REALM_NAME } from './realm.ts';
-import { routeKey, servedRoutes, type Declarations } from './inputs.ts';
+import { routeKey, type Declarations } from './inputs.ts';
 import { PLATFORM_INDEX_FILE, PLATFORM_INDEX_MOUNT } from './platform-index.ts';
 import { eventServices, kafkaUser, subscribingServices } from './kafka-init.ts';
 
@@ -259,12 +259,6 @@ export function buildCompose(
   }
   for (const [name, extra] of Object.entries(table)) {
     if (extra.labelsOnly) services[name] = { labels: { [HASH_LABEL]: configHash(extra.hashFiles, readFile) } };
-  }
-  // Kong resolves each upstream's target name once when it loads kong.yaml and keeps a failed lookup, so a service that
-  // starts after Kong (sample waits for its migrations and connector) gets 503 until Kong restarts. Start Kong after them.
-  const routed = declarations.filter((d) => servedRoutes(d).length > 0).map((d) => d.service.name);
-  if (routed.length > 0 && services.kong) {
-    (services.kong as Record<string, unknown>).depends_on = Object.fromEntries(routed.map((n) => [n, { condition: 'service_healthy' }]));
   }
   const withDb = declarations.filter((d) => d.database).map((d) => dbName(d.service.name));
   const secrets: Record<string, unknown> = {};

@@ -37,7 +37,7 @@ describe('host: actor, connector and trace', () => {
     }
   });
 
-  it('failed-task-restarted-by-up', { timeout: 420_000 }, async () => {
+  it('failed-task-restarted-by-up', { timeout: 900_000 }, async () => {
     const role = `${SAMPLE_DB}_cdc`;
     try {
       // Debezium cannot log in, so its task fails on restart.
@@ -51,11 +51,9 @@ describe('host: actor, connector and trace', () => {
       sql(SAMPLE_DB, `alter role ${role} login;`);
     }
     // `scripts/up` runs the connector containers again, which repair a failed task (design-checkpoint 4.10).
-    // SEED_TEST_USERS keeps the test person that `scripts/up --dev` seeded; up recreates sample without the faults
-    // override, so it goes back on for the tests after this one (plan 04-29).
-    const up = spawnSync(`${ROOT}scripts/up`, [], {
-      encoding: 'utf8', timeout: 300_000, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, SEED_TEST_USERS: 'true' },
-    });
+    // --dev, as the stack was brought up: it keeps the seeded test person, and refuses a deployed host. up recreates
+    // sample without the faults override, so it goes back on for the tests after this one (plan 04-29).
+    const up = spawnSync(`${ROOT}scripts/up`, ['--dev'], { encoding: 'utf8', timeout: 600_000, maxBuffer: 64 * 1024 * 1024 });
     expect(up.status, (up.stderr ?? '').slice(-400)).toBe(0);
     const faults = compose(['-f', `${ROOT}platform/chain/overrides/faults.yaml`, 'up', '-d', '--no-deps', '--wait', '--force-recreate', 'sample'], undefined, 180_000);
     expect(faults.status, faults.stderr.slice(-400)).toBe(0);

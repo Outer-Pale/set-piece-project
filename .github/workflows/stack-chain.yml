@@ -13,6 +13,11 @@ on:
       - contracts/**
       - connect/**
       - kafka/**
+      - kong/**
+      - pg/**
+      - keycloak/**
+      - otel/**
+      - deploy/**
       - platform/**
       - pnpm-lock.yaml
       - .github/workflows/stack-chain.yml
