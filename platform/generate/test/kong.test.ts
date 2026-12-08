@@ -53,6 +53,14 @@ describe('the sample route', () => {
     expect(doc.upstreams[0].name).toBe('sample');
     expect(doc.upstreams[0].healthchecks.active.http_path).toBe('/readyz');
     expect(doc.upstreams[0].healthchecks.passive.unhealthy.http_failures).toBe(3);
+  });
+  it('takes a stopped upstream out: active and passive unhealthy thresholds are set', () => {
+    const hc = doc.upstreams[0].healthchecks;
+    expect(hc.active.healthy).toEqual({ interval: 5, successes: 2 });
+    expect(hc.active.unhealthy).toEqual({
+      interval: 5, http_failures: 2, http_statuses: [500, 502, 503], tcp_failures: 2, timeouts: 2,
+    });
+    expect(hc.passive.unhealthy).toEqual({ http_failures: 3, tcp_failures: 2, timeouts: 2 });
     expect(doc.upstreams[0].targets).toEqual([{ target: 'sample:8080' }]);
   });
   it('runs the five plugins, with local rate limiting', () => {

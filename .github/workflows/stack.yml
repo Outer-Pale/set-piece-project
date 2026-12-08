@@ -32,6 +32,8 @@ jobs:
     env:
       # A runner once had 443 in use already, so Kong could not publish it. 8443 is free on runners.
       KONG_PUBLISH_PORT: "8443"
+      # Keycloak's public URL names the same port (scripts/up refuses a mismatch).
+      PUBLIC_URL: https://localhost:8443
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

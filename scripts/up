@@ -31,6 +31,22 @@ if [ -z "$have" ] || [ "$(printf '%s\n%s\n' "$min" "$have" | sort -V | head -n1)
   exit 2
 fi
 
+# PUBLIC_URL is where people and checks reach Keycloak through Kong (design-checkpoint 4.12): a Kong published
+# on another port needs PUBLIC_URL to say so, or token requests and Keycloak's own links miss it.
+env_val() { # the last KEY=value in .env, without an export prefix, quotes or a CR
+  if [ -f .env ]; then
+    awk -v k="$1" '{ sub(/\r$/, ""); sub(/^export[ \t]+/, "") } index($0, k "=") == 1 { v = substr($0, length(k) + 2) } END { print v }' .env |
+      sed -E "s/^\"(.*)\"$/\\1/; s/^'(.*)'$/\\1/"
+  fi
+}
+port=${KONG_PUBLISH_PORT:-$(env_val KONG_PUBLISH_PORT)}
+url=${PUBLIC_URL:-$(env_val PUBLIC_URL)}
+url=${url%/}
+if [ "${port:-443}" != 443 ] && [[ ${url:-https://localhost} != *:"$port" ]]; then
+  echo "scripts/up: Kong is published on port $port, so PUBLIC_URL (${url:-https://localhost}) must end in :$port; set it in .env" >&2
+  exit 2
+fi
+
 scripts/secrets-init
 
 # Step 2: base only. pg-init and openfga-migrate come in as dependencies; no one-shot is waited on.

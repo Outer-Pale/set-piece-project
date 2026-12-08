@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Scalar, stringify } from 'yaml';
-import { EDGE_AUTH, PLATFORM_SERVICES, edgeAuthJwksUrl, type PlatformService } from './platform-services.ts';
+import { EDGE_AUTH, PLATFORM_SERVICES, PUBLIC_URL, edgeAuthJwksUrl, type PlatformService } from './platform-services.ts';
+import { REALM_NAME } from './realm.ts';
 import { routeKey, type Declarations } from './inputs.ts';
 
 /** D-10: every declared secret is mounted here, long form. */
@@ -39,6 +40,7 @@ function entry(d: Declarations, extra: PlatformService | undefined, readFile: (p
   };
   if (name === EDGE_AUTH.service) {
     environment.EDGE_AUTH_ISSUER = EDGE_AUTH.issuer;
+    environment.KEYCLOAK_ISSUER = `${PUBLIC_URL}/realms/${REALM_NAME}`;
   } else {
     // 02-04's override rule: auth.issuer -> AUTH__ISSUER, auth.jwksUrl -> AUTH__JWKS_URL.
     environment.AUTH__ISSUER = EDGE_AUTH.issuer;
