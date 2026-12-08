@@ -214,6 +214,10 @@ logs_after_collector_down() { # REQ-3.10: sample started while the Collector is 
   echo "no start-up line from the restart after 180 s"
   echo "sample's own start-up lines:"; docker logs --since "$since" "$(container sample)" 2>&1 | grep 'Server listening' | head -3
   echo "the Collector's last lines:"; docker logs --tail 30 setpiece-otel-collector-1 2>&1 | cut -c1-300
+  echo "sample lines in Loki since the restart, any message:"
+  docker exec setpiece-otel-lgtm-1 curl -sS -G localhost:3100/loki/api/v1/query_range \
+    --data-urlencode 'query={service_name=~".+"} |= `"service":"sample"`' --data-urlencode "start=${since}000000000" \
+    | jq -c '[.data.result[].values[]] | {n: length, first: (min_by(.[0]) // null), last: (max_by(.[0]) // null)}' | cut -c1-600
   return 1
 }
 kc_orgs() {
