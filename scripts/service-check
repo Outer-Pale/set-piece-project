@@ -108,6 +108,82 @@ logs_in_store() { # SVC-01, REQ-3.9: sample's log lines reach Loki with trace_id
   [ "${n:-0}" -gt 0 ]
 }
 
+startup_span() { # SVC-01: sample's chassis.startup span is in Tempo
+  local n
+  n=$(docker exec setpiece-otel-lgtm-1 curl -sS -G localhost:3200/api/search \
+    --data-urlencode 'q={resource.service.name="sample" && name="chassis.startup"}' | jq '.traces | length')
+  echo "chassis.startup traces for sample: ${n:-0}"
+  [ "${n:-0}" -gt 0 ]
+}
+
+# The test target (REQ-3.13): sample's routes plus the fixture routes, run beside the stack with the
+# generated entry's settings. Its logs use the json-file driver so this script can read them.
+sample_test=setpiece-sample-test
+start_sample_test() {
+  local tag=setpiece/sample:test i
+  docker buildx build --target test -f services/sample/Dockerfile --secret "id=npm,src=$token_file" --load -t "$tag" . >/dev/null 2>&1 ||
+    { echo "test target build failed"; return 1; }
+  docker rm -f "$sample_test" >/dev/null 2>&1
+  docker run -d --name "$sample_test" --network setpiece_services --user 65532:65532 --read-only --tmpfs /tmp \
+    --cap-drop ALL --security-opt no-new-privileges:true --stop-timeout 30 \
+    -e AUTH__ISSUER=http://edge-auth:8080 -e AUTH__JWKS_URL=http://edge-auth:8080/.well-known/jwks.json \
+    -e OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318 -e OTEL_SERVICE_NAME=sample "$tag" >/dev/null
+  for i in $(seq 1 45); do
+    [ "$(docker inspect --format '{{.State.Health.Status}}' "$sample_test")" = healthy ] && { echo "test target healthy after ${i}x2 s"; return 0; }
+    sleep 2
+  done
+  docker logs --tail 20 "$sample_test"; return 1
+}
+# An internal token for sample from the real edge-auth, for a person's Keycloak token (never printed).
+internal_token() {
+  local access
+  access=$(curl -fsS --cacert secrets/kong_tls.crt https://localhost/realms/setpiece/protocol/openid-connect/token \
+    --data-urlencode client_id=setpiece-test --data-urlencode username=test-dev \
+    --data-urlencode "password@secrets/keycloak_test_user_password" -d grant_type=password | jq -er .access_token) || return 1
+  docker exec -e A="$access" "$(container edge-auth)" /nodejs/bin/node --input-type=module -e '
+    const r = await fetch("http://127.0.0.1:8080/v1/authorize", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ authorization: "Bearer " + process.env.A, route: "GET /v1/examples/{id}", method: "GET", path: "/v1/examples/42" }) });
+    const t = r.headers.get("x-chassis-internal-token");
+    if (!t) { console.error("authorize answered " + r.status); process.exit(1); }
+    process.stdout.write(t);'
+}
+# fixture <path>: calls the test target from inside itself; prints "<status> <content-type>" then the body.
+fixture() {
+  docker exec -e T="$itok" "$sample_test" /nodejs/bin/node --input-type=module -e '
+    const r = await fetch("http://127.0.0.1:8080" + process.argv[1], { headers: { "x-chassis-internal-token": process.env.T, "x-chassis-budget-ms": "15000" } });
+    console.log(r.status + " " + r.headers.get("content-type")); console.log(await r.text());' "$1"
+}
+throw_once() { # REQ-3.15: a throwing route gives a 500 Problem without detail and exactly one report
+  local since out reports
+  since=$(date -u +%Y-%m-%dT%H:%M:%S.%NZ)
+  out=$(fixture /v1/fixtures/throw)
+  sleep 1
+  reports=$(docker logs --since "$since" "$sample_test" 2>&1 | grep -c '"level":"error"')
+  printf '%s\nerror lines since the call: %s\n' "$out" "$reports"
+  head -1 <<<"$out" | grep -q '^500 application/problem+json' && ! grep -q 'fixture secret detail' <<<"$(tail -n +2 <<<"$out")" &&
+    ! jq -e 'has("detail")' <<<"$(tail -n +2 <<<"$out")" >/dev/null && [ "$reports" = 1 ]
+}
+throw_collector_down() { # REQ-3.15: the same with the Collector stopped
+  local rc
+  docker stop setpiece-otel-collector-1 >/dev/null
+  throw_once; rc=$?
+  docker start setpiece-otel-collector-1 >/dev/null
+  return "$rc"
+}
+drain() { # SVC-01, REQ-3.13: docker stop lets a slow request finish, and the container exits within 20 s
+  local res start elapsed
+  res=$(mktemp)
+  fixture /v1/fixtures/slow > "$res" 2>&1 &
+  sleep 1
+  start=$(date +%s.%N)
+  docker stop "$sample_test" >/dev/null
+  elapsed=$(echo "$(date +%s.%N) - $start" | bc)
+  wait
+  printf 'slow request: %s\nstop took %.1f s\n' "$(head -1 "$res")" "$elapsed"
+  docker logs "$sample_test" 2>&1 | grep -E 'chassis.drain' | cut -c1-200
+  head -1 "$res" | grep -q '^200' && [ "$(echo "$elapsed < 20" | bc)" = 1 ]
+}
+
 for svc in "${services[@]}"; do
   section "$svc is healthy" healthy "$svc"
   section "$svc health check is exec form, 5 s, 3 retries, 60 s start" healthcheck_shape "$svc"
@@ -120,5 +196,12 @@ section "a second scripts/build-local gives the same image ids" reproducible
 section "a bad config stops sample and lists both errors" config_errors
 section "config describe lists sample's settings and sources" config_describe
 section "sample's logs reach Loki with trace_id" logs_in_store
+section "sample's chassis.startup span is in Tempo" startup_span
+section "the test target of sample starts healthy beside the stack" start_sample_test
+itok=$(internal_token) || { echo "FAIL no internal token from edge-auth"; failed=1; }
+section "a throwing route gives one report and a 500 Problem without detail" throw_once
+section "the same with the Collector stopped" throw_collector_down
+section "docker stop drains a slow request and exits within 20 s" drain
+docker rm -f "$sample_test" >/dev/null 2>&1
 
 exit "$failed"
