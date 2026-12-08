@@ -147,10 +147,11 @@ internal_token() {
     if (!t) { console.error("authorize answered " + r.status); process.exit(1); }
     process.stdout.write(t);'
 }
-# fixture <path>: calls the test target from inside itself; prints "<status> <content-type>" then the body.
+# fixture <path>: calls the test target over the services network from the edge-auth container, so the
+# client outlives a stopped target; prints "<status> <content-type>" then the body.
 fixture() {
-  docker exec -e T="$itok" "$sample_test" /nodejs/bin/node --input-type=module -e '
-    const r = await fetch("http://127.0.0.1:8080" + process.argv[1], { headers: { "x-chassis-internal-token": process.env.T, "x-chassis-budget-ms": "15000" } });
+  docker exec -e T="$itok" "$(container edge-auth)" /nodejs/bin/node --input-type=module -e '
+    const r = await fetch("http://setpiece-sample-test:8080" + process.argv[1], { headers: { "x-chassis-internal-token": process.env.T, "x-chassis-budget-ms": "15000" } });
     console.log(r.status + " " + r.headers.get("content-type")); console.log(await r.text());' "$1"
 }
 throw_once() { # REQ-3.15: a throwing route gives a 500 Problem without detail and exactly one report
