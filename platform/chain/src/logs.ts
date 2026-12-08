@@ -25,7 +25,9 @@ function lokiEntries(q: LogQuery, startMs: number): [string, string][] {
   const r = compose([
     'exec', '-T', container, 'curl', '-sS', '-G', `${url}/loki/api/v1/query_range`,
     '--data-urlencode', `query=${selector(q.service)} |= "${q.code}"`,
-    '--data-urlencode', `start=${startMs}000000`,
+    // Loki stores these lines at whole seconds (the fluentd driver's time), so a line from the same second as `startMs`
+    // sorts before it: start at the second.
+    '--data-urlencode', `start=${Math.floor(startMs / 1000) * 1000}000000`,
     '--data-urlencode', 'limit=100',
   ]);
   if (r.status !== 0) throw new Error(`Loki query failed (${r.status}): ${r.stderr.trim().slice(-300)}`);
