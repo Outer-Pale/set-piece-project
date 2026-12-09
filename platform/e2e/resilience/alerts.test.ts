@@ -73,7 +73,12 @@ describe("resilience: the Phase 6 alerts fire and clear", () => {
 
     psql("sample", "drop table drill_wal;");
     mustCompose(["up", "-d", "--no-deps", "--no-recreate", "--wait", "connect"]);
-    // Clearing waits for Connect to start, Debezium to flush its offsets (60 s) and the slot to advance.
-    expect(await within(CLEAR_MS, () => quiet("Replication slot lag")), "Replication slot lag clears").toBe(true);
-  }, 900_000);
+    // Clearing waits for Connect to start, Debezium to flush its offsets (60 s, after a 60 s heartbeat) and every slot's
+    // restart_lsn to move past the 30 MB. It took more than 300 s once (#73, run 48187932029); the slots are printed on a miss.
+    const cleared = await within(480_000, () => quiet("Replication slot lag"));
+    const slots = cleared
+      ? ""
+      : psql("postgres", "select slot_name, active, restart_lsn, confirmed_flush_lsn, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) from pg_replication_slots");
+    expect(cleared, `Replication slot lag clears; slots (name|active|restart|confirmed|lag bytes):\n${slots}`).toBe(true);
+  }, 1_200_000);
 });
