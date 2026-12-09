@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { count, q, SAMPLE_DB, SINK_DB, sql } from './hostdb.ts';
 import { consume, type Principal, type Rec } from './kafka-cli.ts';
 import { compose, sleep, KAFKA_TOOLS } from './target.ts';
@@ -122,10 +123,16 @@ export async function sentinelCommand(tenant: string, suffix: string): Promise<s
   return ceId;
 }
 
-/** Ensures sample is running, whatever a test did to it. Uses `start`, which keeps the container's configuration (the override). */
+/**
+ * Ensures sample is running, whatever a test did to it. Starts its existing container, which keeps its configuration (the
+ * override). `docker start`, not `compose start`: Compose would also start sample's dependencies again, and since Phase 5
+ * those include permissions and its one-shot connector, so a dependency's state could fail the start (exit 255).
+ */
 export async function ensureSampleUp(timeoutMs = 180_000): Promise<void> {
-  const started = compose(['start', 'sample']);
-  if (started.status !== 0) throw new Error(`compose start sample failed (${started.status}): ${started.stderr.trim().slice(-300)}`);
+  const id = compose(['ps', '-aq', 'sample']).stdout.trim();
+  if (!id) throw new Error('sample has no container to start');
+  const started = spawnSync('docker', ['start', id], { encoding: 'utf8', timeout: 60_000 });
+  if (started.status !== 0) throw new Error(`docker start sample failed (${started.status}): ${(started.stderr ?? '').trim().slice(-300)}`);
   try {
     await waitFor('sample healthy', sampleHealthy, timeoutMs, 2000);
   } catch (error) {
