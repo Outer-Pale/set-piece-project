@@ -124,6 +124,13 @@ export async function sentinelCommand(tenant: string, suffix: string): Promise<s
 
 /** Ensures sample is running, whatever a test did to it. Uses `start`, which keeps the container's configuration (the override). */
 export async function ensureSampleUp(timeoutMs = 180_000): Promise<void> {
-  compose(['start', 'sample']);
-  await waitFor('sample healthy', sampleHealthy, timeoutMs, 2000);
+  const started = compose(['start', 'sample']);
+  if (started.status !== 0) throw new Error(`compose start sample failed (${started.status}): ${started.stderr.trim().slice(-300)}`);
+  try {
+    await waitFor('sample healthy', sampleHealthy, timeoutMs, 2000);
+  } catch (error) {
+    // Say what state sample is in, so a failure shows whether it never started, is still starting or keeps restarting.
+    const ps = compose(['ps', '-a', '--format', '{{.State}} {{.Status}}', 'sample']);
+    throw new Error(`${(error as Error).message}; sample is: ${ps.stdout.trim() || ps.stderr.trim()}`);
+  }
 }

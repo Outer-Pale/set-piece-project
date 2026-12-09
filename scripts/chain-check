@@ -188,6 +188,8 @@ if [ -s "$tmp/result.json" ]; then
   if [ "$status" -ne 0 ] && [ "$(jq '.numFailedTests' "$tmp/result.json")" = 0 ]; then
     echo "FAIL run: vitest exited $status with no failed test; the end of its output:" >&2
     tail -n 30 "$tmp/vitest.out" >&2
+    # A file whose hook failed has its tests skipped; the reason is on the file, not on a test.
+    jq -r '.testResults[] | select(.status == "failed") | "  file \(.name | sub(".*/platform/chain/"; "")): \((.message // "") | split("\n")[0] | .[0:300])"' "$tmp/result.json" >&2
   fi
 else
   echo "FAIL run: vitest wrote no result file" >&2
