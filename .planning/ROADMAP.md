@@ -450,7 +450,7 @@ Plans:
 | 3. Tenant-scoped data | 0/22 | Not started | - |
 | 4. Events through the outbox | 37/37 | Complete (gate G3 passed 8 Dec 2026) | 2026-12-08 |
 | 5. Permissions | 33/33 | In review (all plans done; 05-34 to 05-37 canceled) | - |
-| 6. Failure behaviour and alerts | 16/17 | In review (06-16 waits on Harry: breaker review and thresholds) | - |
+| 6. Failure behaviour and alerts | 17/17 | Complete (breaker values and thresholds kept, 9 Dec 2026) | 2026-12-09 |
 | 7. Release, deploy and upgrade | 0/TBD | Not started | - |
 
 ## After the skeleton (not in this milestone)
