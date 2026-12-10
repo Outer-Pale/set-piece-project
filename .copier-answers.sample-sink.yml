@@ -1,5 +1,6 @@
 # Changes here will be overwritten by Copier
-_src_path: /home/user/chassis/template
+_commit: v0.1.13
+_src_path: gh:Outer-Pale/chassis
 name: sample-sink
 schema_base: https://outer-pale.github.io/set-piece-project
 target: platform
