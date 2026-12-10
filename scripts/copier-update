@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Plan 07-12 (E09 REQ-21; checkpoint-scenarios S6 steps 1 to 3): re-render every service from the chassis template
+# at a released tag, three-way-merged with the service's own changes. Renovate runs it as a post-upgrade task in its
+# chassis PR, so the package bump and the template change land in one PR.
+#   scripts/copier-update <version>    for example scripts/copier-update 0.2.0
+# Needs pipx (GitHub's runners have it). Exits non-zero if any service has a merge conflict left in it.
+set -Euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
+version=${1:?usage: scripts/copier-update <version>}
+version=v${version#v}
+COPIER_VERSION=9.19.1
+
+# The package can be on GitHub Packages a moment before publish.yml pushes its tag; Copier needs the tag.
+git ls-remote --exit-code --tags https://github.com/Outer-Pale/chassis.git "refs/tags/$version" > /dev/null ||
+  { echo "copier-update: chassis tag $version is not pushed yet; re-run Renovate once it is" >&2; exit 1; }
+
+# copier update refuses a dirty tree, and Renovate has already changed the catalog and lockfile, and each service's
+# update dirties the tree for the next. So the updates run one by one in a scratch worktree at HEAD, each committed
+# there, and the combined diff is applied here at the end.
+base=$(git rev-parse HEAD)
+work=$(mktemp -d)
+trap 'git worktree remove --force "$work" > /dev/null 2>&1; rm -rf "$work" "$work.npmrc"' EXIT
+git worktree add --quiet --detach "$work" "$base" || exit 2
+
+rc=0
+for answers in .copier-answers.*.yml; do
+  echo "copier update $answers to $version"
+  name=${answers#.copier-answers.}; name=${name%.yml}
+  owned=services/$name/src/subscriptions.ts
+  had_owned=no; [ -e "$work/$owned" ] && had_owned=yes
+  (cd "$work" && pipx run --spec "copier==$COPIER_VERSION" copier update --defaults --skip-tasks --conflict inline \
+    --answers-file "$answers" --vcs-ref "$version" .) || rc=1
+  # The template lists subscriptions.ts in _skip_if_exists, which Copier reads as "create it when missing", so it
+  # would bring the file back to a service that removed it (edge-auth has no events). Keep the service's choice.
+  [ "$had_owned" = yes ] || rm -f "$work/$owned"
+  git -C "$work" add -A
+  git -C "$work" -c user.name=copier-update -c user.email=copier-update@localhost commit --quiet --allow-empty -m "$answers"
+done
+git -C "$work" diff --binary "$base" HEAD | git apply --allow-empty || exit 2
+# Renovate resolved the lockfile before this task ran. If the template changed a package.json, resolve it again,
+# with the registry token Renovate passes as NODE_AUTH_TOKEN, so the PR's frozen installs don't fail.
+if [ -n "$(git -C "$work" diff --name-only "$base" HEAD -- 'services/*/package.json' 'contracts/*/package.json')" ]; then
+  npmrc="$work.npmrc"
+  printf '//npm.pkg.github.com/:_authToken=%s\n' "${NODE_AUTH_TOKEN:?copier-update: NODE_AUTH_TOKEN is needed to re-resolve the lockfile}" > "$npmrc"
+  NPM_CONFIG_USERCONFIG=$npmrc pnpm install --lockfile-only --ignore-scripts || rc=1
+  rm -f "$npmrc"
+fi
+if grep -rlE '^(<<<<<<<|>>>>>>>) ' services contracts 2> /dev/null; then
+  echo "copier-update: merge conflicts left in the files above" >&2
+  rc=1
+fi
+exit "$rc"
