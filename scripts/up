@@ -99,16 +99,16 @@ if [ "$rc" -ne 0 ]; then
   exit 1
 fi
 
-if [ -f fga/fga.mod ]; then
-  docker compose -f compose.base.yaml run --rm fga-init
-fi
-
 files=(-f compose.base.yaml)
 # The generated services file needs built images, so it is used only when IMAGE_EDGE_AUTH names one.
 # It may be named in the shell or in .env (a deployed host's .env, plan 07-09).
 [ -f compose.services.yaml ] && [ -n "${IMAGE_EDGE_AUTH:-$(env_val IMAGE_EDGE_AUTH)}" ] && files+=(-f compose.services.yaml)
 if [ "$dev" -eq 1 ]; then
   files+=(-f compose.dev.yaml)
+fi
+# fga-init writes the store and model ids the generated services read (D-01), so it runs only when they do.
+if [ -f fga/fga.mod ] && [[ " ${files[*]} " == *" compose.services.yaml "* ]]; then
+  docker compose -f compose.base.yaml run --rm fga-init
 fi
 # platform/services.txt lists the base's and the generated file's long-running services (plan 02-21);
 # wait on those the files in use define.

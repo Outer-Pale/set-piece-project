@@ -2,8 +2,9 @@ import { defineService } from "@outer-pale/chassis-core";
 import { createIdempotencyStore } from "@outer-pale/chassis-db";
 import { startEvents } from "@outer-pale/chassis-events";
 import { http, routeMeta } from "@outer-pale/chassis-http";
+import { openAuthz, readAuthzSecrets, registration } from "./authz.ts";
 import { Config } from "./config.ts";
-import { forEvents, openDb, readDbPassword } from "./db.ts";
+import { openDb, readDbPassword } from "./db.ts";
 import { ev } from "./events/example.ts";
 import { routes } from "./routes/index.ts";
 import { subscriptions } from "./subscriptions.ts";
@@ -12,19 +13,32 @@ import { configureFaults } from "./testing/faults.ts";
 const service = defineService({
   name: "sample",
   config: { schema: Config, file: new URL("../config/config.yaml", import.meta.url).pathname },
+  // OpenFGA is not here: it is reached through the authz.url setting, and is never a start-up dependency (R-6).
+  uses: ["edge-auth", "permissions"],
   http: { routes: routeMeta(routes) },
   database: { poolMax: 10 },
   events: ev.declaration,
+  authz: registration.declaration,
 });
 
 // The service is ready once it listens and its database is reachable and migrated; /livez and /readyz exist from the start.
+// OpenFGA is not part of readiness: with it down the service still starts, and checks fail closed with 503.
 const { config, logger, lifecycle } = await service.start();
-configureFaults(config.settings.testing);
-const db = openDb({ service: "sample", settings: config.settings.db, password: readDbPassword(), lifecycle });
+const { settings } = config;
+configureFaults(settings.testing);
+const authz = openAuthz({
+  settings: settings.authz,
+  outbound: settings.outbound,
+  permissionsUrl: settings.uses.permissions.url,
+  edgeAuthUrl: settings.uses["edge-auth"].url,
+  ...readAuthzSecrets(),
+  logger,
+});
+const db = openDb({ service: "sample", settings: settings.db, password: readDbPassword(), lifecycle, authz });
 const app = await http({
   routes,
   logger,
-  auth: { audience: "sample", ...config.settings.auth },
+  auth: { audience: "sample", ...settings.auth },
   lifecycle,
   db: createIdempotencyStore(db),
 });
@@ -35,5 +49,5 @@ const loopLogger = {
   warn: (message: string, fields?: Record<string, unknown>) => logger.warn(fields ?? {}, message),
   error: (message: string, fields?: Record<string, unknown>) => logger.error(fields ?? {}, message),
 };
-startEvents({ service: "sample", db: forEvents(db), lifecycle, subscriptions, logger: loopLogger, reportLogger: logger });
+startEvents({ service: "sample", db, lifecycle, subscriptions, logger: loopLogger, reportLogger: logger });
 await app.listen({ port: 8080, host: "0.0.0.0" });

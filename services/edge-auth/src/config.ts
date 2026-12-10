@@ -26,6 +26,8 @@ export const Config = Type.Object({
   edgeAuthIssuer: Type.String({ default: DEFAULT_EDGE_ISSUER, minLength: 1 }),
   tenantsFile: Type.String({ default: "/etc/edge-auth/tenants.yaml", minLength: 1 }),
   clientsFile: Type.String({ default: "/etc/edge-auth/clients.json", minLength: 1 }),
+  /** One file per calling service, `<service>`, holding its client secret (D-28). Mounted by the generated Compose entry (05-22). */
+  clientSecretsDir: Type.String({ default: "/run/secrets/chassis/clients", minLength: 1 }),
 });
 
 /** The settings of `authorize`, with the defaults of REQ-5.7 (RS256, client `setpiece-edge`, A4 and A16). */

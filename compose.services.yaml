@@ -9,6 +9,7 @@ services:
     environment:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: edge-auth
+      OTEL_METRIC_EXPORT_INTERVAL: "15000"
       EDGE_AUTH_ISSUER: http://edge-auth:8080
       KEYCLOAK_ISSUER: ${PUBLIC_URL:-https://localhost}/realms/setpiece
     healthcheck:
@@ -40,6 +41,8 @@ services:
     secrets:
       - source: edge_auth_signing_key
         target: /run/secrets/chassis/edge_auth_signing_key
+      - source: client-sample
+        target: /run/secrets/chassis/clients/sample
     depends_on:
       keycloak-init-check:
         condition: service_completed_successfully
@@ -57,7 +60,145 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: f5cea4d4b423337b9aa60e665311f6fa30eacf3b430b0d980cf215239a60e730
+      setpiece.config-hash: 1895146b7c5ba4c5e84ae59079eef73c14eb6be6f64e3dda3ccb5941611bfb0e
+  permissions:
+    image: ${IMAGE_PERMISSIONS:?}
+    restart: unless-stopped
+    networks:
+      - services
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SERVICE_NAME: permissions
+      OTEL_METRIC_EXPORT_INTERVAL: "15000"
+      AUTH__ISSUER: http://edge-auth:8080
+      AUTH__JWKS_URL: http://edge-auth:8080/.well-known/jwks.json
+    healthcheck:
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - /app/node_modules/@outer-pale/chassis-core/bin/health.js
+      interval: 5s
+      retries: 3
+      start_period: 60s
+    stop_grace_period: 30s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
+        fluentd-async: "true"
+        mode: non-blocking
+        tag: permissions
+    depends_on:
+      permissions-connector:
+        condition: service_completed_successfully
+      permissions-migrate:
+        condition: service_completed_successfully
+    env_file:
+      - path: ./generated/fga.env
+        required: false
+    secrets:
+      - source: permissions_app
+        target: /run/secrets/chassis/db-password
+      - source: svc-permissions
+        target: /run/secrets/chassis/kafka-password
+      - source: openfga-key
+        target: /run/secrets/chassis/openfga-key
+    volumes:
+      - type: bind
+        source: ./platform/index.json
+        target: /etc/chassis/platform/index.json
+        read_only: true
+    labels:
+      setpiece.config-hash: 5e34bc23e6d1ef88b01287fbe033c112881cbbdc476b371b47ca6ede38fc2656
+  permissions-migrate:
+    image: ${IMAGE_PERMISSIONS:?}
+    entrypoint:
+      - /nodejs/bin/node
+    command:
+      - /app/node_modules/@outer-pale/chassis-core/bin/chassis.js
+      - migrate
+      - --service
+      - /app/src/main.ts
+      - --dir
+      - /app
+    restart: "no"
+    networks:
+      - services
+    depends_on:
+      pg-init-services:
+        condition: service_completed_successfully
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
+        fluentd-async: "true"
+        mode: non-blocking
+        tag: permissions-migrate
+    secrets:
+      - source: permissions_owner
+        target: /run/secrets/chassis/db-password
+  permissions-connector:
+    image: ${IMAGE_INIT:?}
+    command:
+      - cdc-permissions
+      - /connect/permissions.json
+    restart: "no"
+    networks:
+      - data
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      permissions-migrate:
+        condition: service_completed_successfully
+      connect:
+        condition: service_healthy
+    environment:
+      CONNECT_URL: http://connect:8083
+      CONNECTOR_TIMEOUT_S: "120"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 64m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
+        fluentd-async: "true"
+        mode: non-blocking
+        tag: permissions-connector
+    volumes:
+      - type: bind
+        source: ./connect/permissions.json
+        target: /connect/permissions.json
+        read_only: true
+    labels:
+      setpiece.config-hash: c8db4a157f202b14ed2c47531c9b35cf59f63e8cf35be18acafcb147ca68470a
   sample:
     image: ${IMAGE_SAMPLE:?}
     restart: unless-stopped
@@ -66,6 +207,7 @@ services:
     environment:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: sample
+      OTEL_METRIC_EXPORT_INTERVAL: "15000"
       AUTH__ISSUER: http://edge-auth:8080
       AUTH__JWKS_URL: http://edge-auth:8080/.well-known/jwks.json
     healthcheck:
@@ -95,22 +237,33 @@ services:
         mode: non-blocking
         tag: sample
     depends_on:
+      edge-auth:
+        condition: service_healthy
+      permissions:
+        condition: service_healthy
       sample-connector:
         condition: service_completed_successfully
       sample-migrate:
         condition: service_completed_successfully
+    env_file:
+      - path: ./generated/fga.env
+        required: false
     secrets:
       - source: sample_app
         target: /run/secrets/chassis/db-password
       - source: svc-sample
         target: /run/secrets/chassis/kafka-password
+      - source: openfga-key
+        target: /run/secrets/chassis/openfga-key
+      - source: client-sample
+        target: /run/secrets/chassis/client-secret
     volumes:
       - type: bind
         source: ./platform/index.json
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: 580d2fd815e21c8baeb1eaa1ed5bb85349e24a7d6814de96d8297f5f6865e0ab
+      setpiece.config-hash: 5e34bc23e6d1ef88b01287fbe033c112881cbbdc476b371b47ca6ede38fc2656
   sample-migrate:
     image: ${IMAGE_SAMPLE:?}
     entrypoint:
@@ -189,7 +342,7 @@ services:
         target: /connect/sample.json
         read_only: true
     labels:
-      setpiece.config-hash: 3a9877c358194b87f2cb7b2c1f27a40730152bbeb1bfe4c73ecfae5b9f1c06ea
+      setpiece.config-hash: c926bcee5b7642abf17180bad5a1400ee8e3b3e5804834da1c232103cb8f1909
   sample-sink:
     image: ${IMAGE_SAMPLE_SINK:?}
     restart: unless-stopped
@@ -198,6 +351,7 @@ services:
     environment:
       OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
       OTEL_SERVICE_NAME: sample-sink
+      OTEL_METRIC_EXPORT_INTERVAL: "15000"
       AUTH__ISSUER: http://edge-auth:8080
       AUTH__JWKS_URL: http://edge-auth:8080/.well-known/jwks.json
     healthcheck:
@@ -242,7 +396,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: 580d2fd815e21c8baeb1eaa1ed5bb85349e24a7d6814de96d8297f5f6865e0ab
+      setpiece.config-hash: 5e34bc23e6d1ef88b01287fbe033c112881cbbdc476b371b47ca6ede38fc2656
   sample-sink-migrate:
     image: ${IMAGE_SAMPLE_SINK:?}
     entrypoint:
@@ -324,7 +478,7 @@ services:
       setpiece.config-hash: 87d53ebc170fe6579984f0c79792a794c253748e843a3b4ca0b9732b5049cee8
   kong:
     labels:
-      setpiece.config-hash: c7fda13cfa8f093ffaffa9d7f2351de3572f1d7fa9d24b44b25a40a4730d46e2
+      setpiece.config-hash: fed545841788b75b1f6c05087c7af3d3e2459c7ab4b86a49b840cf8db6d85c0f
     depends_on:
       sample:
         condition: service_healthy
@@ -362,6 +516,12 @@ services:
         tag: pg-init-services
     secrets:
       - postgres_password
+      - source: permissions_owner_scram
+        target: /run/secrets/pg-init/permissions_owner.scram
+      - source: permissions_app_scram
+        target: /run/secrets/pg-init/permissions_app.scram
+      - source: permissions_cdc_scram
+        target: /run/secrets/pg-init/permissions_cdc.scram
       - source: sample_owner_scram
         target: /run/secrets/pg-init/sample_owner.scram
       - source: sample_app_scram
@@ -380,9 +540,11 @@ services:
         target: /pg/init.sql
         read_only: true
     labels:
-      setpiece.config-hash: 94862f65dc2ebae59b54280c4c694647f8e8179e3b9cdb8e7280e0d48ba942f6
+      setpiece.config-hash: e6a7d560d4d64adf500b077c9956db7ffe70d61029c04abd47960252c4e729df
   kafka-init:
     secrets:
+      - source: svc-permissions
+        target: /run/secrets/svc-permissions
       - source: svc-sample
         target: /run/secrets/svc-sample
       - source: svc-sample-sink
@@ -393,14 +555,26 @@ services:
         target: /kafka/init.sh
         read_only: true
     labels:
-      setpiece.config-hash: f438aaffde39aa6e9811339be3869a8e39f91d496d3dbcacc2d9d2b879b0e49b
+      setpiece.config-hash: e03c2994c074f57d17100d6c06ebb829e5fb6f7e41b559c8573f585c5c5dff55
   connect:
     secrets:
+      - source: permissions_cdc
+        target: /run/secrets/permissions_cdc
       - source: sample_cdc
         target: /run/secrets/sample_cdc
       - source: sample_sink_cdc
         target: /run/secrets/sample_sink_cdc
 secrets:
+  permissions_owner:
+    file: ./secrets/permissions_owner
+  permissions_owner_scram:
+    file: ./secrets/permissions_owner.scram
+  permissions_app:
+    file: ./secrets/permissions_app
+  permissions_app_scram:
+    file: ./secrets/permissions_app.scram
+  permissions_cdc_scram:
+    file: ./secrets/permissions_cdc.scram
   sample_owner:
     file: ./secrets/sample_owner
   sample_owner_scram:
@@ -421,11 +595,19 @@ secrets:
     file: ./secrets/sample_sink_app.scram
   sample_sink_cdc_scram:
     file: ./secrets/sample_sink_cdc.scram
+  permissions_cdc:
+    file: ./secrets/permissions_cdc
   sample_cdc:
     file: ./secrets/sample_cdc
   sample_sink_cdc:
     file: ./secrets/sample_sink_cdc
+  svc-permissions:
+    file: ./secrets/svc-permissions
   svc-sample:
     file: ./secrets/svc-sample
   svc-sample-sink:
     file: ./secrets/svc-sample-sink
+  client-sample:
+    file: ./secrets/client-sample
+  openfga-key:
+    file: ./secrets/openfga_preshared_key

@@ -135,6 +135,9 @@ start_sample_test() {
     -e AUTH__ISSUER=http://edge-auth:8080 -e AUTH__JWKS_URL=http://edge-auth:8080/.well-known/jwks.json \
     -v "$PWD/secrets/sample_app:/run/secrets/chassis/db-password:ro" \
     -v "$PWD/secrets/svc-sample:/run/secrets/chassis/kafka-password:ro" \
+    -v "$PWD/secrets/openfga_preshared_key:/run/secrets/chassis/openfga-key:ro" \
+    -v "$PWD/secrets/client-sample:/run/secrets/chassis/client-secret:ro" \
+    --env-file generated/fga.env \
     -v "$PWD/platform/index.json:/etc/chassis/platform/index.json:ro" \
     -e OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318 -e OTEL_SERVICE_NAME=sample "$tag" >/dev/null
   for i in $(seq 1 45); do

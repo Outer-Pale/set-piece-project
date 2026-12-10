@@ -41,6 +41,8 @@ secrets:
     file: ./secrets/monitor_db_password
   openfga_config:
     file: ./secrets/openfga_config
+  openfga_preshared_key:
+    file: ./secrets/openfga_preshared_key
 
   keycloak_conf:
     file: ./secrets/keycloak_conf
@@ -209,6 +211,34 @@ services:
       timeout: 5s
       retries: 12
       start_period: 5s
+
+  # Plan 05-23/05-31: finds or creates the store "setpiece", writes the generated model and writes the store and model
+  # ids to generated/fga.env, which the services read. scripts/up runs it by name when fga/fga.mod exists (D-01);
+  # the profile keeps `up` from starting it.
+  fga-init:
+    image: ${IMAGE_INIT:?use scripts/compose}
+    labels:
+      setpiece.config-hash: ${FGA_INIT_HASH:?use scripts/compose}
+    logging: *fluent
+    networks: [services]
+    profiles: ["fga"]
+    entrypoint: ["/usr/local/bin/fga-init.sh"]
+    environment:
+      FGA_API_URL: http://openfga:8080
+    secrets:
+      - source: openfga_preshared_key
+        target: /run/secrets/openfga-key
+    volumes:
+      - ./fga:/fga:ro
+      - ./generated:/generated  # writable by uid 65532 (scripts/secrets-init)
+    tmpfs: [/tmp]
+    depends_on:
+      openfga:
+        condition: service_healthy
+    cap_drop: [ALL]
+    # cap_add: none
+    security_opt: [no-new-privileges:true]
+    restart: "no"
 
   kafka:
     image: apache/kafka@sha256:833b867a9585a141da455dc2b57431c65cbccb27f11c91f694444cca9f777e0f # apache/kafka:4.4.0

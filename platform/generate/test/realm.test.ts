@@ -57,11 +57,12 @@ describe('REQ-5.2 realm.test.json', () => {
     expect(orgs['nil-tenant'].attributes.tenant_id).toEqual(['00000000-0000-0000-0000-000000000000']);
     expect(orgs['two-tenant-ids'].attributes.tenant_id).toHaveLength(2);
     const names = testRealm.users.map((u: any) => u.username);
-    expect(names).toEqual(expect.arrayContaining(['test-dev', 'test-no-org', 'test-two-orgs']));
+    expect(names).toEqual(expect.arrayContaining(['test-dev', 'test-dev-2', 'test-no-org', 'test-two-orgs']));
     const memberOf = (u: string) => testRealm.organizations.filter((o: any) => (o.members ?? []).some((m: any) => m.username === u)).length;
     expect(memberOf('test-no-org')).toBe(0);
     expect(memberOf('test-two-orgs')).toBe(2);
     expect(memberOf('test-dev')).toBe(1);
+    expect(memberOf('test-dev-2')).toBe(1);
   });
 
   it('writes no literal password into either realm file', () => {

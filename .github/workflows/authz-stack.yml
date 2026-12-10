@@ -1,0 +1,124 @@
+name: authz-stack
+
+# Plan 05-31 (re-planned 8 Dec 2026 to run in Actions): Phase 5's exit check on Phase 1's real stack.
+# scripts/up --dev builds every service from this checkout and starts the whole platform, fga-init included, then
+# scripts/authz-check runs S1 and S2 through Kong, fga-init twice (D-30) and the D-24 redrive test. Its own workflow,
+# with a paths filter like edge.yml and stack-chain.yml, so the filter does not narrow the authz CI job.
+on:
+  pull_request:
+    paths:
+      - compose.*.yaml
+      - scripts/**
+      - services/**
+      - contracts/**
+      - fga/**
+      - connect/**
+      - kafka/**
+      - kong/**
+      - pg/**
+      - keycloak/**
+      - otel/**
+      - deploy/**
+      - platform/**
+      - pnpm-lock.yaml
+      - .github/workflows/authz-stack.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  stack-authz:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # 8443, as in the stack, edge and stack-chain workflows: a runner once had 443 in use already.
+      KONG_PUBLISH_PORT: "8443"
+      PUBLIC_URL: https://localhost:8443
+      EDGE_BASE_URL: https://localhost:8443
+      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          registry-url: https://npm.pkg.github.com
+          scope: "@outer-pale"
+      - name: Package token for scripts/build-local
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          install -d -m 700 ~/.config/setpiece
+          (umask 077; printf '%s' "$TOKEN" > ~/.config/setpiece/packages-token)
+      - name: Log in to GHCR for the signed init image
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      # platform/e2e (the authz tests) is in the workspace; platform/chain (the D-24 redrive test) has its own lock.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir platform/chain install --frozen-lockfile
+      - name: scripts/up --dev
+        id: up
+        run: scripts/up --dev
+      - name: Stack state and the fga-init ids
+        run: |
+          set -euo pipefail
+          set -a; . ./.env.dev; set +a
+          mkdir -p .work
+          {
+            scripts/compose ps -a
+            echo "== generated/fga.env (ids only)"
+            grep -E '^AUTHZ__(STORE|MODEL)_ID=' generated/fga.env
+            echo "== docker stats"
+            docker stats --no-stream
+          } | tee .work/stack-state.txt
+          cp generated/fga.env "$RUNNER_TEMP/fga.env.1"
+      - name: authz-check
+        run: |
+          set -euo pipefail
+          set -a; . ./.env.dev; set +a
+          scripts/authz-check 2>&1 | tee .work/authz-evidence.txt
+      - name: scripts/up --dev again keeps the store (D-30)
+        run: |
+          set -euo pipefail
+          scripts/up --dev
+          { echo "== generated/fga.env after a second scripts/up"; grep -E '^AUTHZ__(STORE|MODEL)_ID=' generated/fga.env; } | tee -a .work/authz-evidence.txt
+          if diff "$RUNNER_TEMP/fga.env.1" generated/fga.env; then
+            echo "PASS up-twice-same-store" | tee -a .work/authz-evidence.txt
+          else
+            echo "FAIL up-twice-same-store" | tee -a .work/authz-evidence.txt; exit 1
+          fi
+      - name: Container logs on failure
+        if: failure() && steps.up.outcome != 'skipped'
+        run: |
+          set -a; . ./.env.dev 2>/dev/null || true; set +a
+          mkdir -p .work
+          scripts/compose ps -a || true
+          scripts/compose logs --no-color --tail 200 > .work/stack-logs.txt 2>&1 || true
+          # The services log to the Collector, not to Docker: their lines are in Loki.
+          for svc in sample permissions edge-auth sample-sink; do
+            scripts/compose exec -T otel-lgtm curl -sS -G http://localhost:3100/loki/api/v1/query_range \
+              --data-urlencode "query={service_name=~\".+\"} |= \`\"service\":\"$svc\"\`" --data-urlencode limit=5000 --data-urlencode since=1h \
+              > ".work/$svc-loki.json" 2>&1 || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stack-authz-evidence
+          path: |
+            .work/stack-state.txt
+            .work/authz-evidence.txt
+            .work/stack-logs.txt
+            .work/*-loki.json
+          if-no-files-found: ignore
+          include-hidden-files: true
+      - name: Down
+        if: always()
+        run: |
+          set -a; . ./.env.dev 2>/dev/null || true; set +a
+          scripts/down

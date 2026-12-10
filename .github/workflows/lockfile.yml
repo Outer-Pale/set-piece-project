@@ -5,7 +5,7 @@ name: lockfile
 
 # workflow_dispatch only works once this file is on the default branch, so on a feature branch the run is
 # started by pushing a change to this file (the push trigger below; the commit it makes does not retrigger it).
-# Last started on this branch on 7 Dec 2026, moving the chassis to 0.1.11 (restarted after the 19:11 UTC Actions outage left the first run unstarted).
+# Last started on this branch on 8 Dec 2026, moving the chassis to 0.1.12 (request-duration and breaker-state metrics; Postgres restart without a crash).
 on:
   workflow_dispatch:
   push:

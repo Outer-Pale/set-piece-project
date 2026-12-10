@@ -52,7 +52,7 @@ Written as capabilities from the skeleton scenarios S1, S2, S5, S6 and S7 in `ep
 - [ ] **AUTHZ-02**: The creator of an example becomes its owner, and the grant still arrives through the outbox when the direct call fails (S2 E-5)
 - [ ] **AUTHZ-03**: A revoke is sent before the change it belongs to, a retried revoke is identical, and a revoke with a forged `If-Match` stores nothing (S2)
 - [ ] **AUTHZ-04**: Only the `permissions` service writes relationships (enforced by lint), and it refuses a grant on a type the caller doesn't own (S2 W-3; M0022)
-- [ ] **AUTHZ-05**: Grants and revokes racing on one relationship never leave a revoke undone (design-checkpoint §4.5b gate; blocked until OUT-5 accepts 4.5b or Harry waives it)
+- [ ] **AUTHZ-05**: Grants and revokes racing on one relationship never leave a revoke undone (design-checkpoint §4.5b gate). Waived by Harry 2026-12-07 for the skeleton; see `.planning/phases/05-permissions/HARRY-ACTIONS.md` Rulings
 
 ### Resilience (S5)
 
@@ -150,7 +150,7 @@ Filled by the roadmapper (1 Dec 2026, from ROADMAP.md).
 | AUTHZ-02 | Phase 5 | Pending |
 | AUTHZ-03 | Phase 5 | Pending |
 | AUTHZ-04 | Phase 5 | Pending |
-| AUTHZ-05 | Phase 5 | Pending (blocked: OUT-5 or waiver) |
+| AUTHZ-05 | Phase 5 | Waived |
 | RES-01 | Phase 6 | Pending |
 | RES-02 | Phase 6 | Pending |
 | RES-03 | Phase 6 | Pending |

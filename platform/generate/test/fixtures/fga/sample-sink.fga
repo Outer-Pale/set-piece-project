@@ -1,0 +1,7 @@
+module sample_sink
+
+type sample_sink_item
+  relations
+    define tenant: [tenant]
+    define owner: [user]
+    define can_read: owner

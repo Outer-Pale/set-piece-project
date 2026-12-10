@@ -44,22 +44,26 @@ export interface Running {
 }
 
 /** The real routes over real inputs on an ephemeral port, with a Keycloak-like key set. */
-export async function startEdgeAuth(): Promise<Running> {
+export async function startEdgeAuth(
+  extra: { calls?: Record<string, string[]>; clientSecrets?: ReadonlyMap<string, string>; now?: () => number } = {},
+): Promise<Running> {
   const keycloak = await startTestJwks({ alg: "RS256" });
   const s = scratch();
   const loaded = await loadInputs({ signingKeyPath: s.keyPath, tenantsFile: s.tenantsFile, clientsFile: s.clientsFile });
   if (!loaded.ok) throw new Error(loaded.errors.join("\n"));
-  const { signingKey, tenants, clients: table } = loaded.inputs;
+  const { signingKey, tenants } = loaded.inputs;
+  const table = extra.calls === undefined ? loaded.inputs.clients : { ...loaded.inputs.clients, calls: extra.calls };
   const lines: string[] = [];
   const app = await http({
     routes: createRoutes({
       publicJwk: signingKey.publicJwk,
+      ...(extra.clientSecrets === undefined ? {} : { clientSecrets: extra.clientSecrets }),
       deps: {
         keycloakJwks: createRemoteJWKSet(new URL(keycloak.url)),
         clients: table,
         tenants,
         signer: signingKey.signer,
-        clock: () => Date.now(),
+        clock: extra.now ?? (() => Date.now()),
         cfg: authorizeConfig({ keycloakIssuer: KEYCLOAK_ISSUER }),
       },
     }),

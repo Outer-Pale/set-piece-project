@@ -1,0 +1,113 @@
+name: resilience
+
+# Plan 06-14: Phase 6's S5 drill on Phase 1's real stack. scripts/up --dev builds every service from this checkout and
+# starts the whole platform, then scripts/failure-drill stops each dependency in turn and runs its check before, during and
+# after (platform/e2e/drill, plan 06-11). 06-12's trace test and 06-13's alert tests join this job. Its own workflow with a
+# paths filter, as authz-stack.yml and stack-chain.yml.
+on:
+  pull_request:
+    paths:
+      - compose.*.yaml
+      - scripts/**
+      - services/**
+      - contracts/**
+      - fga/**
+      - connect/**
+      - kafka/**
+      - kong/**
+      - pg/**
+      - keycloak/**
+      - otel/**
+      - grafana/**
+      - deploy/**
+      - platform/**
+      - pnpm-lock.yaml
+      - .github/workflows/resilience.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  resilience:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      # 8443, as in the stack, edge and stack-chain workflows: a runner once had 443 in use already.
+      KONG_PUBLISH_PORT: "8443"
+      PUBLIC_URL: https://localhost:8443
+      EDGE_BASE_URL: https://localhost:8443
+      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          registry-url: https://npm.pkg.github.com
+          scope: "@outer-pale"
+      - name: Package token for scripts/build-local
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          install -d -m 700 ~/.config/setpiece
+          (umask 077; printf '%s' "$TOKEN" > ~/.config/setpiece/packages-token)
+      - name: Log in to GHCR for the signed init image
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      # platform/e2e (the drill tests) is in the workspace.
+      - run: pnpm install --frozen-lockfile
+      - name: scripts/up --dev
+        id: up
+        run: scripts/up --dev
+      - name: failure-drill
+        run: |
+          set -euo pipefail
+          set -a; . ./.env.dev; set +a
+          mkdir -p .work
+          scripts/failure-drill 2>&1 | tee .work/drill-evidence.txt
+      # After the drill: the trace test (06-12), then the alert tests (06-13), which recreate Postgres last.
+      - name: trace and alert tests
+        if: always() && steps.up.outcome == 'success'
+        run: |
+          set -euo pipefail
+          set -a; . ./.env.dev; set +a
+          cd platform/e2e
+          export AUTHZ_TARGET=host COMPOSE="$GITHUB_WORKSPACE/scripts/compose"
+          # Two runs, so the trace test goes first whatever vitest's file order.
+          node_modules/.bin/vitest run --project resilience resilience/trace.test.ts 2>&1 | tee ../../.work/resilience-evidence.txt
+          node_modules/.bin/vitest run --project resilience resilience/alerts.test.ts 2>&1 | tee -a ../../.work/resilience-evidence.txt
+      - name: Container logs
+        if: always() && steps.up.outcome != 'skipped'
+        run: |
+          set -a; . ./.env.dev 2>/dev/null || true; set +a
+          mkdir -p .work
+          scripts/compose ps -a || true
+          scripts/compose logs --no-color --tail 200 > .work/stack-logs.txt 2>&1 || true
+          # The services log to the Collector, not to Docker: their lines are in Loki.
+          for svc in sample permissions edge-auth sample-sink; do
+            scripts/compose exec -T otel-lgtm curl -sS -G http://localhost:3100/loki/api/v1/query_range \
+              --data-urlencode "query={service_name=~\".+\"} |= \`\"service\":\"$svc\"\`" --data-urlencode limit=5000 --data-urlencode since=1h \
+              > ".work/$svc-loki.json" 2>&1 || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resilience-evidence
+          path: |
+            .work/drill-evidence.txt
+            .work/resilience-evidence.txt
+            .work/stack-logs.txt
+            .work/*-loki.json
+          if-no-files-found: ignore
+          include-hidden-files: true
+      - name: Down
+        if: always()
+        run: |
+          set -a; . ./.env.dev 2>/dev/null || true; set +a
+          scripts/down

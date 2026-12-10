@@ -1,0 +1,110 @@
+name: fga
+
+# Plan 05-23 (CONTEXT D-04, D-30; RESEARCH A3, A5, OQ-5): fga-init from the signed init image against a real OpenFGA, using the
+# real fga CLI in that image. It runs platform/chain/ci/compose.chain.yaml (a test-only stand-in for Phase 1's
+# compose.base.yaml) on the repository's own fga/ (the real fga.mod and service modules, plan 05-28), and fga-init writes
+# the git-ignored generated/fga.env as on the host. No chassis package is installed, so it needs only GITHUB_TOKEN to pull
+# the init image from GHCR.
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  fga:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - name: Pull the signed init image (IMAGE_INIT from platform/images/init/pin.env)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          set -a; . platform/images/init/pin.env; set +a
+          docker pull "$IMAGE_INIT"
+      # secrets-init.sh runs scripts/db-secrets.mjs, which imports the generator.
+      - run: pnpm --dir platform/generate install --frozen-lockfile
+      - name: Write the stand-in's secrets (git-ignored)
+        run: |
+          set -euo pipefail
+          bash platform/chain/ci/secrets-init.sh
+          mkdir -p generated
+          # fga-init runs as uid 65532 and writes generated/fga.env here.
+          chmod 0777 generated
+      - name: Bring up OpenFGA on its Postgres datastore
+        run: |
+          set -euo pipefail
+          platform/chain/ci/compose run --rm -T openfga-migrate
+          platform/chain/ci/compose up -d --wait openfga
+      - name: fga-init, first run
+        run: |
+          set -euo pipefail
+          platform/chain/ci/compose run --rm -T fga-init
+          cp generated/fga.env "$RUNNER_TEMP/fga.env.1"
+          echo "FGA-ENV-1 $(tr '\n' ' ' < "$RUNNER_TEMP/fga.env.1")"
+      - name: fga-init, second run reuses the store and the model
+        run: |
+          set -euo pipefail
+          platform/chain/ci/compose run --rm -T fga-init
+          cp generated/fga.env "$RUNNER_TEMP/fga.env.2"
+          echo "FGA-ENV-2 $(tr '\n' ' ' < "$RUNNER_TEMP/fga.env.2")"
+          cmp "$RUNNER_TEMP/fga.env.1" "$RUNNER_TEMP/fga.env.2"
+          echo "FGA-SAME-IDS ok"
+      - name: Exactly one store is named setpiece
+        run: |
+          set -euo pipefail
+          n=$(platform/chain/ci/compose run --rm -T --entrypoint bash fga-init -c '
+            curl -sS --fail-with-body -H "Authorization: Bearer $(cat /run/secrets/openfga-key)" "http://openfga:8080/stores?page_size=100" \
+              | jq "[.stores[] | select(.name == \"setpiece\")] | length"')
+          test "$n" = 1
+          echo "FGA-ONE-STORE ok"
+      # D-29, D-30: each service's model test against the platform's composed model (the real fga/fga.mod, base.fga and every
+      # module), with the pinned fga CLI from the init image. The CLI refuses `..` and absolute paths in an fga.mod, so the
+      # real fga/ tree is copied, unchanged, into one fresh directory next to the test file, whose model_file is set to it.
+      - name: fga model test for each service against fga/fga.mod
+        run: |
+          set -euo pipefail
+          set -a; . platform/images/init/pin.env; set +a
+          n=0
+          for t in services/*/src/authz/model.test.fga.yaml; do
+            svc=$(basename "$(dirname "$(dirname "$(dirname "$t")")")")
+            work=$(mktemp -d)
+            cp fga/fga.mod fga/base.fga "$work/"
+            cp -r fga/modules "$work/modules"
+            sed 's|^model_file:.*$|model_file: fga.mod|' "$t" > "$work/model.test.fga.yaml"
+            chmod -R a+rX "$work"
+            docker run --rm --entrypoint fga -v "$work:/t:ro" -w /t "$IMAGE_INIT" model test --tests /t/model.test.fga.yaml
+            echo "FGA-MODEL-TEST-OK $svc"
+            n=$((n + 1))
+          done
+          test "$n" -gt 0
+      - name: Diff the stored model against fga/model.json (on failure)
+        if: failure()
+        run: |
+          platform/chain/ci/compose run --rm -T --entrypoint bash fga-init -c '
+            k=$(cat /run/secrets/openfga-key); a="Authorization: Bearer $k"
+            s=$(curl -s -H "$a" http://openfga:8080/stores | jq -r ".stores[0].id")
+            curl -s -H "$a" "http://openfga:8080/stores/$s/authorization-models?page_size=1" | jq -S ".authorization_models[0] | {schema_version, type_definitions: (.type_definitions | sort_by(.type)), conditions: (.conditions // {})}" > /tmp/have.json
+            jq -S "{schema_version, type_definitions: (.type_definitions | sort_by(.type)), conditions: (.conditions // {})}" /w/fga/model.json > /tmp/want.json
+            diff /tmp/want.json /tmp/have.json || true'
+      - name: Container logs
+        if: failure()
+        run: platform/chain/ci/compose logs --no-color --tail 200
+      - name: Stop the stack
+        if: always()
+        run: platform/chain/ci/compose down -v

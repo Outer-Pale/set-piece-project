@@ -1,0 +1,10 @@
+module sample
+
+type sample_example
+  relations
+    define tenant: [tenant]
+    define owner: [user]
+    define viewer: [user]
+    define can_read: owner or viewer
+    define can_change: owner
+    define can_share: owner

@@ -6,6 +6,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { generate, readInputs } from '../main.ts';
 import { dbSecrets } from '../../../scripts/db-secrets.mjs';
 import { kafkaSecrets } from '../../../scripts/kafka-secrets.mjs';
+import { serviceSecrets } from '../../../scripts/service-secrets.mjs';
 
 // scripts/secrets-init writes the per-service secrets (db-secrets.mjs, kafka-secrets.mjs) before any container starts.
 // Phase 4's generated compose.services.yaml adds `<db>_cdc` for Connect and `svc-<name>` for kafka-init and the service.
@@ -32,6 +33,11 @@ function missingSecrets(name: string, declarations: { path: string; text: string
   const secrets = join(root, 'secrets');
   dbSecrets({ secrets, root });
   kafkaSecrets({ secrets, root });
+  serviceSecrets({ secrets, root });
+  // secrets-init also writes every entry of platform/secrets.base.yaml (certificates as <name>.crt and <name>.key).
+  for (const [k, kind] of Object.entries((parse(readFileSync(join(repoRoot, 'platform/secrets.base.yaml'), 'utf8')) as { secrets: Record<string, string> }).secrets)) {
+    for (const f of kind === 'certificate' ? [`${k}.crt`, `${k}.key`] : [k]) writeFileSync(join(secrets, f), '');
+  }
   const doc = parse(files.get('compose.services.yaml')!) as { secrets?: Record<string, { file?: string }> };
   return Object.entries(doc.secrets ?? {})
     .map(([, v]) => v.file)

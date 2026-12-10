@@ -176,7 +176,8 @@ export function buildTestRealm(tenants: Tenants): Record<string, unknown> {
     },
   ];
   const members: Record<string, string[]> = {
-    [devAlias]: ['test-dev', 'test-two-orgs'],
+    // test-dev-2 is the second person of the dev tenant, for the host authz tests (plan 05-30: anne and bob).
+    [devAlias]: ['test-dev', 'test-dev-2', 'test-two-orgs'],
     'unknown-tenant': ['test-unknown', 'test-two-orgs'],
     'nil-tenant': ['test-nil'],
     'two-tenant-ids': ['test-two-ids'],
@@ -186,7 +187,7 @@ export function buildTestRealm(tenants: Tenants): Record<string, unknown> {
     ...(members[o.alias] ? { members: members[o.alias]!.map((username) => ({ username })) } : {}),
   }));
 
-  const userNames = ['test-dev', 'test-unknown', 'test-nil', 'test-two-ids', 'test-no-org', 'test-two-orgs'];
+  const userNames = ['test-dev', 'test-dev-2', 'test-unknown', 'test-nil', 'test-two-ids', 'test-no-org', 'test-two-orgs'];
   const users = userNames.map((username) => ({
     username,
     enabled: true,

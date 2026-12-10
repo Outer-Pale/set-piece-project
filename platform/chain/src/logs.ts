@@ -18,19 +18,26 @@ export interface LogQuery {
   since: number;
 }
 
-/** The log lines of `service` containing `code` since the given time. Empty when there are none; throws when Loki cannot be asked. */
-export function findLogLines(q: LogQuery): string[] {
+/** The Loki entries ([nanosecond timestamp, line]) of `service` containing `code` from `startMs` on. */
+function lokiEntries(q: LogQuery, startMs: number): [string, string][] {
   const container = env('CHAIN_LOGS_CONTAINER', 'otel-lgtm');
   const url = env('CHAIN_LOGS_URL', 'http://localhost:3100');
   const r = compose([
     'exec', '-T', container, 'curl', '-sS', '-G', `${url}/loki/api/v1/query_range`,
     '--data-urlencode', `query=${selector(q.service)} |= "${q.code}"`,
-    '--data-urlencode', `start=${q.since}000000`,
+    // Loki stores these lines at whole seconds (the fluentd driver's time), so a line from the same second as `startMs`
+    // sorts before it: start at the second.
+    '--data-urlencode', `start=${Math.floor(startMs / 1000) * 1000}000000`,
     '--data-urlencode', 'limit=100',
   ]);
   if (r.status !== 0) throw new Error(`Loki query failed (${r.status}): ${r.stderr.trim().slice(-300)}`);
   const body = JSON.parse(r.stdout) as { data?: { result?: { values: [string, string][] }[] } };
-  return (body.data?.result ?? []).flatMap((s) => s.values.map((v) => v[1]));
+  return (body.data?.result ?? []).flatMap((s) => s.values);
+}
+
+/** The log lines of `service` containing `code` since the given time. Empty when there are none; throws when Loki cannot be asked. */
+export function findLogLines(q: LogQuery): string[] {
+  return lokiEntries(q, q.since).map((v) => v[1]);
 }
 
 /** Waits for a log line with the code; logs reach Loki after a delay (Collector batching), so this polls. */
@@ -42,5 +49,10 @@ export async function waitForLogCode(q: LogQuery, timeoutMs = 90_000): Promise<s
     if (last.length > 0) return last;
     await sleep(2000);
   }
-  throw new Error(`no ${q.service} log line with ${q.code} within ${timeoutMs} ms`);
+  // What Loki holds for the code over the last hour, so a failure says whether the line is late, early or missing.
+  const seen = lokiEntries(q, Date.now() - 3_600_000).map(([ns]) => new Date(Number(BigInt(ns) / 1_000_000n)).toISOString());
+  throw new Error(
+    `no ${q.service} log line with ${q.code} within ${timeoutMs} ms (since ${new Date(q.since).toISOString()}; ` +
+      `Loki now holds ${seen.length} such line(s) over the last hour${seen.length > 0 ? `, at ${seen.join(', ')}` : ''})`,
+  );
 }

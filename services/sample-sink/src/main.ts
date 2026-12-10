@@ -3,7 +3,7 @@ import { createIdempotencyStore } from "@outer-pale/chassis-db";
 import { startEvents } from "@outer-pale/chassis-events";
 import { http, routeMeta } from "@outer-pale/chassis-http";
 import { Config } from "./config.ts";
-import { forEvents, openDb, readDbPassword } from "./db.ts";
+import { openDb, readDbPassword } from "./db.ts";
 import { ev } from "./events/example.ts";
 import { routes } from "./routes/index.ts";
 import { subscriptionsFor } from "./subscriptions.ts";
@@ -33,5 +33,5 @@ const loopLogger = {
   warn: (message: string, fields?: Record<string, unknown>) => logger.warn(fields ?? {}, message),
   error: (message: string, fields?: Record<string, unknown>) => logger.error(fields ?? {}, message),
 };
-startEvents({ service: "sample-sink", db: forEvents(db), lifecycle, subscriptions: subscriptionsFor(platformIndex()), logger: loopLogger, reportLogger: logger });
+startEvents({ service: "sample-sink", db, lifecycle, subscriptions: subscriptionsFor(platformIndex()), logger: loopLogger, reportLogger: logger });
 await app.listen({ port: 8080, host: "0.0.0.0" });

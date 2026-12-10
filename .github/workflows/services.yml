@@ -37,14 +37,16 @@ jobs:
           set -euo pipefail
           pnpm -r ls --depth -1
           for p in tsconfig eslint-config core http db events authz testing; do
-            npm view "@outer-pale/chassis-$p@0.1.11" version --registry=https://npm.pkg.github.com
+            npm view "@outer-pale/chassis-$p@0.1.12" version --registry=https://npm.pkg.github.com
           done
-      - name: The workspace's chassis packages are in the lockfile at 0.1.11
+      - name: The workspace's chassis packages are in the lockfile at 0.1.12
         run: |
-          for p in tsconfig eslint-config core http db events testing; do
-            grep -F "@outer-pale/chassis-$p@0.1.11" pnpm-lock.yaml >/dev/null \
-              || { echo "::error::@outer-pale/chassis-$p@0.1.11 is not in pnpm-lock.yaml"; exit 1; }
+          for p in tsconfig eslint-config core http db events authz testing; do
+            grep -F "@outer-pale/chassis-$p@0.1.12" pnpm-lock.yaml >/dev/null \
+              || { echo "::error::@outer-pale/chassis-$p@0.1.12 is not in pnpm-lock.yaml"; exit 1; }
           done
+      - name: contracts/permissions carries the wire schemas of the installed chassis-authz (D-16, P-12)
+        run: node scripts/authz-contract-check.mjs
       - run: pnpm exec turbo run build --dry-run
       - name: The old permissions contract name is gone (REQ-2.11)
         run: |
@@ -153,6 +155,9 @@ jobs:
           sudo mkdir -p /run/secrets/chassis
           printf 'test-password' | sudo tee /run/secrets/chassis/db-password >/dev/null
           printf 'test-password' | sudo tee /run/secrets/chassis/kafka-password >/dev/null
+          # Phase 5: sample reads its OpenFGA preshared key and its edge-auth client secret at start.
+          printf 'test-password' | sudo tee /run/secrets/chassis/openfga-key >/dev/null
+          printf 'test-password' | sudo tee /run/secrets/chassis/client-secret >/dev/null
           pnpm --filter platform-e2e test
 
   kysely-types:

@@ -27,7 +27,10 @@ describe('golden', () => {
     expect(buildKong(sample())).toBe(readFileSync(join(here, 'golden/kong.yaml'), 'utf8'));
   });
   it('clients.json for the sample fixture matches the golden file', () => {
-    expect(buildClients(sample())).toBe(readFileSync(join(here, 'golden/clients.json'), 'utf8'));
+    const permissionsText = readFileSync(join(here, 'fixtures/declarations/permissions.json'), 'utf8');
+    const callsSample = sampleText.replace('"calls": []', '"calls": ["permissions"]');
+    const d = loadDeclarations([{ path: 'sample.json', text: callsSample }, { path: 'permissions.json', text: permissionsText }]);
+    expect(buildClients(d)).toBe(readFileSync(join(here, 'golden/clients.json'), 'utf8'));
   });
 });
 
@@ -60,7 +63,7 @@ describe('the sample route', () => {
     expect(hc.active.unhealthy).toEqual({
       interval: 5, http_failures: 2, http_statuses: [500, 502, 503], tcp_failures: 2, timeouts: 2,
     });
-    expect(hc.passive.unhealthy).toEqual({ http_failures: 3, tcp_failures: 2, timeouts: 2 });
+    expect(hc.passive.unhealthy).toEqual({ http_failures: 3, http_statuses: [500, 502], tcp_failures: 2, timeouts: 2 });
     expect(doc.upstreams[0].targets).toEqual([{ target: 'sample:8080' }]);
   });
   it('runs the five plugins, with local rate limiting', () => {
@@ -112,7 +115,7 @@ describe('route selection and grouping', () => {
     const doc = parse(buildKong([]));
     expect(Object.keys(doc)).toEqual(['_format_version', 'services']);
     expect(doc.services.map((x: any) => x.name)).toEqual(['keycloak']);
-    expect(JSON.parse(buildClients([]))).toEqual({ routes: {}, schemaVersion: 1 });
+    expect(JSON.parse(buildClients([]))).toEqual({ calls: {}, routes: {}, schemaVersion: 1 });
   });
   it('refuses two services declaring the same route', () => {
     const other = sampleText.replace('"name": "sample"', '"name": "other"');

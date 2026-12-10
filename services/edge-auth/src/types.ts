@@ -17,6 +17,8 @@ export interface ClientRoute {
 
 export interface Clients {
   routes: Record<string, ClientRoute>;
+  /** Per calling service, the audiences it may ask service tokens for (05-20 enforces it). */
+  calls?: Record<string, string[]>;
   schemaVersion: number;
 }
 
@@ -68,3 +70,28 @@ export interface Refusal {
 }
 
 export type AuthorizeResult = ({ ok: true } & Ok) | ({ ok: false } & Refusal);
+
+/** What `POST /v1/service-tokens` is given: the Basic header, the body, and the caller's address. */
+export interface ServiceTokenInput {
+  authorization: string | undefined;
+  audience: string;
+  tenant: string;
+  remote: string;
+}
+
+/** Counts failed attempts per source (RESEARCH Pitfall 12). */
+export interface Throttle {
+  /** Seconds to wait when the source is over the limit, else 0. */
+  retryAfter(remote: string, nowMs: number): number;
+  fail(remote: string, nowMs: number): void;
+}
+
+export interface ServiceTokenDeps extends Deps {
+  /** Service name to client secret, loaded at start-up. */
+  clientSecrets: ReadonlyMap<string, string>;
+  throttle: Throttle;
+}
+
+export type ServiceTokenResult =
+  | { ok: true; token: string; expiresIn: number; claims: { jti: string; sub: string } }
+  | ({ ok: false } & Refusal & { retryAfterS?: number });

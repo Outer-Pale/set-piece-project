@@ -19,6 +19,8 @@ KEYCLOAK_INIT_CHECK_HASH keycloak/init deploy/tenants.yaml
 OTEL_COLLECTOR_HASH otel/collector.yaml
 OTEL_HOSTMETRICS_HASH otel/hostmetrics.yaml
 OTEL_LGTM_HASH grafana/alerting/setpiece.yaml grafana/dashboards/provider.yaml grafana/dashboards/services.json grafana/prometheus/prometheus.yaml grafana/prometheus/rules.yaml
+FGA_INIT_HASH fga
+OTEL_LGTM_HASH grafana/alerting/setpiece.yaml grafana/dashboards/provider.yaml grafana/dashboards/services.json grafana/prometheus/prometheus.yaml grafana/prometheus/rules.yaml
 '
 while read -r _var _paths; do
   [ -n "$_var" ] || continue
@@ -26,6 +28,12 @@ while read -r _var _paths; do
   export "$_var=$(cd "$_compose_root" && find $_paths -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -c1-64)"
 done <<< "$_compose_hashes"
 unset _var _paths _compose_hashes
+
+# The signed init image fga-init and the connector containers run (plans 04-04, 05-18), from its pin unless set.
+if [ -z "${IMAGE_INIT:-}" ] && [ -f "$_compose_root/platform/images/init/pin.env" ]; then
+  IMAGE_INIT=$(sed -n 's/^IMAGE_INIT=//p' "$_compose_root/platform/images/init/pin.env")
+  export IMAGE_INIT
+fi
 
 if [[ "${BASH_SOURCE[0]}" != "$0" ]]; then
   unset _compose_root

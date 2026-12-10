@@ -1,0 +1,15 @@
+{
+  "name": "@outer-pale/permissions-contract",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The contract of permissions: its declarations, generated and committed.",
+  "type": "module",
+  "files": [
+    "declarations.json",
+    "schemas",
+    "bodies"
+  ],
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com"
+  }
+}

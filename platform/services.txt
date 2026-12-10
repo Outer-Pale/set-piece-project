@@ -9,6 +9,7 @@ otel-collector-health
 otel-hostmetrics
 otel-hostmetrics-health
 otel-lgtm
+permissions
 postgres
 sample
 sample-sink

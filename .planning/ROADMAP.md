@@ -322,7 +322,91 @@ Plans:
   3. A revoke is sent before its change, a failed revoke fails the request, a retried revoke is identical, and a revoke with a forged `If-Match` gets 412 and stores nothing.
   4. A relationship write outside `permissions` fails lint, and `permissions` refuses a grant on a type the caller does not own.
   5. `sample`'s calls to `permissions` go through a breaker that is on by default with stated starting thresholds (finding S-1: opens at 50% failures over at least 20 calls in 10 s, stays open 5 s); and, once OUT-5 or a waiver allows, racing grants and revokes never leave a revoke undone.
-**Plans**: TBD
+**Plans**: 37 plans (23 waves; chassis and Setpiece tracks in parallel until the 0.1.7 release in wave 8; wave 17 runs authz-check on Phase 1's stack in Actions (re-planned 8 Dec 2026); Harry's stop is the D-11, D-17 and D-30 confirmations in wave 18 (AUTHZ-05 waived 7 Dec 2026); the phase ships as one draft Setpiece PR in wave 19; plans 05-34 to 05-37 are canceled (AUTHZ-05 waived); the Setpiece `services` and `authz` proofs stay pending while Phase 2's D-13 grant is missing; Linear sub-issues: plan 05-NN is OUT-(290+NN), OUT-291 to OUT-327)
+
+Plans:
+**Wave 1**
+- [ ] 05-01-PLAN.md — (wave 1) outsideTransaction records retry and redrive like any other (closing Phase 4's OUTSIDE_NOT_RETRIABLE gap)
+- [ ] 05-02-PLAN.md — (wave 1) Declarations gain calls, the authz block and acceptsOnBehalfOf; defineService merges an authz registration
+- [ ] 05-03-PLAN.md — (wave 1) chassis-testing gains an OpenFGA container and a fake OpenFGA
+- [ ] 05-04-PLAN.md — (wave 1) Lint: no OpenFGA SDK, no relationship writes outside permissions, no role checks
+- [ ] 05-18-PLAN.md — (wave 1) fga-init in the platform init image, with the fga CLI, and Harry's list seeded
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 05-05-PLAN.md — (wave 2) chassis-events entries accept a typed database, so the forEvents cast can go
+- [ ] 05-06-PLAN.md — (wave 2) The outbound client, part 1: one pool and one S-1 breaker per target
+- [ ] 05-07-PLAN.md — (wave 2) chassis-http enforces the declared caller kind and reads onBehalfOf on permissions' routes only
+- [ ] 05-19-PLAN.md — (wave 2) The calls part of clients.json, the vendored schema, and the acceptsOnBehalfOf refusal
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 05-08-PLAN.md — (wave 3) The outbound client, part 2: settings with fixed target keys, retries with a 10% budget, bulkhead, timeouts, and the service-token source
+- [ ] 05-09-PLAN.md — (wave 3) The actor on a call made for a person, and refusals that are final in message handlers
+- [ ] 05-20-PLAN.md — (wave 3) edge-auth mints service-context tokens, and secrets-init gets a client secret per service
+- [ ] 05-21-PLAN.md — (wave 3) The generator writes fga/fga.mod and fga/model.json, and the base module lands in fga/
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 05-10-PLAN.md — (wave 4) chassis-authz, part 1: can, allowed and which over plain HTTP, fail closed
+- [ ] 05-22-PLAN.md — (wave 4) ownedTypes and the permissions sender cross-check in platform/index.json, and the Compose mounts for authz
+- [ ] 05-23-PLAN.md — (wave 4) In CI, fga-init runs twice against a real OpenFGA and the real fga CLI composes the generated model
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 05-11-PLAN.md — (wave 5) chassis-authz, part 2: the refusal audit, once per actor, action and object per minute
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 05-12-PLAN.md — (wave 6) conformance() grows the authz checks the chassis can prove alone
+- [ ] 05-13-PLAN.md — (wave 6) chassis-authz, part 3: trx.grant writes the grant command and makes the direct call after commit
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 05-14-PLAN.md — (wave 7) chassis-authz, part 4: the revoke before the change, and the write entry point for permissions
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 05-15-PLAN.md — (wave 8) Release chassis 0.1.7 with the Phase 5 packages
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 05-16-PLAN.md — (wave 9) Service template v5, part 1: authz registration, the owner grant on create, the check on read, and no forEvents cast
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 05-17-PLAN.md — (wave 10) Service template v5, part 2: the model test, share and unshare, and the authz conformance checks
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 05-24-PLAN.md — (wave 11) The permissions service from template v5: its database, its events, its contract and the D-16 check
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 05-25-PLAN.md — (wave 12) permissions' write path: the direct routes, the ownership refusal, the versioned store and the apply after commit
+- [ ] 05-26-PLAN.md — (wave 12) sample on template v5 and chassis 0.1.7, sample-sink on 0.1.7, and the generated platform files
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 05-27-PLAN.md — (wave 13) permissions' cmd.permissions subscriber: the outbox path of the grant
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [ ] 05-28-PLAN.md — (wave 14) The CI authz job, part 1: the creator owns, a lost grant arrives through the outbox, cross-tenant is denied, refusals are audited once a minute
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [ ] 05-29-PLAN.md — (wave 15) The CI authz job, part 2: revokes, OpenFGA down, the breaker, and a foreign type
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [ ] 05-30-PLAN.md — (wave 16) The host check script for Phase 5, linted in CI
+
+**Wave 17** *(blocked on Wave 16 completion)*
+- [ ] 05-31-PLAN.md — (wave 17) Stack run: S1 and S2 through Kong on Phase 1's stack in GitHub Actions, and the Phase 5 exit evidence
+
+**Wave 18** *(blocked on Wave 17 completion)*
+- [ ] 05-32-PLAN.md — (wave 18) Harry's list completed, his AUTHZ-05 ruling, and his confirmation of the one-way names
+
+**Wave 19** *(blocked on Wave 18 completion)*
+- [ ] 05-33-PLAN.md — (wave 19) Ship Phase 5: jit:run, the CLAUDE.md proposal, and the one draft PR for OUT-198
+
+**Wave 20** *(blocked on Wave 19 completion)*
+- [ ] 05-34-PLAN.md — (wave 20) [BLOCKED on AUTHZ-05] chassis-db: db.tx on a session connection, and commit with an audit on the given connection
+
+**Wave 21** *(blocked on Wave 20 completion)*
+- [ ] 05-35-PLAN.md — (wave 21) [BLOCKED on AUTHZ-05] Release chassis 0.1.8 with the session seam
+
+**Wave 22** *(blocked on Wave 21 completion)*
+- [ ] 05-36-PLAN.md — (wave 22) [BLOCKED on AUTHZ-05] The §4.5b lock in permissions: lock pool, store on the lock connection, converge, lock check
+
+**Wave 23** *(blocked on Wave 22 completion)*
+- [ ] 05-37-PLAN.md — (wave 23) [BLOCKED on AUTHZ-05] The §4.5b gate in the CI authz job
 
 ### Phase 6: Failure behaviour and alerts
 **Goal**: When a dependency fails while services run, the platform behaves as S5 states, and Harry can see it: traces and per-service metrics in Grafana, and alerts firing from committed rule files.
@@ -365,8 +449,8 @@ Plans:
 | 2. A person reaches a chassis service through the edge | 31/31 | Complete (gate G2 passed 8 Dec 2026) | 2026-12-08 |
 | 3. Tenant-scoped data | 0/22 | Not started | - |
 | 4. Events through the outbox | 37/37 | Complete (gate G3 passed 8 Dec 2026) | 2026-12-08 |
-| 5. Permissions | 0/TBD | Not started | - |
-| 6. Failure behaviour and alerts | 0/TBD | Not started | - |
+| 5. Permissions | 33/33 | In review (all plans done; 05-34 to 05-37 canceled) | - |
+| 6. Failure behaviour and alerts | 17/17 | Complete (breaker values and thresholds kept, 9 Dec 2026) | 2026-12-09 |
 | 7. Release, deploy and upgrade | 0/TBD | Not started | - |
 
 ## After the skeleton (not in this milestone)

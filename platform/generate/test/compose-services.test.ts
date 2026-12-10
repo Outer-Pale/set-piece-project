@@ -167,3 +167,59 @@ describe('pg-init-services and the migrate containers', () => {
     expect(d.secrets).toBeUndefined();
   });
 });
+
+describe('authz mounts (D-28, D-30, Pitfall 8)', () => {
+  const variant = (name: string, mutate: (d: Record<string, any>) => void) => {
+    const d = JSON.parse(readFileSync(join(here, 'fixtures/compose-db/sample.json'), 'utf8'));
+    d.service.name = name;
+    d.http.routes = d.http.routes.map((r: { path: string }) => ({ ...r, path: r.path.replace('/v1/', `/v1/${name}/`) }));
+    mutate(d);
+    return { path: `${name}.json`, text: JSON.stringify(d) };
+  };
+  const authz = { model: 'src/authz/model.fga', relations: [] };
+  const decls = loadDeclarations([
+    fixture('edge-auth'),
+    variant('permissions', (d) => {
+      d.uses = ['openfga'];
+    }),
+    variant('sample', (d) => {
+      d.authz = authz;
+      d.calls = ['permissions'];
+      d.uses = ['openfga'];
+    }),
+    variant('plain', () => {}),
+  ]);
+  const doc = parse(buildCompose(decls, read({ 'connect/plain.json': '{}\n', 'connect/permissions.json': '{}\n' })));
+  const svc = doc.services;
+  const env = [{ path: './generated/fga.env', required: false }];
+
+  it('compose-fga-env: sample (authz) and permissions have env_file with required: false', () => {
+    expect(svc.sample.env_file).toEqual(env);
+    expect(svc.permissions.env_file).toEqual(env);
+    expect(svc.plain.env_file).toBeUndefined();
+  });
+  it('compose-openfga-key: both mount openfga-key at /run/secrets/chassis/openfga-key', () => {
+    const m = { source: 'openfga-key', target: '/run/secrets/chassis/openfga-key' };
+    expect(svc.sample.secrets).toContainEqual(m);
+    expect(svc.permissions.secrets).toContainEqual(m);
+    expect(svc.plain.secrets).not.toContainEqual(m);
+  });
+  it('compose-own-client-secret: sample mounts only client-sample, at /run/secrets/chassis/client-secret', () => {
+    const clients = (n: string) => (svc[n].secrets as { source: string }[]).filter((s) => s.source.startsWith('client-'));
+    expect(clients('sample')).toEqual([{ source: 'client-sample', target: '/run/secrets/chassis/client-secret' }]);
+    expect(clients('permissions')).toEqual([]);
+    expect(clients('plain')).toEqual([]);
+  });
+  it('compose-edge-auth-all-clients: edge-auth mounts client-sample under /run/secrets/chassis/clients/', () => {
+    expect(svc['edge-auth'].secrets).toContainEqual({ source: 'client-sample', target: '/run/secrets/chassis/clients/sample' });
+    expect((svc['edge-auth'].secrets as { source: string }[]).filter((s) => s.source.startsWith('client-'))).toHaveLength(1);
+  });
+  it('compose-no-openfga-depends-on: no depends_on names openfga', () => {
+    for (const n of Object.keys(svc)) expect(Object.keys(svc[n].depends_on ?? {})).not.toContain('openfga');
+  });
+  it('compose-top-level-secrets: client-<svc> and openfga-key are files under ./secrets/', () => {
+    expect(doc.secrets['client-sample']).toEqual({ file: './secrets/client-sample' });
+    expect(doc.secrets['openfga-key']).toEqual({ file: './secrets/openfga_preshared_key' });
+    expect(doc.secrets['client-plain']).toBeUndefined();
+  });
+});

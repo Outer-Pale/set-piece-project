@@ -1,4 +1,4 @@
-import { chmodSync, cpSync, mkdtempSync, mkdirSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, mkdtempSync, mkdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -15,9 +15,16 @@ function scratch(): void {
   mkdirSync(join(root, 'deploy'), { recursive: true });
   cpSync(join(repoRoot, 'deploy/tenants.yaml'), join(root, 'deploy/tenants.yaml'));
   cpSync(join(import.meta.dirname, 'fixtures/compose.base.fixture.yaml'), join(root, 'compose.base.yaml'));
-  for (const svc of ['sample', 'sample-sink']) {
+  mkdirSync(join(root, 'fga'), { recursive: true });
+  cpSync(join(repoRoot, 'fga/base.fga'), join(root, 'fga/base.fga'));
+  for (const svc of ['sample', 'sample-sink', 'permissions']) {
     mkdirSync(join(root, 'contracts', svc), { recursive: true });
     cpSync(join(repoRoot, 'contracts', svc, 'declarations.json'), join(root, 'contracts', svc, 'declarations.json'));
+    const model = join('services', svc, 'src/authz/model.fga');
+    if (existsSync(join(repoRoot, model))) {
+      mkdirSync(join(root, model, '..'), { recursive: true });
+      cpSync(join(repoRoot, model), join(root, model));
+    }
   }
 }
 

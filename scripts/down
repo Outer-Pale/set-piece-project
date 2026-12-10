@@ -8,5 +8,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 files=(-f compose.base.yaml)
 # The generated services file needs built images, so it is used only when IMAGE_EDGE_AUTH names one.
 [ -f compose.services.yaml ] && [ -n "${IMAGE_EDGE_AUTH:-}" ] && files+=(-f compose.services.yaml)
-files+=(-f spike/compose.spike.yaml)
+# The test overlay's edge-auth stub and the generated edge-auth cannot be loaded together (newer Compose refuses the
+# merged security_opt), and the overlay declares no volumes, so --remove-orphans removes its containers either way.
+[ "${#files[@]}" -gt 2 ] || files+=(-f spike/compose.spike.yaml)
 docker compose "${files[@]}" down --volumes --remove-orphans

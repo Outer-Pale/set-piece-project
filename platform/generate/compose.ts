@@ -24,6 +24,15 @@ const OTLP_ENDPOINT = 'http://otel-collector:4318';
 // Same address as compose.base.yaml's x-logging, so FLUENT_PORT moves every service's logs together.
 const FLUENTD_ADDRESS = 'tcp://127.0.0.1:${FLUENT_PORT:-24224}';
 
+/** D-28, D-30: OpenFGA's preshared key, the per-service client secrets, and the ids fga-init writes (design-checkpoint 4.10). */
+export const OPENFGA_KEY_SECRET = 'openfga-key';
+/** Phase 1's preshared key file, written by scripts/secrets-init (platform/secrets.base.yaml). */
+const OPENFGA_PRESHARED_KEY_FILE = 'openfga_preshared_key';
+export const FGA_ENV_FILE = './generated/fga.env';
+const clientSecret = (service: string): string => `client-${service}`;
+/** The services that read fga.env and the key: those declaring `authz`, and `permissions`, which writes the relationships. */
+const usesOpenFga = (d: Declarations): boolean => d.authz !== undefined || d.service.name === 'permissions';
+
 export const HASH_LABEL = 'setpiece.config-hash';
 
 /** D-06: one path in every container; Compose maps a different file to it in the service and in `<svc>-migrate`. */
@@ -167,11 +176,18 @@ function connectOverride(declarations: Declarations[]): Record<string, unknown> 
   };
 }
 
-function entry(d: Declarations, extra: PlatformService | undefined, readFile: (path: string) => string): Record<string, unknown> {
+function entry(
+  d: Declarations,
+  extra: PlatformService | undefined,
+  readFile: (path: string) => string,
+  callers: string[],
+): Record<string, unknown> {
   const name = d.service.name;
   const environment: Record<string, string> = {
     OTEL_EXPORTER_OTLP_ENDPOINT: OTLP_ENDPOINT,
     OTEL_SERVICE_NAME: name,
+    // 06-07: the SDK's default is 60 s; 15 s puts a breaker or lag point in Grafana well inside each alert's `for`.
+    OTEL_METRIC_EXPORT_INTERVAL: '15000',
   };
   if (name === EDGE_AUTH.service) {
     environment.EDGE_AUTH_ISSUER = EDGE_AUTH.issuer;
@@ -197,7 +213,8 @@ function entry(d: Declarations, extra: PlatformService | undefined, readFile: (p
     ...hardening('256m'),
     logging: logging(name),
   };
-  const dependsOn: Record<string, unknown> = Object.fromEntries([...d.uses].sort().map((u) => [u, { condition: 'service_healthy' }]));
+  // Pitfall 8: openfga is never a start dependency; an unreachable OpenFGA makes checks fail closed at run time (D-28).
+  const dependsOn: Record<string, unknown> = Object.fromEntries([...d.uses].filter((u) => u !== 'openfga').sort().map((u) => [u, { condition: 'service_healthy' }]));
   const secrets: { source: string; target: string }[] = [...new Set([...d.secrets, ...(extra?.secrets ?? [])])]
     .sort()
     .map((s) => ({ source: s, target: `${SECRET_DIR}/${s}` }));
@@ -211,6 +228,16 @@ function entry(d: Declarations, extra: PlatformService | undefined, readFile: (p
   if (d.events && d.events.subscriptions.length > 0) {
     // D-28: the service's own Kafka password, at the one path chassis-events reads.
     secrets.push({ source: kafkaUser(name), target: `${SECRET_DIR}/kafka-password` });
+  }
+  if (usesOpenFga(d)) {
+    // required: false, so `docker compose config` works on a clean checkout before fga-init has written the file (R3-2).
+    out.env_file = [{ path: FGA_ENV_FILE, required: false }];
+    secrets.push({ source: OPENFGA_KEY_SECRET, target: `${SECRET_DIR}/${OPENFGA_KEY_SECRET}` });
+  }
+  // D-28: a service that declares calls holds only its own client secret; edge-auth holds all of them.
+  if (d.calls.length > 0) secrets.push({ source: clientSecret(name), target: `${SECRET_DIR}/client-secret` });
+  if (name === EDGE_AUTH.service) {
+    for (const c of callers) secrets.push({ source: clientSecret(c), target: `${SECRET_DIR}/clients/${c}` });
   }
   if (secrets.length > 0) out.secrets = secrets;
   if (extra?.networks) out.networks = extra.networks;
@@ -235,7 +262,7 @@ export function buildCompose(
     throw new Error(`edge-auth does not declare "${EDGE_AUTH.jwksRoute}", the route every service's JWKS URL points at`);
   }
   // D-10: a declared secret may not share a generated database secret's name, or it would mount that password.
-  const reserved = new Set<string>([PG_SUPERUSER_SECRET]);
+  const reserved = new Set<string>([PG_SUPERUSER_SECRET, OPENFGA_KEY_SECRET, ...declarations.map((d) => clientSecret(d.service.name))]);
   for (const d of declarations) {
     if (!d.database) continue;
     for (const r of DB_ROLES) {
@@ -252,8 +279,9 @@ export function buildCompose(
     }
   }
   const services: Record<string, unknown> = {};
+  const callers = declarations.filter((d) => d.calls.length > 0).map((d) => d.service.name);
   for (const d of declarations) {
-    services[d.service.name] = entry(d, table[d.service.name], readFile);
+    services[d.service.name] = entry(d, table[d.service.name], readFile, callers);
     if (d.database) services[`${d.service.name}-migrate`] = migrateEntry(d);
     if (d.events) services[`${d.service.name}-connector`] = connectorEntry(d, readFile);
   }
@@ -289,6 +317,8 @@ export function buildCompose(
     }
     for (const d of subscribingServices(declarations)) secrets[kafkaUser(d.service.name)] = { file: `./secrets/${kafkaUser(d.service.name)}` };
   }
+  for (const c of callers) secrets[clientSecret(c)] = { file: `./secrets/${clientSecret(c)}` };
+  if (declarations.some(usesOpenFga)) secrets[OPENFGA_KEY_SECRET] = { file: `./secrets/${OPENFGA_PRESHARED_KEY_FILE}` };
   const doc = Object.keys(secrets).length > 0 ? { services, secrets } : { services };
   return `# GENERATED by pnpm platform:generate from contracts/*/declarations.json. Do not edit.\n${stringify(doc, { lineWidth: 0 })}`;
 }
