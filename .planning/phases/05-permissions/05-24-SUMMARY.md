@@ -31,7 +31,7 @@ decisions:
   - "The grant command is checked byte for byte against the installed copy rendered the way `chassis declarations export` writes it (sorted keys, two-space indent), since services.yml requires contracts/permissions/schemas to equal the export; the two bodies are compared byte for byte as shipped"
   - "The openfga-key is not declared in permissions' `secrets`: the generator reserves that name and already mounts it for permissions at /run/secrets/chassis/openfga-key"
   - "permissions declares no `uses` and no `calls`; its routes list is empty until 05-25"
-status: partial
+status: complete
 completed: 2026-12-01
 commits: 4
 plan_head_before: 91fd2f48b9f5752fbfdd7289753ca78bdcfa1b42
@@ -138,6 +138,10 @@ A local probe on Postgres 16, as a non-owner `permissions_app` role:
 - `.work/chassis-local-017.pnpmfile.cjs` was copied from the 0.1.6 one.
 - Install: `pnpm install --no-lockfile --config.pnpmfile=.work/chassis-local-017.pnpmfile.cjs`.
 - Nothing under `.work/` and no `pnpm-lock.yaml` change was staged (T-05-63; guard printed 0 before each commit).
+
+## Update 2026-12-10: services proof
+
+The chassis tags and the D-13 grant now exist, and `services` runs on main. Run 48444002767 (push, f7648fc, 10 Dec 2026) passed: the install job printed `AUTHZ-CONTRACT-OK`, `checks (permissions)` passed (the migrations and schemas gates among them), and `contract-gates (permissions)` (verify, contract, check-test, image) passed. Status moves to complete. Conformance for permissions is still absent, as 05-25-SUMMARY records: it was never part of this plan, and it needs a read route or a chassis option for write-only services.
 
 ## Pending
 
