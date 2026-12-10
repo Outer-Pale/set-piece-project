@@ -1,19 +1,35 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>Outer-Pale/chassis"],
+  "extends": [
+    "github>Outer-Pale/chassis"
+  ],
   "minimumReleaseAge": "3 days",
   "packageRules": [
     {
-      "description": "Every @outer-pale/chassis-* package in the pnpm catalog moves in one PR, with the service template re-rendered at the same tag by scripts/copier-update (plan 07-12; E09 REQ-21; checkpoint-scenarios S6). Our own packages skip the 3-day wait, as they do in pnpm-workspace.yaml (Harry, 7 Dec 2026).",
-      "matchPackageNames": ["@outer-pale/chassis-*"],
+      "description": "Every @outer-pale/chassis-* package in the pnpm catalog, and the chassis reusable workflow tag, move in one PR, with the service template re-rendered at the same tag by scripts/copier-update (plan 07-12; E09 REQ-21; checkpoint-scenarios S6). Our own packages skip the 3-day wait, as they do in pnpm-workspace.yaml (Harry, 7 Dec 2026).",
+      "matchPackageNames": [
+        "@outer-pale/chassis-*",
+        "Outer-Pale/chassis"
+      ],
       "groupName": "chassis",
       "prPriority": 10,
       "minimumReleaseAge": null,
       "postUpgradeTasks": {
-        "commands": ["scripts/copier-update {{{newVersion}}}"],
-        "fileFilters": [".copier-answers.*.yml", "services/**", "contracts/**", "pnpm-lock.yaml"],
+        "commands": [
+          "scripts/copier-update {{{newVersion}}}"
+        ],
+        "fileFilters": [
+          ".copier-answers.*.yml",
+          "services/**",
+          "contracts/**",
+          "pnpm-lock.yaml"
+        ],
         "executionMode": "branch"
       }
     }
-  ]
+  ],
+  "copier": {
+    "enabled": false
+  },
+  "description": "Renovate's own copier manager is off: scripts/copier-update runs copier update in the chassis PR instead (plan 07-12)."
 }

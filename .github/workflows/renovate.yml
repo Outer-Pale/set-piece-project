@@ -44,7 +44,7 @@ jobs:
           RENOVATE_REQUIRE_CONFIG: required
           RENOVATE_GIT_AUTHOR: "Renovate Bot <29139614+renovate[bot]@users.noreply.github.com>"
           # Only the one post-upgrade command renovate.json names, with a version argument.
-          RENOVATE_ALLOWED_COMMANDS: '["^scripts/copier-update [0-9]+\\.[0-9]+\\.[0-9]+$"]'
+          RENOVATE_ALLOWED_COMMANDS: '["^scripts/copier-update v?[0-9]+\\.[0-9]+\\.[0-9]+$"]'
           RENOVATE_HOST_RULES: '[{"matchHost":"npm.pkg.github.com","hostType":"npm","token":"${{ secrets.RENOVATE_TOKEN }}"}]'
           # scripts/copier-update re-resolves the lockfile when the template changes a package.json; Renovate passes
           # a post-upgrade task only a few variables, so the registry token goes through customEnvVariables.
