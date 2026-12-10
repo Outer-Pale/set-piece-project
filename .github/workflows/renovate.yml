@@ -3,7 +3,7 @@ name: renovate
 # Plan 07-12 (E09 REQ-21, Q-4; checkpoint-scenarios S6 steps 1 to 3; ADR 0027): self-hosted Renovate, because the
 # hosted app can't run commands. Its chassis PR bumps every @outer-pale/chassis-* package in the pnpm catalog and runs
 # scripts/copier-update in the same branch (renovate.json). It runs on the runner, not in Renovate's container, so
-# the post-upgrade task has pipx for Copier and corepack for pnpm.
+# the post-upgrade task has pipx for Copier and pnpm (pnpm/action-setup, from packageManager) on PATH.
 # RENOVATE_TOKEN: Harry's classic token with repo, workflow and read:packages (OUT-363). GITHUB_TOKEN can't do it:
 # its pushes start no workflows, so a Renovate PR would get no CI.
 
@@ -31,6 +31,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
@@ -45,11 +46,13 @@ jobs:
           # Only the one post-upgrade command renovate.json names, with a version argument.
           RENOVATE_ALLOWED_COMMANDS: '["^scripts/copier-update [0-9]+\\.[0-9]+\\.[0-9]+$"]'
           RENOVATE_HOST_RULES: '[{"matchHost":"npm.pkg.github.com","hostType":"npm","token":"${{ secrets.RENOVATE_TOKEN }}"}]'
+          # scripts/copier-update re-resolves the lockfile when the template changes a package.json; Renovate passes
+          # a post-upgrade task only a few variables, so the registry token goes through customEnvVariables.
+          RENOVATE_CUSTOM_ENV_VARIABLES: '{"NODE_AUTH_TOKEN":"${{ secrets.RENOVATE_TOKEN }}"}'
           RENOVATE_DRY_RUN: ${{ inputs.dry-run }}
           LOG_LEVEL: info
         run: |
           set -euo pipefail
           [ -n "$RENOVATE_TOKEN" ] || { echo "::error::the RENOVATE_TOKEN secret is not set (OUT-363)"; exit 1; }
           [ -n "$RENOVATE_DRY_RUN" ] || unset RENOVATE_DRY_RUN
-          corepack enable
           npx --yes renovate@45.17.0
