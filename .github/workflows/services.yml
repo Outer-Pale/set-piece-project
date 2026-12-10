@@ -36,14 +36,18 @@ jobs:
         run: |
           set -euo pipefail
           pnpm -r ls --depth -1
+          v=$(sed -n 's/^  "@outer-pale\/chassis-core": //p' pnpm-workspace.yaml)
           for p in tsconfig eslint-config core http db events authz testing; do
-            npm view "@outer-pale/chassis-$p@0.1.12" version --registry=https://npm.pkg.github.com
+            npm view "@outer-pale/chassis-$p@$v" version --registry=https://npm.pkg.github.com
           done
-      - name: The workspace's chassis packages are in the lockfile at 0.1.12
+      # The version is the pnpm catalog's, so Renovate's chassis PR needs no edit here (plan 07-14).
+      - name: The workspace's chassis packages are in the lockfile at the catalog's version
         run: |
+          v=$(sed -n 's/^  "@outer-pale\/chassis-core": //p' pnpm-workspace.yaml)
+          [ -n "$v" ] || { echo "::error::no @outer-pale/chassis-core in the pnpm-workspace.yaml catalog"; exit 1; }
           for p in tsconfig eslint-config core http db events authz testing; do
-            grep -F "@outer-pale/chassis-$p@0.1.12" pnpm-lock.yaml >/dev/null \
-              || { echo "::error::@outer-pale/chassis-$p@0.1.12 is not in pnpm-lock.yaml"; exit 1; }
+            grep -F "@outer-pale/chassis-$p@$v" pnpm-lock.yaml >/dev/null \
+              || { echo "::error::@outer-pale/chassis-$p@$v is not in pnpm-lock.yaml"; exit 1; }
           done
       - name: contracts/permissions carries the wire schemas of the installed chassis-authz (D-16, P-12)
         run: node scripts/authz-contract-check.mjs
