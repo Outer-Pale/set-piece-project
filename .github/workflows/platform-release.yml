@@ -24,6 +24,7 @@ jobs:
       contents: write
       actions: read
       id-token: write
+      packages: read
     env:
       GH_TOKEN: ${{ github.token }}
       REPO: ${{ github.repository }}
@@ -86,6 +87,12 @@ jobs:
         run: |
           cosign initialize
           cp "$HOME/.sigstore/root/tuf-repo-cdn.sigstore.dev/targets/trusted_root.json" trusted_root.json
+      # setpiece-init is a private package: cosign reads its signature with the job's token (v1.0.0-rc.1 failed here).
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
       - name: Save each image's signature bundle, and verify it as scripts/deploy will
         run: |
           set -euo pipefail
