@@ -1,0 +1,86 @@
+name: release-check
+
+# Plan 07-15: the CI half of the fresh-host proof (ROADMAP Phase 7 success criteria 1 to 3 and 5). On a clean
+# ubuntu-latest runner with no prior state, scripts/exit-check-step9 deploys a signed release with scripts/deploy and
+# checks S1, S2, a second scripts/up, the refusals, the rollback (when a newer release is named) and the Keycloak
+# restore. The deploy state goes in the runner's temp folder instead of /etc/setpiece, so no step needs root.
+on:
+  pull_request:
+    # scripts/up is not listed: after the deploy checks out the release, every script it runs is the release's own
+    # copy, so a PR's scripts/up is never run here. Only this PR's exit-check and scripts/deploy's own steps are.
+    paths:
+      - scripts/deploy
+      - scripts/exit-check-step9
+      - .github/workflows/release-check.yml
+  workflow_dispatch:
+    inputs:
+      previous:
+        description: The release to deploy, for example v1.0.0-rc.3
+        required: true
+        default: v1.0.0-rc.3
+      next:
+        description: A newer release to deploy and roll back from (empty skips the rollback)
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+  packages: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      PREVIOUS: ${{ inputs.previous || 'v1.0.0-rc.3' }}
+      NEXT: ${{ inputs.next || '' }}
+      KONG_PUBLISH_PORT: "8443"
+      PUBLIC_URL: https://localhost:8443
+      EDGE_BASE_URL: https://localhost:8443
+      EDGE_AUTH_CONTAINER: setpiece-edge-auth-1
+      SAMPLE_CONTAINER: setpiece-sample-1
+      SETPIECE_ETC: /home/runner/setpiece-etc
+      EXIT_EVIDENCE: /home/runner/evidence/07-EXIT-EVIDENCE.md
+      CONFORMANCE_RUN_URL: ${{ vars.CONFORMANCE_RUN_URL }}
+      RENOVATE_RUN_URL: ${{ vars.RENOVATE_RUN_URL }}
+      NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The runner is thrown away, so the test realm's people may be seeded for S1, S2 and the Keycloak restore.
+      # Never on a real host (T-02-62).
+      SEED_TEST_USERS: "true"
+    steps:
+      # scripts/deploy fetches main and the tag, so the clone keeps its credentials and full history.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          registry-url: https://npm.pkg.github.com
+          scope: "@outer-pale"
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - name: Package token, read by scripts/deploy for docker login (E09 REQ-15)
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          install -d -m 700 ~/.config/setpiece
+          (umask 077; printf '%s' "$TOKEN" > ~/.config/setpiece/packages-token)
+      - name: scripts/exit-check-step9
+        # The script is read whole before it runs, so the release checkout it makes does not change it mid-run.
+        run: scripts/exit-check-step9 "$PREVIOUS" ${NEXT:+"$NEXT"}
+      - name: Container state on failure
+        if: failure()
+        run: |
+          docker ps -a --format '{{.Names}} {{.Status}}' || true
+          for c in setpiece-edge-auth-1 setpiece-sample-1 setpiece-kong-1 setpiece-permissions-1; do
+            echo "== $c"; docker logs --tail 60 "$c" 2>&1 || true
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: exit-evidence
+          path: /home/runner/evidence/07-EXIT-EVIDENCE.md
+          if-no-files-found: ignore
+      - name: Down
+        if: always()
+        run: scripts/down || true
