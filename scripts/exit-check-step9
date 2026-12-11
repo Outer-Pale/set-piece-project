@@ -145,6 +145,7 @@ else
   scripts/compose up -d --no-deps --wait permissions > /dev/null 2>&1 || true
   if [ -s "$json" ]; then
     jq -r '.testResults[].assertionResults[] | "  \(.status) \(.title)"' "$json"
+    jq -r '.testResults[].assertionResults[] | select(.status == "failed") | "    \(.title | split(":")[0]): \((.failureMessages[0] // "") | split("\n")[0] | .[0:300])"' "$json"
     passed=$(jq '[.testResults[].assertionResults[] | select(.status == "passed")] | length' "$json")
     failed_n=$(jq '[.testResults[].assertionResults[] | select(.status == "failed")] | length' "$json")
     if [ "$failed_n" = 0 ] && [ "$passed" -gt 0 ]; then pass "s2 ($passed authz tests through Kong)"; else fail s2 "$failed_n failed, $passed passed"; fi

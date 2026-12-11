@@ -38,8 +38,8 @@ jobs:
       EDGE_BASE_URL: https://localhost:8443
       EDGE_AUTH_CONTAINER: setpiece-edge-auth-1
       SAMPLE_CONTAINER: setpiece-sample-1
-      SETPIECE_ETC: ${{ github.workspace }}/../setpiece-etc
-      EXIT_EVIDENCE: ${{ github.workspace }}/../evidence/07-EXIT-EVIDENCE.md
+      SETPIECE_ETC: /home/runner/setpiece-etc
+      EXIT_EVIDENCE: /home/runner/evidence/07-EXIT-EVIDENCE.md
       CONFORMANCE_RUN_URL: ${{ vars.CONFORMANCE_RUN_URL }}
       RENOVATE_RUN_URL: ${{ vars.RENOVATE_RUN_URL }}
       NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -78,7 +78,7 @@ jobs:
         if: always()
         with:
           name: exit-evidence
-          path: ${{ github.workspace }}/../evidence/07-EXIT-EVIDENCE.md
+          path: /home/runner/evidence/07-EXIT-EVIDENCE.md
           if-no-files-found: ignore
       - name: Down
         if: always()
