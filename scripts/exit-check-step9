@@ -90,6 +90,17 @@ refused() {
 }
 # The container ids and start times of the project, one per line.
 containers() { docker ps -a --filter label=com.docker.compose.project=setpiece --format '{{.ID}} {{.Names}}' | sort; }
+# Kong's active health check marks a recreated upstream unhealthy while it restarts, and healthy again only after two
+# 5 s probes, so S1 right after a deploy that recreated sample can get 503 for a few seconds. Wait out that window,
+# up to a minute, and report how long it was.
+s1_after_deploy() {
+  local i
+  for i in $(seq 1 12); do
+    if scripts/edge-check s1 > /dev/null 2>&1; then echo "S1 through Kong passed $(( (i - 1) * 5 )) s after the deploy"; return 0; fi
+    sleep 5
+  done
+  scripts/edge-check s1
+}
 unhealthy() { docker ps --filter label=com.docker.compose.project=setpiece --format '{{.Names}} {{.Status}}' | grep -E 'unhealthy|starting' || true; }
 
 step init
@@ -201,7 +212,7 @@ else
     fail rollback "not healthy after the rollback: $bad"
   elif [ -n "$migrate" ]; then
     fail rollback "a migrate container did not exit 0: $migrate"
-  elif ! scripts/edge-check s1; then
+  elif ! s1_after_deploy; then
     fail rollback "S1 failed after the rollback"
   else
     pass "rollback ($next, then $prev)"
