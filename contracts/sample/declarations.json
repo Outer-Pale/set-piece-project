@@ -175,7 +175,7 @@
   "schemaVersion": 1,
   "secrets": [],
   "service": {
-    "chassisVersion": "0.1.12",
+    "chassisVersion": "0.2.1",
     "name": "sample"
   },
   "uses": [
