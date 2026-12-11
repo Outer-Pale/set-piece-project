@@ -194,6 +194,7 @@ else
   bad=$(unhealthy)
   migrate=$(docker ps -a --filter label=com.docker.compose.project=setpiece --filter name=-migrate- \
     --format '{{.Names}} {{.Status}}' | grep -v 'Exited (0)' || true)
+  docker ps -a --format '{{.Names}}' | grep -q '^setpiece-sample-migrate-1$' || migrate="setpiece-sample-migrate-1 is missing"
   echo "sample's service track after the rollback:"
   scripts/compose exec -T -u postgres postgres psql -At -d sample -c 'select name from pgmigrations order by id' || true
   if [ -n "$bad" ]; then
