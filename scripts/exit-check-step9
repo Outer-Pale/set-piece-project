@@ -26,6 +26,7 @@ Environment (defaults in brackets):
   EXIT_EVIDENCE         the evidence file [.work/07-EXIT-EVIDENCE.md]
   CONFORMANCE_RUN_URL   the services run whose log shows the conformance suite and its known-failing line
   RENOVATE_RUN_URL      the CI run of the Renovate chassis upgrade PR
+  SEED_TEST_USERS       true only on a throwaway machine: seeds the test realm's people for s1, s2 and keycloak-restore
 EOF
 }
 
@@ -35,7 +36,7 @@ expects() {
     deploy) echo "scripts/deploy <previous> verifies release.json and every image, then every container is healthy" ;;
     second-up) echo "a second scripts/up recreates no container" ;;
     s1) echo "S1 through Kong: a person's token reaches sample, and bad identities are refused (scripts/edge-check)" ;;
-    s2) echo "S1 and S2 with permissions through Kong (scripts/authz-check)" ;;
+    s2) echo "S1 and S2 with permissions through Kong (the authz tests scripts/authz-check runs first)" ;;
     refusals) echo "scripts/up refuses --dev, a changed generated file and an image not in the release; deploy refuses an unknown release" ;;
     rollback) echo "deploy <next>, then <previous>: the older migrate containers accept the newer database and every service is healthy" ;;
     keycloak-restore) echo "Keycloak rebuilt by pg_restore keeps every person id (scripts/keycloak-restore-check)" ;;
@@ -61,7 +62,7 @@ if [ "$mode" = dry ]; then
   echo "scripts/deploy $prev"
   echo "scripts/up    (second run; container ids compared)"
   echo "scripts/edge-check s1; scripts/edge-check refusals"
-  echo "scripts/authz-check"
+  echo "vitest run --project authz in platform/e2e (AUTHZ_TARGET=host)"
   echo "scripts/up --dev; scripts/up with compose.services.yaml changed; scripts/up with IMAGE_SAMPLE changed; scripts/deploy v0.0.0-none"
   if [ -n "$next" ]; then echo "scripts/deploy $next; scripts/deploy $prev"; else echo "(rollback skipped: no <next> release)"; fi
   echo "scripts/keycloak-restore-check"
@@ -114,14 +115,44 @@ else
   fail second-up "the second scripts/up failed"
 fi
 
+# S1, S2 and the Keycloak restore sign in as the test realm's people. They exist only when SEED_TEST_USERS=true, which
+# is never set on a real host (T-02-62): there a person signs in by hand (07-17). The release-check job sets it, because
+# its runner is thrown away.
+seeded() { [ "${SEED_TEST_USERS:-}" = true ]; }
+no_people="no test people: SEED_TEST_USERS is not true, as on a real host; sign in as a person by hand instead (07-17)"
+
 step s1
-rc=0
-for sub in s1 refusals; do scripts/edge-check "$sub" || rc=1; done
-if [ "$rc" = 0 ]; then pass s1; else fail s1 "scripts/edge-check failed"; fi
+if ! seeded; then
+  skip s1 "$no_people"
+else
+  rc=0
+  for sub in s1 refusals; do scripts/edge-check "$sub" || rc=1; done
+  if [ "$rc" = 0 ]; then pass s1; else fail s1 "scripts/edge-check failed"; fi
+fi
 
 step s2
-# authz-check's tests run with the deployed commit's own packages.
-if pnpm install --frozen-lockfile > /dev/null && pnpm --dir platform/chain install --frozen-lockfile > /dev/null && scripts/authz-check; then pass s2; else fail s2 "scripts/authz-check failed"; fi
+# The authz tests through Kong, as scripts/authz-check's first step runs them. Its D-24 redrive step is not run: it
+# recreates sample with a faults override that needs a --dev build, which a deployed host refuses.
+if ! seeded; then
+  skip s2 "$no_people"
+elif ! { pnpm install --frozen-lockfile > /dev/null && pnpm --dir platform/chain install --frozen-lockfile > /dev/null; }; then
+  fail s2 "pnpm install failed"
+else
+  json=$(mktemp)
+  (cd platform/e2e && AUTHZ_TARGET=host AUTHZ_RUN_ID="exit$$" COMPOSE="$PWD/../../scripts/compose" \
+    node_modules/.bin/vitest run --project authz --reporter=json --outputFile="$json" > /dev/null 2>&1)
+  # The tests stop permissions to make it unreachable; it runs again whatever happened.
+  scripts/compose up -d --no-deps --wait permissions > /dev/null 2>&1 || true
+  if [ -s "$json" ]; then
+    jq -r '.testResults[].assertionResults[] | "  \(.status) \(.title)"' "$json"
+    passed=$(jq '[.testResults[].assertionResults[] | select(.status == "passed")] | length' "$json")
+    failed_n=$(jq '[.testResults[].assertionResults[] | select(.status == "failed")] | length' "$json")
+    if [ "$failed_n" = 0 ] && [ "$passed" -gt 0 ]; then pass "s2 ($passed authz tests through Kong)"; else fail s2 "$failed_n failed, $passed passed"; fi
+  else
+    fail s2 "vitest wrote no result file"
+  fi
+  rm -f "$json"
+fi
 
 step refusals
 refusal_failed=0
@@ -151,7 +182,9 @@ else
 fi
 
 step keycloak-restore
-if scripts/keycloak-restore-check; then pass keycloak-restore; else fail keycloak-restore "scripts/keycloak-restore-check failed"; fi
+if ! seeded; then
+  skip keycloak-restore "$no_people"
+elif scripts/keycloak-restore-check; then pass keycloak-restore; else fail keycloak-restore "scripts/keycloak-restore-check failed"; fi
 
 step links
 echo "conformance run: ${CONFORMANCE_RUN_URL:-(not given)}"

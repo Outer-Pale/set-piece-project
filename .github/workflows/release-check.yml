@@ -43,6 +43,9 @@ jobs:
       CONFORMANCE_RUN_URL: ${{ vars.CONFORMANCE_RUN_URL }}
       RENOVATE_RUN_URL: ${{ vars.RENOVATE_RUN_URL }}
       NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # The runner is thrown away, so the test realm's people may be seeded for S1, S2 and the Keycloak restore.
+      # Never on a real host (T-02-62).
+      SEED_TEST_USERS: "true"
     steps:
       # scripts/deploy fetches main and the tag, so the clone keeps its credentials and full history.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
