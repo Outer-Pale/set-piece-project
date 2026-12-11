@@ -96,7 +96,7 @@ containers() { docker ps -a --filter label=com.docker.compose.project=setpiece -
 s1_after_deploy() {
   local i
   for i in $(seq 1 12); do
-    if scripts/edge-check s1 > /dev/null 2>&1; then echo "S1 through Kong passed $(( (i - 1) * 5 )) s after the deploy"; return 0; fi
+    if scripts/edge-check s1 > /dev/null 2>&1; then echo "S1 through Kong passed on try $i (5 s apart)"; return 0; fi
     sleep 5
   done
   scripts/edge-check s1
@@ -212,6 +212,8 @@ else
     fail rollback "not healthy after the rollback: $bad"
   elif [ -n "$migrate" ]; then
     fail rollback "a migrate container did not exit 0: $migrate"
+  elif ! seeded; then
+    pass "rollback ($next, then $prev; S1 not run: $no_people)"
   elif ! s1_after_deploy; then
     fail rollback "S1 failed after the rollback"
   else
