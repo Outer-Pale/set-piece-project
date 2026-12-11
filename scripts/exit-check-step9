@@ -95,8 +95,13 @@ unhealthy() { docker ps --filter label=com.docker.compose.project=setpiece --for
 step init
 if scripts/deploy --init; then pass init; else fail init "scripts/deploy --init failed"; fi
 
+# scripts/compose adds the services file only when IMAGE_EDGE_AUTH is set, so after each deploy the release's images
+# are read from the .env scripts/deploy wrote, as an operator's shell would.
+# shellcheck source=/dev/null
+release_env() { set -a; . ./.env; set +a; }
+
 step deploy
-if scripts/deploy "$prev"; then
+if scripts/deploy "$prev" && release_env; then
   bad=$(unhealthy)
   if [ -z "$bad" ]; then pass "deploy ($prev at $(git rev-parse --short HEAD))"; else fail deploy "not healthy: $bad"; fi
 else
@@ -173,9 +178,9 @@ refused "an unknown release" scripts/deploy v0.0.0-none
 step rollback
 if [ -z "$next" ]; then
   skip rollback "no newer release was named; run scripts/exit-check-step9 $prev <next> once one exists"
-elif ! scripts/deploy "$next"; then
+elif ! { scripts/deploy "$next" && release_env; }; then
   fail rollback "scripts/deploy $next failed"
-elif ! scripts/deploy "$prev"; then
+elif ! { scripts/deploy "$prev" && release_env; }; then
   fail rollback "scripts/deploy $prev after $next failed"
 else
   bad=$(unhealthy)
