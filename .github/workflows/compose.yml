@@ -83,6 +83,7 @@ jobs:
               and ($s.pids_limit != null)
               and ($s.logging.driver == "fluentd")
               and ($s.logging.options.mode == "non-blocking")
+              and ($s.logging.options["fluentd-request-ack"] == "true")
             ' .compose.json > /dev/null || { echo "hardening check failed for $n"; exit 1; }
             # A one-shot (restart "no": pg-init-services, <svc>-migrate) has no health check and no drain to wait for.
             jq -e --arg n "$n" '
@@ -92,6 +93,9 @@ jobs:
             ' .compose.json > /dev/null || { echo "lifecycle check failed for $n"; exit 1; }
             echo "hardening ok: $n"
           done
+          # Base and generated alike: every fluentd container waits for the Collector's ack (REQ-3.10, OUT-379).
+          jq -e '[.services[] | select(.logging.driver == "fluentd") | .logging.options["fluentd-request-ack"] == "true"] | all' .compose.json > /dev/null \
+            || { echo "a fluentd container without fluentd-request-ack"; exit 1; }
       - name: no generated container joins the data network (CP-1)
         run: |
           BASE=platform/generate/test/fixtures/compose.base.fixture.yaml
