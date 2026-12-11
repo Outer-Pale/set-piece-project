@@ -72,8 +72,12 @@ function hardening(memLimit: string): Record<string, unknown> {
   };
 }
 
+/** Ack on: Docker's port proxy accepts while the Collector starts and drops what it got (REQ-3.10). */
 function logging(tag: string): Record<string, unknown> {
-  return { driver: 'fluentd', options: { 'fluentd-address': FLUENTD_ADDRESS, 'fluentd-async': 'true', mode: 'non-blocking', tag } };
+  return {
+    driver: 'fluentd',
+    options: { 'fluentd-address': FLUENTD_ADDRESS, 'fluentd-async': 'true', 'fluentd-request-ack': 'true', mode: 'non-blocking', tag },
+  };
 }
 
 /** `<svc>-migrate` (D-09, D-12): the service's own image runs `chassis migrate` as `<db>_owner`, on services only. */
