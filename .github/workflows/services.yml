@@ -230,7 +230,7 @@ jobs:
       fail-fast: false
       matrix:
         service: ${{ fromJSON(needs.changed.outputs.services) }}
-    uses: Outer-Pale/chassis/.github/workflows/release.yml@v0.1.12 # first tag with the release-only contract gate (OUT-377)
+    uses: Outer-Pale/chassis/.github/workflows/release.yml@v0.2.1 # first tag with the release-only contract gate (OUT-377)
     with:
       context: .
       dockerfile: services/${{ matrix.service }}/Dockerfile
@@ -253,7 +253,7 @@ jobs:
       fail-fast: false
       matrix:
         service: ${{ fromJSON(needs.changed.outputs.services) }}
-    uses: Outer-Pale/chassis/.github/workflows/release.yml@v0.1.12
+    uses: Outer-Pale/chassis/.github/workflows/release.yml@v0.2.1
     with:
       context: .
       dockerfile: services/${{ matrix.service }}/Dockerfile

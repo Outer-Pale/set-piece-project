@@ -16,7 +16,7 @@ permissions: {}
 
 jobs:
   pages:
-    uses: Outer-Pale/chassis/.github/workflows/pages.yml@d19ee71d5551eae085f1dc7f8e83cd85c985d95d # v0.1.6
+    uses: Outer-Pale/chassis/.github/workflows/pages.yml@a25ec4ef2d6764eb0f2ce3a2d24fcc32e25a57de # v0.2.1
     with:
       deploy: ${{ github.ref == 'refs/heads/main' }}
     permissions:
