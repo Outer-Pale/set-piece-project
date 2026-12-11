@@ -3,12 +3,15 @@
 name: setpiece
 
 # Every container but the two that receive logs sends its stdout to the Collector (§4.10). Async and
-# non-blocking, so a container starts and runs while the Collector is down (spec I-2).
+# non-blocking, so a container starts and runs while the Collector is down (spec I-2). The driver waits
+# for the Collector's ack and resends without one: while the Collector starts, Docker's port proxy
+# accepts a connection and then drops it, and lines written into it were lost (REQ-3.10).
 x-logging: &fluent
   driver: fluentd
   options:
     fluentd-address: "tcp://127.0.0.1:${FLUENT_PORT:-24224}"
     fluentd-async: "true"
+    fluentd-request-ack: "true"
     fluentd-buffer-limit: "65536"
     fluentd-sub-second-precision: "true"
     mode: non-blocking
