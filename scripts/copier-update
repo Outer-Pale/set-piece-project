@@ -37,13 +37,30 @@ for answers in .copier-answers.*.yml; do
   git -C "$work" -c user.name=copier-update -c user.email=copier-update@localhost commit --quiet --allow-empty -m "$answers"
 done
 git -C "$work" diff --binary "$base" HEAD | git apply --allow-empty || exit 2
+# Renovate passes the registry token as NODE_AUTH_TOKEN; pnpm reads it from a scratch user npmrc.
+npmrc="$work.npmrc"
+printf '//npm.pkg.github.com/:_authToken=%s\n' "${NODE_AUTH_TOKEN:?copier-update: NODE_AUTH_TOKEN (a read:packages token) is needed}" > "$npmrc"
+export NPM_CONFIG_USERCONFIG=$npmrc
+
 # Renovate resolved the lockfile before this task ran. If the template changed a package.json, resolve it again,
-# with the registry token Renovate passes as NODE_AUTH_TOKEN, so the PR's frozen installs don't fail.
+# so the PR's frozen installs don't fail.
 if [ -n "$(git -C "$work" diff --name-only "$base" HEAD -- 'services/*/package.json' 'contracts/*/package.json')" ]; then
-  npmrc="$work.npmrc"
-  printf '//npm.pkg.github.com/:_authToken=%s\n' "${NODE_AUTH_TOKEN:?copier-update: NODE_AUTH_TOKEN is needed to re-resolve the lockfile}" > "$npmrc"
-  NPM_CONFIG_USERCONFIG=$npmrc pnpm install --lockfile-only --ignore-scripts || rc=1
-  rm -f "$npmrc"
+  pnpm install --lockfile-only --ignore-scripts || rc=1
+fi
+
+# Each service's committed contracts name the chassis version and hold what the installed chassis exports, and
+# platform/generate vendors chassis-core's declarations schema; services.yml compares both with the installed
+# packages. So install the new packages and export again, then regenerate the platform files from the result.
+if pnpm install --frozen-lockfile; then
+  for dir in services/*/; do
+    (cd "$dir" && pnpm exec chassis declarations export --out ../../contracts &&
+      pnpm exec chassis openapi export --routes src/routes/index.ts --out ../../contracts) || rc=1
+  done
+  cp services/sample/node_modules/@outer-pale/chassis-core/schema/declarations.v1.json \
+    platform/generate/schema/declarations.v1.json || rc=1
+  { pnpm --dir platform/generate install --frozen-lockfile && pnpm platform:generate; } || rc=1
+else
+  rc=1
 fi
 if grep -rlE '^(<<<<<<<|>>>>>>>) ' services contracts 2> /dev/null; then
   echo "copier-update: merge conflicts left in the files above" >&2

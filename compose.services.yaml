@@ -36,6 +36,7 @@ services:
       options:
         fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
+        fluentd-request-ack: "true"
         mode: non-blocking
         tag: edge-auth
     secrets:
@@ -96,6 +97,7 @@ services:
       options:
         fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
+        fluentd-request-ack: "true"
         mode: non-blocking
         tag: permissions
     depends_on:
@@ -152,6 +154,7 @@ services:
       options:
         fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
+        fluentd-request-ack: "true"
         mode: non-blocking
         tag: permissions-migrate
     secrets:
@@ -190,6 +193,7 @@ services:
       options:
         fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
+        fluentd-request-ack: "true"
         mode: non-blocking
         tag: permissions-connector
     volumes:
@@ -234,6 +238,7 @@ services:
       options:
         fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
+        fluentd-request-ack: "true"
         mode: non-blocking
         tag: sample
     depends_on:
@@ -296,6 +301,7 @@ services:
       options:
         fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
+        fluentd-request-ack: "true"
         mode: non-blocking
         tag: sample-migrate
     secrets:
@@ -334,6 +340,7 @@ services:
       options:
         fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
+        fluentd-request-ack: "true"
         mode: non-blocking
         tag: sample-connector
     volumes:
@@ -378,6 +385,7 @@ services:
       options:
         fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
+        fluentd-request-ack: "true"
         mode: non-blocking
         tag: sample-sink
     depends_on:
@@ -429,6 +437,7 @@ services:
       options:
         fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
+        fluentd-request-ack: "true"
         mode: non-blocking
         tag: sample-sink-migrate
     secrets:
@@ -467,6 +476,7 @@ services:
       options:
         fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
+        fluentd-request-ack: "true"
         mode: non-blocking
         tag: sample-sink-connector
     volumes:
@@ -512,6 +522,7 @@ services:
       options:
         fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
         fluentd-async: "true"
+        fluentd-request-ack: "true"
         mode: non-blocking
         tag: pg-init-services
     secrets:

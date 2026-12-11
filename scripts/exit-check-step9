@@ -1,0 +1,225 @@
+#!/usr/bin/env bash
+# Phase 7's exit command (plan 07-15; E09 spec §5 "The exit command"; ROADMAP Phase 7 success criteria 1 to 5;
+# design-checkpoint §6 step 9). From a clone on a host with no prior state it deploys a signed release with
+# scripts/deploy, checks S1 and S2 through Kong, a second scripts/up, the deploy and scripts/up refusals, the rollback
+# (when a newer release is named) and the Keycloak restore. S5 and the alert firing are Phase 6's evidence, and the
+# conformance run and the Renovate upgrade are CI runs: their links are printed, not rerun.
+# Prints PASS, FAIL or SKIP per step and writes everything it printed to the evidence file. It exits non-zero on a FAIL.
+set -uo pipefail
+# The body is one group, read whole before it runs, because scripts/deploy checks out another commit under it.
+{
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 2
+
+steps=(init deploy second-up s1 s2 refusals rollback keycloak-restore links)
+
+usage() {
+  cat <<'EOF'
+Usage: scripts/exit-check-step9 [--list | --dry-run] <previous> [<next>]
+
+  previous   the release to deploy, for example v1.0.0-rc.3
+  next       a newer release: deploy it, then <previous> again (the rollback); without it the rollback is skipped
+  --list     print each step and what it expects, and exit
+  --dry-run  print the commands a run would make, and exit without touching anything
+
+Environment (defaults in brackets):
+  SETPIECE_ETC          the host's deploy state, as scripts/deploy and scripts/up read it [/etc/setpiece]
+  EXIT_EVIDENCE         the evidence file [.work/07-EXIT-EVIDENCE.md]
+  CONFORMANCE_RUN_URL   the services run whose log shows the conformance suite and its known-failing line
+  RENOVATE_RUN_URL      the CI run of the Renovate chassis upgrade PR
+  SEED_TEST_USERS       true only on a throwaway machine: seeds the test realm's people for s1, s2 and keycloak-restore
+EOF
+}
+
+expects() {
+  case "$1" in
+    init) echo "scripts/deploy --init caches the Sigstore trusted root" ;;
+    deploy) echo "scripts/deploy <previous> verifies release.json and every image, then every container is healthy" ;;
+    second-up) echo "a second scripts/up recreates no container" ;;
+    s1) echo "S1 through Kong: a person's token reaches sample, and bad identities are refused (scripts/edge-check)" ;;
+    s2) echo "S1 and S2 with permissions through Kong (the authz tests scripts/authz-check runs first)" ;;
+    refusals) echo "scripts/up refuses --dev, a changed generated file and an image not in the release; deploy refuses an unknown release" ;;
+    rollback) echo "deploy <next>, then <previous>: the older migrate containers accept the newer database and every service is healthy" ;;
+    keycloak-restore) echo "Keycloak rebuilt by pg_restore keeps every person id (scripts/keycloak-restore-check)" ;;
+    links) echo "print the conformance and Renovate runs this check does not rerun" ;;
+  esac
+}
+
+mode=run
+case "${1:-}" in
+  -h | --help) usage; exit 0 ;;
+  --list) mode=list; shift ;;
+  --dry-run) mode=dry; shift ;;
+esac
+if [ "$mode" = list ]; then
+  for s in "${steps[@]}"; do printf '%-17s %s\n' "$s" "$(expects "$s")"; done
+  exit 0
+fi
+if [ $# -lt 1 ] || [ $# -gt 2 ]; then usage >&2; exit 2; fi
+prev=$1 next=${2:-}
+
+if [ "$mode" = dry ]; then
+  echo "scripts/deploy --init"
+  echo "scripts/deploy $prev"
+  echo "scripts/up    (second run; container ids compared)"
+  echo "scripts/edge-check s1; scripts/edge-check refusals"
+  echo "vitest run --project authz in platform/e2e (AUTHZ_TARGET=host)"
+  echo "scripts/up --dev; scripts/up with compose.services.yaml changed; scripts/up with IMAGE_SAMPLE changed; scripts/deploy v0.0.0-none"
+  if [ -n "$next" ]; then echo "scripts/deploy $next; scripts/deploy $prev"; else echo "(rollback skipped: no <next> release)"; fi
+  echo "scripts/keycloak-restore-check"
+  exit 0
+fi
+
+out=${EXIT_EVIDENCE:-.work/07-EXIT-EVIDENCE.md}
+mkdir -p "$(dirname "$out")"
+out=$(cd "$(dirname "$out")" && pwd)/$(basename "$out")
+exec > >(tee "$out") 2>&1
+echo "# Phase 7 exit check: $(date -u +%FT%TZ), previous $prev${next:+, next $next}"
+
+failed=0
+pass() { echo "PASS $1"; }
+fail() { echo "FAIL $1: $2"; failed=1; }
+skip() { echo "SKIP $1: $2"; }
+step() { echo; echo "## $1: $(expects "$1")"; }
+# refused <name> <command...>: the command must fail with a "refused" line.
+refused() {
+  local name=$1; shift
+  local msg
+  if msg=$("$@" 2>&1); then fail refusals "$name was not refused"; refusal_failed=1; return; fi
+  if grep -qiE 'refus|not signed|could not fetch' <<<"$msg"; then echo "  refused: $name: $(tail -1 <<<"$msg")"
+  else fail refusals "$name failed without a refusal: $(tail -1 <<<"$msg")"; refusal_failed=1; fi
+}
+# The container ids and start times of the project, one per line.
+containers() { docker ps -a --filter label=com.docker.compose.project=setpiece --format '{{.ID}} {{.Names}}' | sort; }
+unhealthy() { docker ps --filter label=com.docker.compose.project=setpiece --format '{{.Names}} {{.Status}}' | grep -E 'unhealthy|starting' || true; }
+
+step init
+if scripts/deploy --init; then pass init; else fail init "scripts/deploy --init failed"; fi
+
+# scripts/compose adds the services file only when IMAGE_EDGE_AUTH is set, so after each deploy the release's images
+# are read from the .env scripts/deploy wrote, as an operator's shell would.
+# shellcheck source=/dev/null
+release_env() { set -a; . ./.env; set +a; }
+# Each deploy starts with no IMAGE_ variable from an earlier release, which scripts/up would refuse.
+deploy_release() {
+  local v
+  for v in $(compgen -e | grep '^IMAGE_'); do unset "$v"; done
+  scripts/deploy "$1" && release_env
+}
+
+step deploy
+if deploy_release "$prev"; then
+  bad=$(unhealthy)
+  if [ -z "$bad" ]; then pass "deploy ($prev at $(git rev-parse --short HEAD))"; else fail deploy "not healthy: $bad"; fi
+else
+  fail deploy "scripts/deploy $prev failed"
+  echo "Nothing else can run without a deployed release."
+  exit 1
+fi
+
+step second-up
+before=$(containers)
+if scripts/up; then
+  after=$(containers)
+  if [ "$before" = "$after" ]; then pass "second-up ($(wc -l <<<"$after") containers kept)"
+  else fail second-up "containers changed: $(diff <(echo "$before") <(echo "$after") | grep '^[<>]' | head -5 | tr '\n' ' ')"; fi
+else
+  fail second-up "the second scripts/up failed"
+fi
+
+# S1, S2 and the Keycloak restore sign in as the test realm's people. They exist only when SEED_TEST_USERS=true, which
+# is never set on a real host (T-02-62): there a person signs in by hand (07-17). The release-check job sets it, because
+# its runner is thrown away.
+seeded() { [ "${SEED_TEST_USERS:-}" = true ]; }
+no_people="no test people: SEED_TEST_USERS is not true, as on a real host; sign in as a person by hand instead (07-17)"
+
+step s1
+if ! seeded; then
+  skip s1 "$no_people"
+else
+  rc=0
+  for sub in s1 refusals; do scripts/edge-check "$sub" || rc=1; done
+  if [ "$rc" = 0 ]; then pass s1; else fail s1 "scripts/edge-check failed"; fi
+fi
+
+step s2
+# The authz tests through Kong, as scripts/authz-check's first step runs them. Its D-24 redrive step is not run: it
+# recreates sample with a faults override that needs a --dev build, which a deployed host refuses.
+if ! seeded; then
+  skip s2 "$no_people"
+elif ! { pnpm install --frozen-lockfile > /dev/null && pnpm --dir platform/chain install --frozen-lockfile > /dev/null; }; then
+  fail s2 "pnpm install failed"
+else
+  json=$(mktemp)
+  (cd platform/e2e && AUTHZ_TARGET=host AUTHZ_RUN_ID="exit$$" COMPOSE="$PWD/../../scripts/compose" \
+    node_modules/.bin/vitest run --project authz --reporter=json --outputFile="$json" > /dev/null 2>&1)
+  # The tests stop permissions to make it unreachable; it runs again whatever happened.
+  if ! scripts/compose up -d --no-deps --wait permissions > /dev/null 2>&1; then
+    fail s2 "permissions did not come back after the authz tests"
+  elif [ -s "$json" ]; then
+    jq -r '.testResults[].assertionResults[] | "  \(.status) \(.title)"' "$json"
+    jq -r '.testResults[].assertionResults[] | select(.status == "failed") | "    \(.title | split(":")[0]): \((.failureMessages[0] // "") | split("\n")[0] | .[0:300])"' "$json"
+    passed=$(jq '[.testResults[].assertionResults[] | select(.status == "passed")] | length' "$json")
+    failed_n=$(jq '[.testResults[].assertionResults[] | select(.status == "failed")] | length' "$json")
+    if [ "$failed_n" = 0 ] && [ "$passed" -gt 0 ]; then pass "s2 ($passed authz tests through Kong)"; else fail s2 "$failed_n failed, $passed passed"; fi
+  else
+    fail s2 "vitest wrote no result file"
+  fi
+  rm -f "$json"
+fi
+
+step refusals
+refusal_failed=0
+refused "scripts/up --dev" scripts/up --dev
+gen=compose.services.yaml
+echo "# changed by the exit check" >> "$gen"
+refused "a changed $gen" scripts/up
+git checkout --quiet -- "$gen"
+cp .env .env.exit-check
+other=$(sed -n 's/^IMAGE_EDGE_AUTH=//p' .env)
+sed -i "s|^IMAGE_SAMPLE=.*|IMAGE_SAMPLE=$other|" .env
+refused "IMAGE_SAMPLE not the release's" scripts/up
+mv .env.exit-check .env
+refused "an unknown release" scripts/deploy v0.0.0-none
+[ "$refusal_failed" = 1 ] || pass refusals
+
+step rollback
+if [ -z "$next" ]; then
+  skip rollback "no newer release was named; run scripts/exit-check-step9 $prev <next> once one exists"
+elif ! deploy_release "$next"; then
+  fail rollback "scripts/deploy $next failed"
+elif ! deploy_release "$prev"; then
+  fail rollback "scripts/deploy $prev after $next failed"
+else
+  # The older migrate containers ran on a database the newer release moved ahead (design-checkpoint §4.3) and exited 0.
+  bad=$(unhealthy)
+  migrate=$(docker ps -a --filter label=com.docker.compose.project=setpiece --filter name=-migrate- \
+    --format '{{.Names}} {{.Status}}' | grep -v 'Exited (0)' || true)
+  docker ps -a --format '{{.Names}}' | grep -q '^setpiece-sample-migrate-1$' || migrate="setpiece-sample-migrate-1 is missing"
+  echo "sample's service track after the rollback:"
+  scripts/compose exec -T -u postgres postgres psql -At -d sample -c 'select name from pgmigrations order by id' || true
+  if [ -n "$bad" ]; then
+    fail rollback "not healthy after the rollback: $bad"
+  elif [ -n "$migrate" ]; then
+    fail rollback "a migrate container did not exit 0: $migrate"
+  elif ! scripts/edge-check s1; then
+    fail rollback "S1 failed after the rollback"
+  else
+    pass "rollback ($next, then $prev)"
+  fi
+fi
+
+step keycloak-restore
+if ! seeded; then
+  skip keycloak-restore "$no_people"
+elif scripts/keycloak-restore-check; then pass keycloak-restore; else fail keycloak-restore "scripts/keycloak-restore-check failed"; fi
+
+step links
+echo "conformance run: ${CONFORMANCE_RUN_URL:-(not given)}"
+echo "Renovate upgrade PR run: ${RENOVATE_RUN_URL:-(not given)}"
+echo "S5 and the alert firing: Phase 6's resilience run (06-EXIT-EVIDENCE.md)"
+pass links
+
+echo
+if [ "$failed" = 0 ]; then echo "exit check passed"; else echo "exit check FAILED"; fi
+exit "$failed"
+}

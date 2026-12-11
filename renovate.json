@@ -19,10 +19,7 @@
           "scripts/copier-update {{{newVersion}}}"
         ],
         "fileFilters": [
-          ".copier-answers.*.yml",
-          "services/**",
-          "contracts/**",
-          "pnpm-lock.yaml"
+          "**/*"
         ],
         "executionMode": "branch"
       }

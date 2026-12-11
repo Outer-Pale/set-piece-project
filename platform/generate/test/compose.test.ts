@@ -62,6 +62,9 @@ describe('the sample entry', () => {
     expect(s.logging.options['fluentd-async']).toBe('true');
     expect(s.logging.options.mode).toBe('non-blocking');
   });
+  it('resends log lines the Collector did not acknowledge (REQ-3.10)', () => {
+    expect(s.logging.options['fluentd-request-ack']).toBe('true');
+  });
   it('names itself to telemetry', () => {
     expect(s.environment.OTEL_SERVICE_NAME).toBe('sample');
     expect(s.environment.OTEL_EXPORTER_OTLP_ENDPOINT).toMatch(/^http:\/\//);
