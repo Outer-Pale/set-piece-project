@@ -99,9 +99,15 @@ if scripts/deploy --init; then pass init; else fail init "scripts/deploy --init 
 # are read from the .env scripts/deploy wrote, as an operator's shell would.
 # shellcheck source=/dev/null
 release_env() { set -a; . ./.env; set +a; }
+# Each deploy starts with no IMAGE_ variable from an earlier release, which scripts/up would refuse.
+deploy_release() {
+  local v
+  for v in $(compgen -e | grep '^IMAGE_'); do unset "$v"; done
+  scripts/deploy "$1" && release_env
+}
 
 step deploy
-if scripts/deploy "$prev" && release_env; then
+if deploy_release "$prev"; then
   bad=$(unhealthy)
   if [ -z "$bad" ]; then pass "deploy ($prev at $(git rev-parse --short HEAD))"; else fail deploy "not healthy: $bad"; fi
 else
@@ -147,8 +153,9 @@ else
   (cd platform/e2e && AUTHZ_TARGET=host AUTHZ_RUN_ID="exit$$" COMPOSE="$PWD/../../scripts/compose" \
     node_modules/.bin/vitest run --project authz --reporter=json --outputFile="$json" > /dev/null 2>&1)
   # The tests stop permissions to make it unreachable; it runs again whatever happened.
-  scripts/compose up -d --no-deps --wait permissions > /dev/null 2>&1 || true
-  if [ -s "$json" ]; then
+  if ! scripts/compose up -d --no-deps --wait permissions > /dev/null 2>&1; then
+    fail s2 "permissions did not come back after the authz tests"
+  elif [ -s "$json" ]; then
     jq -r '.testResults[].assertionResults[] | "  \(.status) \(.title)"' "$json"
     jq -r '.testResults[].assertionResults[] | select(.status == "failed") | "    \(.title | split(":")[0]): \((.failureMessages[0] // "") | split("\n")[0] | .[0:300])"' "$json"
     passed=$(jq '[.testResults[].assertionResults[] | select(.status == "passed")] | length' "$json")
@@ -178,9 +185,9 @@ refused "an unknown release" scripts/deploy v0.0.0-none
 step rollback
 if [ -z "$next" ]; then
   skip rollback "no newer release was named; run scripts/exit-check-step9 $prev <next> once one exists"
-elif ! { scripts/deploy "$next" && release_env; }; then
+elif ! deploy_release "$next"; then
   fail rollback "scripts/deploy $next failed"
-elif ! { scripts/deploy "$prev" && release_env; }; then
+elif ! deploy_release "$prev"; then
   fail rollback "scripts/deploy $prev after $next failed"
 else
   bad=$(unhealthy)

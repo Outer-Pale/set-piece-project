@@ -6,9 +6,10 @@ name: release-check
 # restore. The deploy state goes in the runner's temp folder instead of /etc/setpiece, so no step needs root.
 on:
   pull_request:
+    # scripts/up is not listed: after the deploy checks out the release, every script it runs is the release's own
+    # copy, so a PR's scripts/up is never run here. Only this PR's exit-check and scripts/deploy's own steps are.
     paths:
       - scripts/deploy
-      - scripts/up
       - scripts/exit-check-step9
       - .github/workflows/release-check.yml
   workflow_dispatch:
