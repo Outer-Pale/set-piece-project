@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Plan 07-11's check (E09 spec REQ-18, ROADMAP Phase 7 success criterion 5), against a running stack with people
 # in the realm: dump and restore Keycloak's database, run the next scripts/up, and show that the realm and every
-# person keep their ids and that S1's request still succeeds through Kong. A fresh realm would give new ids.
+# person keep their ids, that S1's request still succeeds through Kong, and that a permission granted before the
+# rebuild still allows its request. A fresh realm would give new ids.
 #   scripts/keycloak-restore-check [scripts/up arguments]     for example --dev in CI
 # It prints PASS or FAIL per step, never a token or a password, and exits non-zero on any FAIL.
 set -Euo pipefail
@@ -27,6 +28,10 @@ if grep -q '^realm ' <<< "$before" && [ "$people" -gt 0 ]; then
 else
   fail "no setpiece realm or no people to compare: $before"
 fi
+
+# A permission granted before the rebuild: the test person owns an example (the grant is keyed by the person's id).
+if example=$(scripts/edge-check own 2> "$work/own.log"); then pass "a person owns an example before the rebuild"
+else example=; fail "creating an example before the rebuild"; sed 's/^/    | /' "$work/own.log"; fi
 
 if scripts/keycloak-restore dump "$work/keycloak.dump" && scripts/keycloak-restore restore "$work/keycloak.dump"; then
   pass "pg_dump, drop and pg_restore --create of the keycloak database"
@@ -56,5 +61,9 @@ echo "keycloak-init's last lines:"; scripts/compose logs --no-log-prefix --tail 
 
 if scripts/edge-check s1 > "$work/s1.log" 2>&1; then pass "S1's request through Kong still succeeds"
 else fail "S1 after the rebuild"; sed 's/^/    | /' "$work/s1.log"; fi
+
+if [ -n "$example" ] && scripts/edge-check read "$example" > "$work/read.log" 2>&1; then
+  pass "the permission granted before the rebuild still allows the request"
+else fail "the permission granted before the rebuild"; sed 's/^/    | /' "$work/read.log"; fi
 
 exit "$rc"

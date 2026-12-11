@@ -2,7 +2,10 @@
 # shellcheck disable=SC2317,SC2329  # the check functions run through until_true
 # Plan 07-06's check (E09 spec REQ-04 to REQ-06), against a running stack with sample behind Kong:
 # Kong's metrics reach Prometheus, the gateway recording rules load and record, Grafana evaluates all seven
-# alert rules, and "Gateway errors" fires while sample is stopped and requests through Kong fail.
+# alert rules, and each alert fires on a condition this script creates: "Gateway errors" while sample is stopped,
+# "Gateway p95 response time" while edge-auth answers Kong 1.3 s late, "Low disk space" while a file leaves Docker's
+# data disk 7% free, and "Messages parked" while sample holds a parked key. The last three need sudo, nsenter and tc (a CI
+# runner has them), and each condition is removed afterwards.
 # It prints PASS or FAIL per step, never a token or a password, and exits non-zero on any FAIL.
 # Environment (defaults in brackets): EDGE_BASE_URL [https://localhost], GRAFANA_PORT [3000].
 set -Euo pipefail
@@ -76,5 +79,69 @@ docker start "$sample" > /dev/null
 back() { [ "$(docker inspect -f '{{.State.Health.Status}}' "$sample")" = healthy ] && [[ "$(through_kong)" == "200 "* ]]; }
 if until_true 180 back; then pass "sample is back and answers through Kong"
 else fail "sample did not come back healthy behind Kong"; fi
+
+# The other three alerts, created together because each must hold for its rule's `for` (p95 and disk 5 m, parked 2 m).
+edge_auth=setpiece-edge-auth-1
+db() { docker exec -i -u postgres setpiece-postgres-1 psql -v ON_ERROR_STOP=1 -At -d sample "$@"; }
+probe_key=alert-check-probe
+# p95: Kong's pre-function calls edge-auth on every request (2 s timeout), so edge-auth's replies held back 1.3 s
+# make every request through Kong slower than the 1000 ms target while it still succeeds.
+slow_edge_auth() { sudo -n nsenter -t "$(docker inspect -f '{{.State.Pid}}' "$edge_auth")" -n sh -c "
+  for i in \$(awk -F: 'NR > 2 { gsub(/ /, \"\", \$1); if (\$1 != \"lo\") print \$1 }' /proc/net/dev); do
+    tc qdisc $1 dev \$i root \${2:-} || exit 1
+  done" _ "$@"; }
+# Disk: the host Collector reports its own root, which lives on Docker's data disk, as "/", and the rule reads
+# 1 - free/total with free = space a non-root writer may use. A file on that disk leaves 7% free by the rule's measure.
+fill=$(docker info -f '{{.DockerRootDir}}')/alert-check-fill
+fill_disk() {
+  local size avail
+  read -r size avail < <(sudo -n df -B1 --output=size,avail "$(dirname "$fill")" | tail -1) || return 1
+  [ $(( avail - size * 7 / 100 )) -gt 0 ] || return 1
+  sudo -n fallocate -l $(( avail - size * 7 / 100 )) "$fill"
+}
+# Parked: a row in sample's chassis_parked under a key no real message uses; the gauge counts parked keys.
+subscriber=$(prom /api/v1/query --data-urlencode 'query=chassis_events_parked{service_name="sample"}' | jq -r '.data.result[0].metric.subscriber // empty')
+park() { db -c "insert into chassis_parked (subscriber, partition_key, topic, kafka_partition, kafka_offset, headers, body, attempts, last_error)
+  values ('$subscriber', '$probe_key', 'alert-check', 0, 0, '{}', '{}', 3, 'alert-check probe') on conflict do nothing"; }
+unpark() { db -c "delete from chassis_parked where partition_key = '$probe_key'" > /dev/null; }
+# Removes all three conditions and the traffic loop; runs again harmlessly on exit, so an interrupted run leaves
+# no full disk, delay or parked row behind.
+traffic='' created=''
+cleanup() {
+  [ -z "$traffic" ] || { kill "$traffic" 2> /dev/null; wait "$traffic" 2> /dev/null; traffic=; }
+  if [[ $created == *p95* ]]; then slow_edge_auth del || fail "could not remove edge-auth's delay"; fi
+  if [[ $created == *disk* ]]; then sudo -n rm -f "$fill" || fail "could not remove $fill"; fi
+  if [[ $created == *parked* ]]; then unpark || fail "could not remove the probe row"; fi
+  created=
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+created=
+sudo -n true || fail "these checks need sudo without a password prompt"
+if slow_edge_auth add "netem delay 1300ms"; then created+=" p95"; else fail "could not delay edge-auth (needs sudo, nsenter and tc)"; fi
+if fill_disk; then created+=" disk"; else fail "could not fill Docker's data disk"; fi
+if [ -n "$subscriber" ] && park > /dev/null; then created+=" parked"; else fail "could not park a probe row for sample (subscriber '${subscriber}')"; fi
+echo "conditions created:${created:- none}; disk now $(sudo -n df --output=pcent "$(dirname "$fill")" | tail -1 | tr -d ' ') used"
+# Requests keep flowing so the p95 window holds only slow ones.
+( while :; do through_kong > /dev/null; done ) &
+traffic=$!
+all_firing() {
+  local r
+  r=$(rules)
+  for t in "Gateway p95 response time" "Low disk space" "Messages parked"; do
+    grep -q "^$t: ok firing$" <<< "$r" || return 1
+  done
+}
+until_true 600 all_firing
+now=$(rules)
+for t in "Gateway p95 response time" "Low disk space" "Messages parked"; do
+  if grep -q "^$t: ok firing$" <<< "$now"; then pass "$t fires on its condition"
+  else fail "$t did not fire: $(grep "^$t:" <<< "$now")"; fi
+done
+cleanup
+ok_again() { [[ "$(through_kong)" == "200 "* ]]; }
+if until_true 60 ok_again; then pass "conditions removed; requests through Kong answer 200 again"
+else fail "requests through Kong did not recover after the conditions were removed"; fi
 
 exit "$rc"

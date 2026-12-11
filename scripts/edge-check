@@ -13,6 +13,8 @@ Subcommands:
   refusals     Every bad identity is refused at the edge; forged headers are replaced (REQ-5.21)
   expired      An expired token is refused (waits about a minute, so it is separate)
   token-shape  keycloak/init/token-shape.sh against Kong's public token route (REQ-5.4)
+  own          The test person creates an example through Kong; prints its id (owner granted, REQ-18)
+  read <id>    The test person reads that example through Kong: 200 only while the owner grant holds
 
 Environment (defaults in brackets):
   EDGE_BASE_URL           Kong's public base URL [https://localhost]
@@ -28,7 +30,8 @@ case "${1:-}" in
     usage
     exit 0
     ;;
-  s1 | refusals | expired | token-shape) ;;
+  s1 | refusals | expired | token-shape | own) ;;
+  read) [ -n "${2:-}" ] || { usage >&2; exit 2; } ;;
   *)
     usage >&2
     exit 2
@@ -232,7 +235,28 @@ cmd_token_shape() {
     "$root/keycloak/init/token-shape.sh" "$token_url" "$test_client" "$dev_user" "$pwfile" || failed=1
 }
 
+# own: the test person creates an example; its id goes to stdout, PASS or FAIL to stderr.
+cmd_own() {
+  local access
+  access=$(access_for "$test_client" "$dev_user")
+  call -X POST -H "Authorization: Bearer $access" -H "Idempotency-Key: $(openssl rand -hex 16)" \
+    -H 'Content-Type: application/json' -d '{"name":"restore-probe"}' "$base/v1/examples"
+  if [ "$STATUS" = 201 ] && jq -er .id "$tmp/body"; then pass "own (created an example as $dev_user)" >&2
+  else fail own "POST /v1/examples gave $STATUS, want 201; problem: $(problem_of "$tmp/body")"; fi
+}
+
+# read <id>: the owner's read is allowed only through the grant the create made in OpenFGA.
+cmd_read() {
+  local access
+  access=$(access_for "$test_client" "$dev_user")
+  call -H "Authorization: Bearer $access" "$base/v1/examples/$1"
+  if [ "$STATUS" = 200 ]; then pass "read (the owner still reads example $1)"
+  else fail read "GET /v1/examples/$1 gave $STATUS, want 200; problem: $(problem_of "$tmp/body")"; fi
+}
+
 case "$sub" in
+  own) cmd_own ;;
+  read) cmd_read "$2" ;;
   s1) cmd_s1 ;;
   refusals) cmd_refusals ;;
   expired) cmd_expired ;;
