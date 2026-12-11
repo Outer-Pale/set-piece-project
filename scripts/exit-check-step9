@@ -190,8 +190,22 @@ elif ! deploy_release "$next"; then
 elif ! deploy_release "$prev"; then
   fail rollback "scripts/deploy $prev after $next failed"
 else
+  # The older migrate containers ran on a database the newer release moved ahead (design-checkpoint §4.3) and exited 0.
   bad=$(unhealthy)
-  if [ -z "$bad" ] && scripts/edge-check s1; then pass "rollback ($next, then $prev)"; else fail rollback "not healthy after the rollback: $bad"; fi
+  migrate=$(docker ps -a --filter label=com.docker.compose.project=setpiece --filter name=-migrate- \
+    --format '{{.Names}} {{.Status}}' | grep -v 'Exited (0)' || true)
+  docker ps -a --format '{{.Names}}' | grep -q '^setpiece-sample-migrate-1$' || migrate="setpiece-sample-migrate-1 is missing"
+  echo "sample's service track after the rollback:"
+  scripts/compose exec -T -u postgres postgres psql -At -d sample -c 'select name from pgmigrations order by id' || true
+  if [ -n "$bad" ]; then
+    fail rollback "not healthy after the rollback: $bad"
+  elif [ -n "$migrate" ]; then
+    fail rollback "a migrate container did not exit 0: $migrate"
+  elif ! scripts/edge-check s1; then
+    fail rollback "S1 failed after the rollback"
+  else
+    pass "rollback ($next, then $prev)"
+  fi
 fi
 
 step keycloak-restore
