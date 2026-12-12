@@ -41,7 +41,7 @@ export function isMinePattern(service: string, commandTargets: readonly string[]
   return `^(${alts.join('|')})$`;
 }
 
-/** The generated Debezium connector for one service (design-checkpoint 4.2, with both 26 Nov errata). */
+/** The generated Debezium connector for one service (design-checkpoint 4.2, with both 26 Nov errata and the 12 Dec value erratum). */
 export function buildConnector(d: Declarations): Record<string, string> {
   const svc = d.service.name;
   if (!SERVICE_NAME.test(svc)) {

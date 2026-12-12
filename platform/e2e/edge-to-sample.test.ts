@@ -163,11 +163,15 @@ describe("edge-auth to sample, two processes", () => {
 
   it("a token minted by edge-auth reaches sample, which fetched its keys from edge-auth", async () => {
     recorderPaths = [];
-    // The tenant's list, empty on a fresh database: the token was accepted and the tenant-scoped query ran.
-    const h = await authorize("GET /v1/examples", "/v1/examples");
-    const res = await callSample(sample, h.get("x-chassis-internal-token") as string, h.get("x-chassis-budget-ms") as string);
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual([]);
+    // An example that does not exist: the token was accepted and the tenant-scoped read ran, which answers 404 before any
+    // permission check (skeleton review M17), so no OpenFGA is needed. The list asks OpenFGA first, and none runs here.
+    const id = "0b0b0b0b-0b0b-4b0b-8b0b-0b0b0b0b0b0b";
+    const h = await authorize("GET /v1/examples/{id}", `/v1/examples/${id}`);
+    const res = await fetch(`http://127.0.0.1:${sample.port}/v1/examples/${id}`, {
+      headers: { "x-chassis-internal-token": h.get("x-chassis-internal-token") as string, "x-chassis-budget-ms": h.get("x-chassis-budget-ms") as string },
+    });
+    expect(res.status).toBe(404);
+    expect(((await res.json()) as { code: string }).code).toBe("not-found");
     expect(recorderPaths).toContain("/.well-known/jwks.json");
   });
 

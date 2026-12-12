@@ -42,7 +42,7 @@ export async function authorize(input: AuthorizeInput, deps: Deps): Promise<Auth
       issuer: deps.cfg.keycloakIssuer,
       audience: deps.cfg.edgeClientId,
       requiredClaims: ["sub", "client_id", "jti", "iat", "exp"],
-      clockTolerance: "30s",
+      clockTolerance: "5s",
       currentDate: new Date(deps.clock()),
     }));
   } catch (e) {
