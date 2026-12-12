@@ -175,8 +175,8 @@ describe("subscriber", () => {
     outage.ceId = await send("sample", outage.obj, 1);
     await until(() => parked(outage.obj), (c) => c === "1", "the parked row");
     expect(await inbox(outage.ceId)).toBe("0");
-    // The version is stored (it commits before the apply); only the apply failed, so a retry applies the stored op.
-    expect(await versions(outage.obj)).toBe("1:grant");
+    // The 503 meets the check before the store (M14), so nothing is stored yet; the retry stores and applies.
+    expect(await versions(outage.obj)).toBe("");
     expect(await hasTuple(`user:${PERSON}`, "owner", outage.obj)).toBe(false);
   });
 
@@ -192,9 +192,20 @@ describe("subscriber", () => {
     );
     expect(await parked(outage.obj)).toBe("0");
     expect(await hasTuple(`user:${PERSON}`, "owner", outage.obj)).toBe(true);
-    // Stored once, published once: the retry found the version already stored and only applied it.
+    // Stored once, published once.
     expect(await versions(outage.obj)).toBe("1:grant");
     expect(await events(outage.obj)).toHaveLength(1);
+  });
+
+  it("subscriber-invalid-refused: a grant OpenFGA refuses under the model is handled, not parked, and nothing is stored or published", async () => {
+    const obj = object();
+    fake.failNext(1, "invalid");
+    const ceId = await send("sample", obj, 1);
+    await until(() => inbox(ceId), (c) => c === "1", "the inbox row of the refused record");
+    expect(await parked(obj)).toBe("0");
+    expect(await versions(obj)).toBe("");
+    expect(await events(obj)).toHaveLength(0);
+    expect(await hasTuple(`user:${PERSON}`, "owner", obj)).toBe(false);
   });
 
   it("subscriber-older-version-noop: a command older than the stored version commits with no event and no change", async () => {

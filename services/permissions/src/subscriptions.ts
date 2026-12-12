@@ -1,7 +1,7 @@
 import type { PlatformIndex } from "@outer-pale/chassis-core";
 import { GRANT_COMMAND, PERMISSIONS_SCHEMAS_DIR, REFUSAL_ACTION } from "@outer-pale/chassis-authz";
 import { messageContext, type EventsSubscription, type OutsideHandler } from "@outer-pale/chassis-events";
-import { applyDeps, applyStored } from "./apply.ts";
+import { applyDeps, applyStored, validateBeforeStore } from "./apply.ts";
 import { db } from "./db.ts";
 import { ownsType, platformIndex } from "./ownership.ts";
 import { storeRelationship } from "./store.ts";
@@ -30,6 +30,8 @@ interface GrantCommand {
  * - A sender that does not own the object's type (by the stamped `ce_source`, an exact `ownedTypes` lookup) is refused:
  *   the record is committed with a `permissions.audit.refusal.v1` record and nothing is stored or applied. A refusal is not
  *   a failure, so it is neither parked nor reported, and no final-refusal marker is needed (nothing is thrown).
+ * - A relationship the model cannot hold is refused before anything is stored (M14): validateBeforeStore throws 422
+ *   `relationship-invalid` marked final, so the chassis records the message as handled, neither parked nor retried.
  * - Otherwise the same store and apply as `POST /v1/grants` (src/store.ts, src/apply.ts): the version-guarded store in
  *   one transaction with the record's actor (the person, with claims `{"via": ce_source}`, D-23), then the stored op
  *   applied to OpenFGA, and only then `commit(connection)`. A failed apply throws before `commit`, so no inbox row is
@@ -49,6 +51,7 @@ export const handleGrant: OutsideHandler = async ({ message, connection, commit 
   }
   const ctx = messageContext(envelope);
   const key = { object: command.object, relation: command.relation, subject: command.user };
+  await validateBeforeStore(applyDeps(), ctx, key);
   await storeRelationship(db(), ctx, { ...key, version: command.version, op: "grant" });
   await applyStored(applyDeps(), ctx, key);
   await commit(connection);

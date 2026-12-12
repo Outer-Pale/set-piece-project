@@ -117,6 +117,26 @@ describe("routes", () => {
     expect(tuples(obj)).toHaveLength(0);
   });
 
+  it("routes-invalid-tuple-422: a grant OpenFGA refuses under the model gets 422 and nothing is stored, published or applied", async () => {
+    const obj = object();
+    fake.failNext(1, "invalid");
+    const res = await post("/v1/grants", await service("sample"), { object: obj, relation: "can_read", user: "user:alice", version: 1 });
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toMatchObject({ code: "relationship-invalid", retryable: false });
+    expect(await versions(obj)).toBe("");
+    expect(await aggregates(obj)).toBe("0");
+    expect(await events(obj)).toHaveLength(0);
+    expect(tuples(obj)).toHaveLength(0);
+  });
+
+  it("routes-revoke-not-validated: a revoke makes no check first, since OpenFGA deletes a tuple the model no longer allows", async () => {
+    const obj = object();
+    const before = fake.requests().length;
+    const res = await post("/v1/revokes", await service("sample"), { object: obj, relation: "viewer", user: "user:alice", version: 2, key: "c".repeat(64) });
+    expect(res.statusCode).toBe(204);
+    expect(fake.requests().slice(before).map((r) => r.path.split("/").pop())).toEqual(["write"]);
+  });
+
   it("routes-person-token-403: a person's token on /v1/grants gets 403", async () => {
     const obj = object();
     const res = await post("/v1/grants", await person(), { object: obj, relation: "owner", user: "user:alice", version: 1 });
