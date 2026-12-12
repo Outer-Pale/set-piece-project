@@ -42,8 +42,9 @@ export function relationshipId(key: RelationshipKey): string {
 }
 
 /**
- * The version-guarded upsert (D-21; design-checkpoint 4.5b step 2): it writes the row only when there is none or the
- * stored version is older, and returns the version only when it wrote. The tenant comes from the transaction's
+ * The version-guarded upsert (D-21; design-checkpoint 4.5b step 2): it writes the row only when there is none, the
+ * stored version is older, or a grant meets a stored revoke at the same version (A-2), and returns the version only
+ * when it wrote. The tenant comes from the transaction's
  * `chassis.tenant_id`, so row-level security applies.
  */
 export function versionUpsert(qb: Kysely<DB>, w: RelationshipWrite) {

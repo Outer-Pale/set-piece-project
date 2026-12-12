@@ -11,7 +11,7 @@ Every permission check in a chassis service goes to OpenFGA through `chassis-aut
 
 AUTHZ-05 (the §4.5b race gate) is **blocked on Harry** (D-27). The other five requirements are planned so that nothing waits on it.
 
-Not in this phase: the host drill for "OpenFGA down gives 503" and p95 check latency (Phase 6, SC-3 and OPS-02; D-12); onward tokens (R-4), `actsFor` (R-2), reconciliation W-5 and "a service's own credential cannot write" (after the skeleton, or Phase 7 as known failing under R-8); the A-2 tie rule (OUT-5).
+Not in this phase: the host drill for "OpenFGA down gives 503" and p95 check latency (Phase 6, SC-3 and OPS-02; D-12); onward tokens (R-4), `actsFor` (R-2), reconciliation W-5 and "a service's own credential cannot write" (after the skeleton, or Phase 7 as known failing under R-8); the A-2 tie rule (OUT-5; built 12 Dec 2026, see D-15).
 
 **Inferred, not discussed** (Harry, 1 Dec 2026): "all work according to GSD happens by inferring the result of earlier phases; assume it's fine and we can rectify later." Phases 1 to 4 are assumed to pass their success criteria, and gate G3 is assumed go with Phase 4's D-13, D-19 and D-24 confirmed as proposed. Each decision names its source and what changes if an earlier phase turns out differently. This context was gathered in `--auto` mode: every gray area took the recommended option in one pass.
 
@@ -177,7 +177,7 @@ Not in this phase: the host drill for "OpenFGA down gives 503" and p95 check lat
 
 - The 4.5b lock, the `db.tx`-on-a-session seam and the race gate: written as blocked plans, run only on Harry's acceptance (D-27).
 - The host drill for OpenFGA down and the p95 check latency: Phase 6 (D-12).
-- The A-2 tie rule and reconciliation W-5: OUT-5, after the skeleton.
+- Reconciliation W-5: OUT-5, after the skeleton. (The A-2 tie rule was built 12 Dec 2026, see D-15.)
 - Onward tokens (R-4), `actsFor` (R-2), whether a `system` context may ask for the reserved tenant (R-3): after the skeleton.
 - "A service's own credential cannot write" (C0008; known failing under R-8): Phase 7's conformance suite.
 - A shared, cross-replica refusal window (D-11): when a service runs more than one replica.
