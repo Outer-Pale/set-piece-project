@@ -103,8 +103,10 @@ export function buildKong(declarations: Declarations[]): string {
         },
         // Not 503: a service answers 503 retryable when a dependency it calls is down (OpenFGA, permissions), and
         // Kong's default list would then take the whole service out and answer every route with its own 503 (plan 05-31).
+        // Not 500 either: three handler errors (a bug one request can trigger) would take the single target out for
+        // every tenant (skeleton review M24; Phase 6 D-14). Only the gateway-side failures count: 502 and 504.
         // A down service is still taken out by its TCP failures and by the active /readyz check.
-        passive: { unhealthy: { http_failures: 3, http_statuses: [500, 502], tcp_failures: 2, timeouts: 2 } },
+        passive: { unhealthy: { http_failures: 3, http_statuses: [502, 504], tcp_failures: 2, timeouts: 2 } },
       },
       targets: [{ target: `${name}:${d.http.port}` }],
     });
