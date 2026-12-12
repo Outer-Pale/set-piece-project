@@ -35,3 +35,5 @@ jobs:
         run: |
           docker run --rm -v "$PWD/platform/generate:/g:ro" --entrypoint luajit \
             "$KONG_IMAGE" /g/test/pre-strip.lua /g/lua/pre.lua
+      - name: through the generated kong.yaml, a service receives no client identity or forwarded value (skeleton review M1)
+        run: platform/generate/test/edge-echo/edge-echo.sh "$KONG_IMAGE"

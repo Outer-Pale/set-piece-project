@@ -67,6 +67,17 @@ jobs:
             "$KEYCLOAK_URL/realms/setpiece/protocol/openid-connect/token" \
             setpiece-test test-dev "$SECRETS/keycloak-test-password"
 
+      - name: The realm locks out repeated wrong passwords, and admin-cli refuses the password grant (skeleton review M2)
+        run: |
+          export KEYCLOAK_ADMIN_PASSWORD_FILE="$SECRETS/keycloak-admin-password"
+          token=$(curl -fsS --data-urlencode "password@$KEYCLOAK_ADMIN_PASSWORD_FILE" -d username=admin \
+            -d grant_type=password -d client_id=admin-cli \
+            "$KEYCLOAK_URL/realms/master/protocol/openid-connect/token" | jq -er .access_token)
+          curl -fsS -H "Authorization: Bearer $token" "$KEYCLOAK_URL/admin/realms/setpiece" | jq -e '.bruteForceProtected == true'
+          body=$(curl -sS --data-urlencode "password@$SECRETS/keycloak-test-password" -d username=test-dev \
+            -d grant_type=password -d client_id=admin-cli "$KEYCLOAK_URL/realms/setpiece/protocol/openid-connect/token")
+          echo "$body" | jq -e '.access_token == null and .error != null'
+
       - name: A missing organization fails the check
         run: |
           export KEYCLOAK_ADMIN_PASSWORD_FILE="$SECRETS/keycloak-admin-password"

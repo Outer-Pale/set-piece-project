@@ -82,10 +82,11 @@ describe('the sample route', () => {
     expect(keys).toEqual(['GET /v1/examples/{id}']);
     expect(routeConstants(post)[0]).toBe(keys[0]);
   });
-  it('strips Authorization, Cookie and x-chassis-* in pre-function', () => {
-    expect(pre).toContain('["authorization"] = true');
-    expect(pre).toContain('["cookie"] = true');
-    expect(pre).toContain('"x-chassis-"');
+  it('pre-function keeps an allow-list that names no identity header, and sets X-Forwarded-For itself', () => {
+    expect(pre).toContain('local keep = {');
+    for (const name of ['authorization', 'cookie', 'forwarded', 'x-forwarded-for']) expect(pre).not.toContain(`["${name}"] = true`);
+    expect(pre).not.toMatch(/\["x-chassis/);
+    expect(pre).toContain('ngx.var.upstream_x_forwarded_for = ngx.var.remote_addr');
   });
 });
 

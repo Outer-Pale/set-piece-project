@@ -34,9 +34,15 @@ describe('REQ-5.2 realm.json', () => {
     expect(pick(realm)).toEqual(expected);
   });
 
-  it('has no users and only the edge client', () => {
+  it('has no users and only the edge client, with Keycloak\'s admin-cli kept off the password grant', () => {
     expect(realm.users).toBeUndefined();
-    expect(realm.clients.map((c: any) => c.clientId)).toEqual(['setpiece-edge']);
+    expect(realm.clients.map((c: any) => c.clientId)).toEqual(['setpiece-edge', 'admin-cli']);
+    expect(realm.clients[1]).toEqual({ clientId: 'admin-cli', publicClient: true, directAccessGrantsEnabled: false });
+  });
+
+  it('locks out repeated wrong passwords and refuses short ones (skeleton review M2)', () => {
+    expect(realm.bruteForceProtected).toBe(true);
+    expect(realm.passwordPolicy).toBe('length(12) and notUsername');
   });
 });
 
@@ -46,12 +52,12 @@ describe('REQ-5.2 realm.test.json', () => {
   });
 
   it('adds the test clients and the negative organizations', () => {
-    expect(testRealm.clients.map((c: any) => c.clientId)).toEqual(['setpiece-edge', 'setpiece-test', 'setpiece-other']);
-    const test = testRealm.clients[1];
+    expect(testRealm.clients.map((c: any) => c.clientId)).toEqual(['setpiece-edge', 'admin-cli', 'setpiece-test', 'setpiece-other']);
+    const test = testRealm.clients[2];
     expect(test.directAccessGrantsEnabled).toBe(true);
     expect(test.attributes['access.token.lifespan']).toBe('30');
     expect(test.defaultClientScopes).toContain('setpiece-edge-claims');
-    expect(testRealm.clients[2].defaultClientScopes).not.toContain('setpiece-edge-claims');
+    expect(testRealm.clients[3].defaultClientScopes).not.toContain('setpiece-edge-claims');
     const orgs = Object.fromEntries(testRealm.organizations.map((o: any) => [o.alias, o]));
     expect(orgs['unknown-tenant']).toBeDefined();
     expect(orgs['nil-tenant'].attributes.tenant_id).toEqual(['00000000-0000-0000-0000-000000000000']);
@@ -97,7 +103,8 @@ describe('REQ-5.4 shared edge scope', () => {
   // The session-note client_id mapper emitted nothing for a person (realm job), so the claim is a
   // hardcoded mapper on each client; this keeps a new client from missing it.
   it.each([['realm.json', realm], ['realm.test.json', testRealm]])('%s: every client has a client_id claim equal to its own id', (_n, r: any) => {
-    const wrong = r.clients.filter((c: any) => {
+    // admin-cli is Keycloak's own client, listed only to turn its password grant off; the edge refuses its tokens (no aud).
+    const wrong = r.clients.filter((c: any) => c.clientId !== 'admin-cli').filter((c: any) => {
       const m = (c.protocolMappers ?? []).find((x: any) => x.config['claim.name'] === 'client_id');
       return m?.config['claim.value'] !== c.clientId || m.protocolMapper !== 'oidc-hardcoded-claim-mapper';
     });
@@ -105,7 +112,7 @@ describe('REQ-5.4 shared edge scope', () => {
   });
 
   it.each([['realm.json', realm], ['realm.test.json', testRealm]])('%s: every client lists the scope (the audience mapper)', (_n, r: any) => {
-    const missing = r.clients.filter((c: any) => !exceptions.includes(c.clientId) && !c.defaultClientScopes.includes(edgeScope));
+    const missing = r.clients.filter((c: any) => c.clientId !== 'admin-cli' && !exceptions.includes(c.clientId) && !c.defaultClientScopes.includes(edgeScope));
     expect(missing.map((c: any) => c.clientId)).toEqual([]);
   });
 });
