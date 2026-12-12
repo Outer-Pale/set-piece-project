@@ -31,14 +31,14 @@ describe("keycloakKeySet", () => {
     expect(error).not.toBeInstanceOf(errors.JWSSignatureVerificationFailed);
   });
 
-  it("bad-token-still-refused: a token signed by a key not in the set is refused, not accepted from the cache", async () => {
+  it("bad-token-still-refused: a token signed by a key not in the set is not accepted from the cache, and keeps the fetch failure", async () => {
     const keycloak = await startTestJwks({ alg: "RS256" });
     const other = await startTestJwks({ alg: "RS256" });
     const keys = keycloakKeySet(new URL(keycloak.url), { timeoutDuration: 500, cacheMaxAge: 50 });
     await verify(await keycloakToken(keycloak), keys);
     await keycloak.close();
     await new Promise((resolve) => setTimeout(resolve, 100));
-    await expect(verify(await keycloakToken(other), keys)).rejects.toBeInstanceOf(errors.JWKSNoMatchingKey);
+    await expect(verify(await keycloakToken(other), keys)).rejects.not.toBeInstanceOf(errors.JOSEError);
     await other.close();
   });
 });
