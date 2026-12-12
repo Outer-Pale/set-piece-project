@@ -65,8 +65,9 @@ export function buildConnector(d: Declarations): Record<string, string> {
     'database.user': `${db}_cdc`,
     'database.password': `\${dir:/run/secrets:${db}_cdc}`,
     'key.converter': 'org.apache.kafka.connect.storage.StringConverter',
-    'value.converter': 'org.apache.kafka.connect.json.JsonConverter',
-    'value.converter.schemas.enable': 'false',
+    // The payload passes through as the jsonb text the publisher validated: expanding it made Debezium infer a schema
+    // and rewrite nulls, empty arrays and mixed arrays (skeleton review 03-07). The heartbeat topic's value is unread.
+    'value.converter': 'org.apache.kafka.connect.storage.StringConverter',
     'errors.tolerance': 'none',
     'heartbeat.interval.ms': '60000',
     'heartbeat.action.query':
@@ -91,7 +92,7 @@ export function buildConnector(d: Declarations): Record<string, string> {
     'transforms.outbox.route.by.field': 'topic',
     'transforms.outbox.route.topic.replacement': '${routedByValue}',
     'transforms.outbox.table.field.event.key': 'aggregateid',
-    'transforms.outbox.table.expand.json.payload': 'true',
+    'transforms.outbox.table.expand.json.payload': 'false',
     'transforms.outbox.table.fields.additional.placement': PLACEMENT,
     'transforms.allow.type': 'org.apache.kafka.connect.transforms.Filter',
     'transforms.allow.predicate': 'isMine',
