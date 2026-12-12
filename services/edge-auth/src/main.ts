@@ -1,8 +1,8 @@
 import { defineService } from "@outer-pale/chassis-core";
 import { http, routeMeta } from "@outer-pale/chassis-http";
-import { createRemoteJWKSet } from "jose";
 import { authorizeConfig, Config } from "./config.ts";
 import { loadClientSecrets, loadInputs } from "./inputs.ts";
+import { keycloakKeySet } from "./jwks.ts";
 import { SIGNING_KEY_PATH } from "./keys.ts";
 import { createRoutes, routes } from "./routes/index.ts";
 
@@ -49,7 +49,7 @@ const app = await http({
     publicJwk: signingKey.publicJwk,
     clientSecrets: clientSecrets.secrets,
     deps: {
-      keycloakJwks: createRemoteJWKSet(new URL(settings.keycloakJwksUrl), { timeoutDuration: 1500 }),
+      keycloakJwks: keycloakKeySet(new URL(settings.keycloakJwksUrl), { timeoutDuration: 1500 }),
       clients,
       tenants,
       signer: signingKey.signer,

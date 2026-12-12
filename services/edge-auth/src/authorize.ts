@@ -12,7 +12,7 @@ export const refuse = (status: number, code: string, detail: string, retryable?:
 });
 
 /** Errors that mean the token is bad. A key fetch that failed or timed out is the edge's problem (503). */
-const isBadToken = (e: unknown): boolean =>
+export const isBadToken = (e: unknown): boolean =>
   e instanceof errors.JOSEError &&
   !(e instanceof errors.JWKSTimeout) &&
   !(e instanceof errors.JWKSInvalid) &&
