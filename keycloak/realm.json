@@ -1,4 +1,5 @@
 {
+  "bruteForceProtected": true,
   "clientScopes": [
     {
       "attributes": {
@@ -99,6 +100,11 @@
       "redirectUris": [],
       "serviceAccountsEnabled": false,
       "standardFlowEnabled": true
+    },
+    {
+      "clientId": "admin-cli",
+      "directAccessGrantsEnabled": false,
+      "publicClient": true
     }
   ],
   "defaultSignatureAlgorithm": "RS256",
@@ -116,5 +122,6 @@
     }
   ],
   "organizationsEnabled": true,
+  "passwordPolicy": "length(12) and notUsername",
   "realm": "setpiece"
 }

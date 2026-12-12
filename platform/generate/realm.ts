@@ -115,8 +115,12 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
     enabled: true,
     organizationsEnabled: true,
     defaultSignatureAlgorithm: ACCESS_TOKEN_ALG,
+    // Skeleton review M2: lock an account after repeated wrong passwords (Keycloak's default thresholds), refuse short
+    // passwords, and turn off the password grant on Keycloak's built-in public admin-cli client, which every realm gets.
+    bruteForceProtected: true,
+    passwordPolicy: 'length(12) and notUsername',
     clientScopes: [basicScope, edgeScope, organizationScope],
-    clients: [edgeClient],
+    clients: [edgeClient, { clientId: 'admin-cli', publicClient: true, directAccessGrantsEnabled: false }],
     organizations: tenants.tenants.map((t) => ({
       alias: t.alias,
       name: t.name,

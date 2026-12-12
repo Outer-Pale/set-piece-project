@@ -223,7 +223,7 @@ cmd_expired() {
   local access start took
   access=$(access_for "$test_client" "$dev_user")
   start=$SECONDS
-  # setpiece-test tokens live 30 s in the test realm; edge-auth allows 30 s of clock tolerance.
+  # setpiece-test tokens live 30 s in the test realm; edge-auth allows 5 s of clock tolerance.
   sleep 65
   expect_refused expired-token 401 -H "Authorization: Bearer $access" "$base/v1/examples"
   took=$((SECONDS - start))

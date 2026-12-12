@@ -1,0 +1,49 @@
+#!/bin/bash
+# Behavioural check of the generated edge (design-checkpoint 4.6, skeleton review M1/01-05): a private Kong on
+# kong/kong.yaml, with one echo container standing in for edge-auth and every upstream. A request carrying forged
+# identity and forwarded headers must reach the service with none of the client's values, X-Forwarded-For set to the
+# address that connected, and the allowed headers kept. Needs Docker and jq. Usage: edge-echo.sh <kong image>
+set -euo pipefail
+kong_image=$1
+node_image=node@sha256:f8e5d4bb28fa55c74f1345166a082a10b7c68f22304350c1ce0d18358ae94996 # node:26.13.1, as compose.base.yaml
+here=$(cd "$(dirname "$0")" && pwd)
+root=$(cd "$here/../../../.." && pwd)
+net=edge-echo-$$
+trap 'docker rm -f "$net-kong" "$net-up" >/dev/null 2>&1; docker network rm "$net" >/dev/null 2>&1' EXIT
+docker network create "$net" >/dev/null
+docker run -d --name "$net-up" --network "$net" \
+  --network-alias sample --network-alias sample-sink --network-alias permissions --network-alias edge-auth \
+  --network-alias keycloak --network-alias otel-collector \
+  -v "$here/server.mjs:/s.mjs:ro" "$node_image" node /s.mjs >/dev/null
+docker run -d --name "$net-kong" --network "$net" -p 127.0.0.1::8000 \
+  -v "$root/kong/kong.yaml:/etc/kong/kong.yaml:ro" \
+  -e KONG_DATABASE=off -e KONG_DECLARATIVE_CONFIG=/etc/kong/kong.yaml -e KONG_ADMIN_LISTEN=off -e KONG_PROXY_LISTEN=0.0.0.0:8000 \
+  -e KONG_UNTRUSTED_LUA=sandbox -e KONG_UNTRUSTED_LUA_SANDBOX_REQUIRES=resty.http "$kong_image" >/dev/null
+port=$(docker port "$net-kong" 8000 | head -1 | sed 's/.*://')
+got=""
+# Kong's active health check needs two passes before it routes to the upstream.
+for _ in $(seq 1 60); do
+  got=$(curl -sS --noproxy '*' -H 'Authorization: Bearer x' -H 'X-Forwarded-For: 1.2.3.4' -H 'Forwarded: for=6.6.6.6' \
+    -H 'x-user-id: forged' -H 'X-User-Email: forged' -H 'x-tenant-id: forged' -H 'X-Authenticated-User: forged' \
+    -H 'X-Forwarded-Client-Cert: forged' -H 'x-id-token: forged' -H 'X-Forwarded-User: forged' -H 'Cookie: s=forged' \
+    -H 'x-chassis-budget-ms: 0' -H 'x-chassisx: forged' -H 'If-Match: "7"' -H 'Idempotency-Key: edge-echo-key' \
+    -H 'traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01' \
+    "http://127.0.0.1:$port/v1/examples" 2>/dev/null || true)
+  echo "$got" | jq -e '.headers' >/dev/null 2>&1 && break
+  sleep 1
+done
+echo "$got" | jq -c '.headers'
+fail=0
+forged=$(echo "$got" | jq -r '.headers | to_entries[] | select(.value | tostring | test("forged|1\\.2\\.3\\.4|6\\.6\\.6\\.6")) | .key')
+if [ -n "$forged" ]; then echo "FAIL a client value reached the service in: $forged"; fail=1; fi
+[ "$(echo "$got" | jq -r '.headers["x-chassis-budget-ms"]')" = 15000 ] || { echo "FAIL x-chassis-budget-ms is not edge-auth's"; fail=1; }
+[ "$(echo "$got" | jq -r '.headers["if-match"]')" = '"7"' ] || { echo "FAIL If-Match was not passed on"; fail=1; }
+[ "$(echo "$got" | jq -r '.headers["idempotency-key"]')" = edge-echo-key ] || { echo "FAIL Idempotency-Key was not passed on"; fail=1; }
+[ "$(echo "$got" | jq -r '.headers.authorization')" = "Bearer INTERNAL" ] || { echo "FAIL Authorization is not the internal token"; fail=1; }
+xff=$(echo "$got" | jq -r '.headers["x-forwarded-for"]')
+{ [ -n "$xff" ] && [ "$xff" != null ] && [ "$xff" = "$(echo "$got" | jq -r '.headers["x-real-ip"]')" ]; } \
+  || { echo "FAIL X-Forwarded-For is not the connecting address alone: $xff"; fail=1; }
+echo "$got" | jq -e '.headers.traceparent | test("^00-0af7651916cd43dd8448eb211c80319c-")' >/dev/null \
+  || { echo "FAIL the client's trace id did not reach the service"; fail=1; }
+[ "$fail" = 0 ] && echo "ok: the generated edge passes on no client identity or forwarded value, and keeps the allowed headers"
+exit "$fail"

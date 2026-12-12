@@ -102,7 +102,7 @@ describe("edge-auth to sample, two processes", () => {
     keycloak = await startTestJwks({ alg: "RS256" });
     pg = await startTestPostgres({ services: ["sample"] });
     // Phase 5: sample needs its OpenFGA store and model ids to start. No OpenFGA runs here, and none is needed:
-    // OpenFGA is never a start-up or readiness dependency (R-6), and GET /v1/examples makes no check.
+    // OpenFGA is never a start-up or readiness dependency (R-6), and reading a missing example makes no check.
     const dbEnv = { DB__HOST: pg.host, DB__PORT: String(pg.port), AUTHZ__STORE_ID: "e2e-store", AUTHZ__MODEL_ID: "e2e-model" };
     const migrated = spawnSync("pnpm", ["exec", "chassis", "migrate"], {
       cwd: `${ROOT}services/sample`,
