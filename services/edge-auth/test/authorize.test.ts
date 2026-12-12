@@ -45,8 +45,8 @@ describe("authorize: the positive path", () => {
     expect(result.ok).toBe(true);
   });
 
-  it("accepts an aud that lists the edge client among others and a token 20 s past expiry (30 s tolerance)", async () => {
-    const result = await authorize(input(await keycloakToken(w.keycloak, { expiresIn: -20 })), w.deps);
+  it("accepts an aud that lists the edge client among others and a token 3 s past expiry (5 s tolerance)", async () => {
+    const result = await authorize(input(await keycloakToken(w.keycloak, { expiresIn: -3 })), w.deps);
     expect(result.ok).toBe(true);
   });
 });
@@ -67,6 +67,10 @@ describe("authorize: 401, the token is not acceptable", () => {
 
   it("expired token", async () => {
     expectRefused(await authorize(input(await keycloakToken(w.keycloak, { expiresIn: -120 })), w.deps), 401);
+  });
+
+  it("a token expired 10 s ago is refused: the clock tolerance is 5 s (skeleton review)", async () => {
+    expectRefused(await authorize(input(await keycloakToken(w.keycloak, { expiresIn: -10 })), w.deps), 401);
   });
 
   it("typ JWT (an ID token)", async () => {
