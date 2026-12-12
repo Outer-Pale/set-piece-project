@@ -202,7 +202,7 @@ services:
         target: /connect/permissions.json
         read_only: true
     labels:
-      setpiece.config-hash: c8db4a157f202b14ed2c47531c9b35cf59f63e8cf35be18acafcb147ca68470a
+      setpiece.config-hash: 292eb7ea7aebc75d154e112f67ec27c59699497913a8d90f25ca54dba20da506
   sample:
     image: ${IMAGE_SAMPLE:?}
     restart: unless-stopped
@@ -349,7 +349,7 @@ services:
         target: /connect/sample.json
         read_only: true
     labels:
-      setpiece.config-hash: c926bcee5b7642abf17180bad5a1400ee8e3b3e5804834da1c232103cb8f1909
+      setpiece.config-hash: 358d1b2943e58d8d2fbd861f43e9685f33500f211e4008f378a2dada661b43bd
   sample-sink:
     image: ${IMAGE_SAMPLE_SINK:?}
     restart: unless-stopped
@@ -485,7 +485,7 @@ services:
         target: /connect/sample-sink.json
         read_only: true
     labels:
-      setpiece.config-hash: 87d53ebc170fe6579984f0c79792a794c253748e843a3b4ca0b9732b5049cee8
+      setpiece.config-hash: dbaa68ec2ad180885b952ed5700633f9e26b69bb6ed41e94f095a07fe5abe68c
   kong:
     labels:
       setpiece.config-hash: fed545841788b75b1f6c05087c7af3d3e2459c7ab4b86a49b840cf8db6d85c0f
