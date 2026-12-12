@@ -22,8 +22,8 @@ upstreams:
         unhealthy:
           http_failures: 3
           http_statuses:
-            - 500
             - 502
+            - 504
           tcp_failures: 2
           timeouts: 2
     targets:
@@ -49,8 +49,8 @@ upstreams:
         unhealthy:
           http_failures: 3
           http_statuses:
-            - 500
             - 502
+            - 504
           tcp_failures: 2
           timeouts: 2
     targets:
