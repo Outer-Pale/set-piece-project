@@ -49,3 +49,7 @@ Carried through from the rulings of 18 and 19 Nov:
 ### Still open
 
 - Everything listed in Linear issue OUT-5. The permissions design changed twice in two days and has not been independently reviewed in its current form.
+
+### Note, 12 December 2026
+
+AUTHZ-05, the §4.5b gate that racing grants and revokes never leave a revoke undone, was waived by Harry on 7 December 2026 for the walking skeleton (`.planning/REQUIREMENTS.md`; `.planning/phases/05-permissions/HARRY-ACTIONS.md`, Rulings). OUT-5 is archived, so this record's "Still open" list has no live owner. Until the §4.5b lock is built, a grant and a revoke of one relationship can race. Each still carries a version, and at an equal version a grant now replaces a stored revoke (Harry, 12 December 2026), so a revoke whose change never committed cannot block the next grant. The tie rule relies on the revoking request changing its row from the version in its `If-Match`, as `trx.change` does when given it. This note records the waiver and the tie rule. It does not change the decision.
