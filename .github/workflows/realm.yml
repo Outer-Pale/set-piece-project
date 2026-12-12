@@ -76,7 +76,7 @@ jobs:
           curl -fsS -H "Authorization: Bearer $token" "$KEYCLOAK_URL/admin/realms/setpiece" | jq -e '.bruteForceProtected == true'
           body=$(curl -sS --data-urlencode "password@$SECRETS/keycloak-test-password" -d username=test-dev \
             -d grant_type=password -d client_id=admin-cli "$KEYCLOAK_URL/realms/setpiece/protocol/openid-connect/token")
-          echo "$body" | jq -e '.access_token == null and .error != null'
+          echo "$body" | jq -e '.access_token == null and .error == "unauthorized_client"'
 
       - name: A missing organization fails the check
         run: |

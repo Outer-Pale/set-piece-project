@@ -27,6 +27,7 @@ for _ in $(seq 1 60); do
     -H 'x-user-id: forged' -H 'X-User-Email: forged' -H 'x-tenant-id: forged' -H 'X-Authenticated-User: forged' \
     -H 'X-Forwarded-Client-Cert: forged' -H 'x-id-token: forged' -H 'X-Forwarded-User: forged' -H 'Cookie: s=forged' \
     -H 'x-chassis-budget-ms: 0' -H 'x-chassisx: forged' -H 'If-Match: "7"' -H 'Idempotency-Key: edge-echo-key' \
+    -H 'traceparent: 00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01' \
     "http://127.0.0.1:$port/v1/examples" 2>/dev/null || true)
   echo "$got" | jq -e '.headers' >/dev/null 2>&1 && break
   sleep 1
@@ -39,5 +40,10 @@ if [ -n "$forged" ]; then echo "FAIL a client value reached the service in: $for
 [ "$(echo "$got" | jq -r '.headers["if-match"]')" = '"7"' ] || { echo "FAIL If-Match was not passed on"; fail=1; }
 [ "$(echo "$got" | jq -r '.headers["idempotency-key"]')" = edge-echo-key ] || { echo "FAIL Idempotency-Key was not passed on"; fail=1; }
 [ "$(echo "$got" | jq -r '.headers.authorization')" = "Bearer INTERNAL" ] || { echo "FAIL Authorization is not the internal token"; fail=1; }
+xff=$(echo "$got" | jq -r '.headers["x-forwarded-for"]')
+{ [ -n "$xff" ] && [ "$xff" != null ] && [ "$xff" = "$(echo "$got" | jq -r '.headers["x-real-ip"]')" ]; } \
+  || { echo "FAIL X-Forwarded-For is not the connecting address alone: $xff"; fail=1; }
+echo "$got" | jq -e '.headers.traceparent | test("^00-0af7651916cd43dd8448eb211c80319c-")' >/dev/null \
+  || { echo "FAIL the client's trace id did not reach the service"; fail=1; }
 [ "$fail" = 0 ] && echo "ok: the generated edge passes on no client identity or forwarded value, and keeps the allowed headers"
 exit "$fail"
