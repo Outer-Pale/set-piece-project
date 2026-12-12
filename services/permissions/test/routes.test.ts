@@ -117,6 +117,20 @@ describe("routes", () => {
     expect(tuples(obj)).toHaveLength(0);
   });
 
+  it("routes-invalid-tuple-422: a grant or revoke OpenFGA refuses under the model gets 422 and nothing is stored, published or applied", async () => {
+    for (const path of ["/v1/grants", "/v1/revokes"]) {
+      const obj = object();
+      fake.failNext(1, "invalid");
+      const res = await post(path, await service("sample"), { object: obj, relation: "can_read", user: "user:alice", version: 1 });
+      expect(res.statusCode).toBe(422);
+      expect(res.json()).toMatchObject({ code: "relationship-invalid", retryable: false });
+      expect(await versions(obj)).toBe("");
+      expect(await aggregates(obj)).toBe("0");
+      expect(await events(obj)).toHaveLength(0);
+      expect(tuples(obj)).toHaveLength(0);
+    }
+  });
+
   it("routes-person-token-403: a person's token on /v1/grants gets 403", async () => {
     const obj = object();
     const res = await post("/v1/grants", await person(), { object: obj, relation: "owner", user: "user:alice", version: 1 });

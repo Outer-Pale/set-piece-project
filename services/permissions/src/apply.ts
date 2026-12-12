@@ -1,4 +1,4 @@
-import { writeRelationship, type WriteDeps } from "@outer-pale/chassis-authz/write";
+import { validateRelationship, writeRelationship, type WriteDeps } from "@outer-pale/chassis-authz/write";
 import type { TxContext } from "@outer-pale/chassis-db";
 import { ProblemException, problem } from "@outer-pale/chassis-http";
 import type { RelationshipKey, StoredOp } from "./store.ts";
@@ -24,11 +24,35 @@ const unavailable = () =>
  * A failure answers 503 with `retryable: true` (504 when the request's time is spent); the caller retries the same write,
  * which stores nothing new and applies again.
  */
+const remaining = (deps: ApplyDeps, ctx: TxContext): { remainingMs?: number } => {
+  const deadline = (ctx as Record<symbol, unknown>)[Symbol.for("chassis.deadline")];
+  return typeof deadline === "number" ? { remainingMs: deadline - (deps.now ?? Date.now)() - MARGIN_MS } : {};
+};
+
+/** 422 `relationship-invalid` (final), 503 and 504 pass through as chassis-authz threw them; anything else is a 503. */
+const passOrUnavailable = (e: unknown): never => {
+  if (e instanceof ProblemException && [422, 503, 504].includes(e.problem.status)) throw e;
+  throw unavailable();
+};
+
+/**
+ * Asks OpenFGA whether the model can hold the relationship, before anything is stored (skeleton review M14). A tuple it
+ * refuses answers 422 `relationship-invalid`, not retryable and final in a message handler, so nothing is stored or
+ * published; OpenFGA unreachable answers 503 as an apply does.
+ */
+export async function validateBeforeStore(deps: ApplyDeps, ctx: TxContext, key: RelationshipKey): Promise<void> {
+  const { remainingMs } = remaining(deps, ctx);
+  try {
+    await validateRelationship(deps.openfga, { user: key.subject, relation: key.relation, object: key.object }, remainingMs);
+  } catch (e) {
+    passOrUnavailable(e);
+  }
+}
+
 export async function applyStored(deps: ApplyDeps, ctx: TxContext, key: RelationshipKey): Promise<void> {
   const stored = await deps.readStored(ctx, key);
   if (stored === undefined) throw new Error(`no stored version for ${key.object}#${key.relation}@${key.subject}`);
-  const deadline = (ctx as Record<symbol, unknown>)[Symbol.for("chassis.deadline")];
-  const remainingMs = typeof deadline === "number" ? { remainingMs: deadline - (deps.now ?? Date.now)() - MARGIN_MS } : {};
+  const remainingMs = remaining(deps, ctx);
   try {
     await writeRelationship(deps.openfga, {
       op: stored.op,
@@ -36,8 +60,7 @@ export async function applyStored(deps: ApplyDeps, ctx: TxContext, key: Relation
       ...remainingMs,
     });
   } catch (e) {
-    if (e instanceof ProblemException && (e.problem.status === 503 || e.problem.status === 504)) throw e;
-    throw unavailable();
+    passOrUnavailable(e);
   }
 }
 
