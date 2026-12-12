@@ -61,7 +61,18 @@ export function versionUpsert(qb: Kysely<DB>, w: RelationshipWrite) {
       oc
         .columns(["tenant_id", "object", "relation", "subject"])
         .doUpdateSet({ version: (eb) => eb.ref("excluded.version"), op: (eb) => eb.ref("excluded.op") })
-        .where((eb) => eb("relationship_version.version", "<", eb.ref("excluded.version"))),
+        // Newer wins; at an equal version a grant replaces a revoke (A-2 tie rule, Harry 12 Dec 2026): a revoke stored
+        // at n+1 whose change then failed must not drop the next grant, which also arrives at n+1.
+        .where((eb) =>
+          eb.or([
+            eb("relationship_version.version", "<", eb.ref("excluded.version")),
+            eb.and([
+              eb("relationship_version.version", "=", eb.ref("excluded.version")),
+              eb("relationship_version.op", "=", "revoke"),
+              eb(eb.ref("excluded.op"), "=", "grant"),
+            ]),
+          ]),
+        ),
     )
     .returning(["version"]);
 }
@@ -91,7 +102,7 @@ async function storeOnce(db: Db<DB>, ctx: TxContext, w: RelationshipWrite): Prom
  * Stores a grant or a revoke in one transaction (D-21; design-checkpoint 4.5b steps 2 to 4, without the lock, which is
  * AUTHZ-05): the version-guarded upsert on `relationship_version`, then, only when it changed a row, a change of the
  * relationship aggregate with one `permissions.relationship.granted.v1` or `.revoked.v1` event carrying the actor of `ctx`.
- * An older or equal version changes nothing. It never calls OpenFGA: {@link applyStored} does that after commit.
+ * An older version changes nothing, nor does an equal one, except that a grant replaces a revoke at the same version. It never calls OpenFGA: {@link applyStored} does that after commit.
  * Two first writes of one relationship can race on the aggregate's insert; the loser retries the whole transaction once.
  */
 export async function storeRelationship(db: Db<DB>, ctx: TxContext, w: RelationshipWrite): Promise<{ changed: boolean }> {
