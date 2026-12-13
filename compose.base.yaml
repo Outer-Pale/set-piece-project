@@ -430,7 +430,10 @@ services:
     logging: *fluent
     user: "65532:65532"
     network_mode: service:otel-collector
-    command: ["node", "-e", "setInterval(() => {}, 1 << 30)"]
+    # A Collector restarted outside Compose (a crash, with restart: unless-stopped) comes back in a new network
+    # namespace and this sidecar would probe the old one for ever. So it exits after a minute of failed probes, and
+    # its own restart joins the current namespace (skeleton review M21).
+    command: ["node", "-e", "let n = 0; setInterval(() => fetch('http://127.0.0.1:13133/').then((r) => { n = r.ok ? 0 : n + 1 }, () => { n++ }).finally(() => { if (n >= 6) process.exit(1) }), 10000)"]
     depends_on: [otel-collector]
     cap_drop: [ALL]
     # cap_add: none
@@ -464,7 +467,10 @@ services:
     logging: *fluent
     user: "65532:65532"
     network_mode: service:otel-hostmetrics
-    command: ["node", "-e", "setInterval(() => {}, 1 << 30)"]
+    # A Collector restarted outside Compose (a crash, with restart: unless-stopped) comes back in a new network
+    # namespace and this sidecar would probe the old one for ever. So it exits after a minute of failed probes, and
+    # its own restart joins the current namespace (skeleton review M21).
+    command: ["node", "-e", "let n = 0; setInterval(() => fetch('http://127.0.0.1:13133/').then((r) => { n = r.ok ? 0 : n + 1 }, () => { n++ }).finally(() => { if (n >= 6) process.exit(1) }), 10000)"]
     depends_on: [otel-hostmetrics]
     cap_drop: [ALL]
     # cap_add: none
