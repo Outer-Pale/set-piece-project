@@ -21,6 +21,9 @@ on:
       - grafana/**
       - edge-auth-stub/**
       - .github/workflows/stack.yml
+  # Every commit on main gets stack evidence of its own, whatever it touched (skeleton review M31).
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
