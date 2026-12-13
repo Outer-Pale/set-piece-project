@@ -11,12 +11,14 @@ import { reconcile } from "./reconcile.ts";
  * disagree, 2 when the check could not be made. Settings, secrets and the platform index load as src/main.ts loads them;
  * nothing here starts the service or writes anything.
  */
-const config = loadConfig({ schema: Config, file: new URL("../config/config.yaml", import.meta.url).pathname, env: process.env });
-const { settings } = config;
-const db = openDb({ service: "permissions", settings: settings.db, password: readDbPassword() });
-const outbound = createOutbound({ targets: { openfga: { url: settings.authz.url } }, settings: settings.outbound, report: () => undefined });
-const key = readFileSync(`/run/secrets/chassis/${OPENFGA_KEY_SECRET}`, "utf8");
+let db: ReturnType<typeof openDb> | undefined;
+let outbound: ReturnType<typeof createOutbound> | undefined;
 try {
+  // Inside the try, so a missing setting or secret exits 2 (could not check), never 1 (disagree).
+  const { settings } = loadConfig({ schema: Config, file: new URL("../config/config.yaml", import.meta.url).pathname, env: process.env });
+  db = openDb({ service: "permissions", settings: settings.db, password: readDbPassword() });
+  outbound = createOutbound({ targets: { openfga: { url: settings.authz.url } }, settings: settings.outbound, report: () => undefined });
+  const key = readFileSync(`/run/secrets/chassis/${OPENFGA_KEY_SECRET}`, "utf8");
   const result = await reconcile(db, { outbound, settings: settings.authz, key }, readPlatformIndex().tenants);
   const line = { event: "permissions.reconcile", checked: result.checked, mismatches: result.mismatches.length, details: result.mismatches };
   process.stdout.write(`${JSON.stringify(line)}\n`);
@@ -25,6 +27,6 @@ try {
   process.stderr.write(`${JSON.stringify({ event: "permissions.reconcile_failed", error: String(error) })}\n`);
   process.exitCode = 2;
 } finally {
-  await outbound.close();
-  await db.destroy();
+  await outbound?.close();
+  await db?.destroy();
 }
