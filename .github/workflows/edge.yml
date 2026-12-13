@@ -18,6 +18,9 @@ on:
       - grafana/**
       - pnpm-lock.yaml
       - .github/workflows/edge.yml
+  # Every commit on main gets stack evidence of its own, whatever it touched (skeleton review M31).
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -112,7 +115,7 @@ jobs:
           done
           echo "== Kong's health checker, DNS and balancer lines"
           docker logs setpiece-kong-1 2>&1 | grep -E 'healthcheck|dns|balancer|target' | tail -80 || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: edge-evidence

@@ -40,6 +40,19 @@ k1_wait_healthy() {
   return 1
 }
 
+# Kong serves through edge-auth again: 10 calls in a row answer 200. A healthy container isn't enough:
+# each Kong worker keeps its own DNS answers, and a lookup made while edge-auth was stopped is cached as
+# not found for dns_not_found_ttl (30 s), so that worker answers 503 until it expires.
+k1_wait_served() {
+  local i ok=0 code=
+  for i in $(seq 1 120); do
+    code=$(curl -ksS -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer spike-good' "$url/spike/echo")
+    if [ "$code" = 200 ]; then ok=$((ok + 1)); [ "$ok" -ge 10 ] && return 0; else ok=0; sleep 1; fi
+  done
+  echo "Kong still answers $code through edge-auth"
+  return 1
+}
+
 k1_f1_one_port() { test "$(docker port setpiece-kong-1 | wc -l)" -eq 1; }
 k1_f1_admin_off() { docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' setpiece-kong-1 | grep -qx 'KONG_ADMIN_LISTEN=off'; }
 k1_f1_no_8001() {
@@ -117,6 +130,7 @@ k1_host_mode() {
   dco start edge-auth > /dev/null 2>&1
   check K-1c-down "a stopped stub gives the client 503 (got $code)" test "$code" = 503
   check K-1c-recovered "edge-auth is healthy again" k1_wait_healthy setpiece-edge-auth-1
+  check K-1c-served "Kong serves through edge-auth again (10 calls in a row answer 200)" k1_wait_served
 
   # K-1 e: over the limit never reaches the stub.
   k1_stub_clear > /dev/null

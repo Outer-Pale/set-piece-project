@@ -5,7 +5,11 @@ name: renovate
 # scripts/copier-update in the same branch (renovate.json). It runs on the runner, not in Renovate's container, so
 # the post-upgrade task has pipx for Copier and pnpm (pnpm/action-setup, from packageManager) on PATH.
 # RENOVATE_TOKEN: Harry's classic token with repo, workflow and read:packages (OUT-363). GITHUB_TOKEN can't do it:
-# its pushes start no workflows, so a Renovate PR would get no CI.
+# its pushes start no workflows, so a Renovate PR would get no CI. The token is used only for GitHub itself:
+# GitHub Packages is read with this job's GITHUB_TOKEN, so the post-upgrade task, which runs Copier and the chassis
+# version published minutes earlier, never gets the classic token as NODE_AUTH_TOKEN. Renovate is installed from the
+# committed .github/renovate/package-lock.json with no install scripts, not resolved fresh by npx (skeleton review
+# M29). A fine-grained token limited to this repository would narrow RENOVATE_TOKEN further; that is Harry's to make.
 
 on:
   schedule:
@@ -27,6 +31,9 @@ jobs:
   renovate:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -35,6 +42,8 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
+      - name: Install Renovate from the committed lockfile
+        run: npm ci --prefix .github/renovate --ignore-scripts --no-audit --no-fund
       - name: Renovate
         env:
           RENOVATE_TOKEN: ${{ secrets.RENOVATE_TOKEN }}
@@ -45,14 +54,15 @@ jobs:
           RENOVATE_GIT_AUTHOR: "Renovate Bot <29139614+renovate[bot]@users.noreply.github.com>"
           # Only the one post-upgrade command renovate.json names, with a version argument.
           RENOVATE_ALLOWED_COMMANDS: '["^scripts/copier-update v?[0-9]+\\.[0-9]+\\.[0-9]+$"]'
-          RENOVATE_HOST_RULES: '[{"matchHost":"npm.pkg.github.com","hostType":"npm","token":"${{ secrets.RENOVATE_TOKEN }}"}]'
+          # GitHub Packages with GITHUB_TOKEN (packages: read and the D-13 grant, as in services.yml).
+          RENOVATE_HOST_RULES: '[{"matchHost":"npm.pkg.github.com","hostType":"npm","token":"${{ secrets.GITHUB_TOKEN }}"}]'
           # scripts/copier-update re-resolves the lockfile when the template changes a package.json; Renovate passes
           # a post-upgrade task only a few variables, so the registry token goes through customEnvVariables.
-          RENOVATE_CUSTOM_ENV_VARIABLES: '{"NODE_AUTH_TOKEN":"${{ secrets.RENOVATE_TOKEN }}"}'
+          RENOVATE_CUSTOM_ENV_VARIABLES: '{"NODE_AUTH_TOKEN":"${{ secrets.GITHUB_TOKEN }}"}'
           RENOVATE_DRY_RUN: ${{ inputs.dry-run }}
           LOG_LEVEL: info
         run: |
           set -euo pipefail
           [ -n "$RENOVATE_TOKEN" ] || { echo "::error::the RENOVATE_TOKEN secret is not set (OUT-363)"; exit 1; }
           [ -n "$RENOVATE_DRY_RUN" ] || unset RENOVATE_DRY_RUN
-          npx --yes renovate@45.17.0
+          .github/renovate/node_modules/.bin/renovate

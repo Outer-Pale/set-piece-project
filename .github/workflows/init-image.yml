@@ -2,7 +2,7 @@ name: init-image
 
 on:
   push:
-    branches: [main, claude/out-197-phase-4, claude/out-198-phase-5]
+    branches: [main]
     paths:
       - platform/images/init/**
       - .github/workflows/init-image.yml

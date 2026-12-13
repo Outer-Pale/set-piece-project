@@ -214,3 +214,12 @@ test('refuses an image variable that is not IMAGE_<NAME> before fetching its bun
     assert.ok(!r.calls.some((c) => c.startsWith('curl ') && c.includes(key)), `${key} was fetched`);
   }
 });
+
+test('refuses a signed commit that is not on main, before checking it out or starting (skeleton review M28)', () => {
+  const r = run(['1.0.0'], { env: { NOT_ON_MAIN: '1' } });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /is not on main/);
+  assert.ok(r.calls.includes(`git merge-base --is-ancestor ${COMMIT} origin/main`), r.calls.join('\n'));
+  assert.ok(!r.calls.some((c) => c.startsWith('up ') || c.startsWith('git checkout')), r.calls.join('\n'));
+  assert.ok(!existsSync(join(r.dir, 'deployed')));
+});

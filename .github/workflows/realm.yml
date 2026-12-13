@@ -36,7 +36,7 @@ jobs:
             -e KC_BOOTSTRAP_ADMIN_PASSWORD="$(cat "$SECRETS/keycloak-admin-password")" \
             -e KC_HOSTNAME="$KEYCLOAK_URL" \
             "$KEYCLOAK_IMAGE" start-dev
-          for i in $(seq 1 90); do
+          for _ in $(seq 1 90); do
             curl -fsS "$KEYCLOAK_URL/realms/master/.well-known/openid-configuration" >/dev/null 2>&1 && exit 0
             sleep 2
           done

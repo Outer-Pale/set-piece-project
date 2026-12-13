@@ -3,7 +3,8 @@ name: platform-release
 # A tag v<version> on main becomes a signed platform release (plan 07-05; E09 spec REQ-07; design-checkpoint 4.10
 # "Deploy"; ADR 0027). release.json names every service image by digest, IMAGE_INIT, the commit and its tree id.
 # A service's digest is the newest image-<service> artifact that services.yml's release job uploaded from main at or
-# before the tagged commit; a service with none keeps the previous release's digest. release.json is signed keyless
+# before the tagged commit, once every check on main at the tagged commit has passed; a service with none keeps the
+# previous release's digest. release.json is signed keyless
 # with cosign sign-blob, and the release carries it, its Sigstore bundle, one Sigstore bundle per image
 # (<VARIABLE>.sigstore.json, the image's cosign signature as registry referrer holds it) and change notes generated
 # from merged PRs. scripts/deploy verifies release.json against exactly this workflow at refs/tags/v<version>, and
@@ -37,10 +38,25 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
+          # A release job never restores a cache another run could have written (zizmor cache-poisoning).
+          package-manager-cache: false
       - name: The tagged commit is on main
         run: |
           git fetch --no-tags origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$TAG is not on main"; exit 1; }
+      - name: Every check on main at the tagged commit passed
+        # Older images are taken only for services the tagged commit did not change: services.yml runs on every push
+        # and builds each changed service, so its green run at this commit means every changed service has an image
+        # from it (skeleton review M27). A check still running or failed stops the release.
+        run: |
+          set -euo pipefail
+          runs=$(gh api --paginate --slurp "repos/$REPO/actions/runs?head_sha=$GITHUB_SHA&event=push&branch=main&per_page=100" \
+            | jq -c '[.[].workflow_runs[] | select(.head_branch == "main") | {name, status, conclusion, path}]')
+          jq -r '.[] | "\(.name): \(.status) \(.conclusion // "")"' <<< "$runs"
+          jq -e 'any(.[]; .path == ".github/workflows/services.yml")' <<< "$runs" > /dev/null \
+            || { echo "::error::services has no run on main at $GITHUB_SHA"; exit 1; }
+          bad=$(jq -r '[.[] | select(.status != "completed" or (.conclusion | IN("success", "skipped") | not)) | .name] | join(", ")' <<< "$runs")
+          [ -z "$bad" ] || { echo "::error::checks on main at $GITHUB_SHA are not all green: $bad"; exit 1; }
       - name: Download each service's newest image from main at or before the tag
         run: |
           set -euo pipefail
@@ -134,4 +150,9 @@ jobs:
             --certificate-github-workflow-ref "refs/tags/$TAG" \
             --certificate-github-workflow-trigger push
       - name: Publish the release with change notes
-        run: gh release create "$TAG" -R "$REPO" --verify-tag --generate-notes --title "$TAG" release.json release.json.sigstore.json IMAGE_*.sigstore.json
+        # A tag with a pre-release part (v1.0.0-rc.3) is published as a pre-release, so it is never the latest release
+        # (skeleton review L41).
+        run: |
+          set -euo pipefail
+          pre=(); [[ "$TAG" == *-* ]] && pre=(--prerelease)
+          gh release create "$TAG" -R "$REPO" --verify-tag --generate-notes "${pre[@]}" --title "$TAG" release.json release.json.sigstore.json IMAGE_*.sigstore.json

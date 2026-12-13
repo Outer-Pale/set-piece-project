@@ -1,0 +1,9 @@
+# zizmor's settings for the lint-workflows job (skeleton review L25). Third-party actions are pinned by full SHA; the
+# chassis reusable workflows are pinned by release tag on purpose (CLAUDE.md, "release.yml@vX"), so they bump together
+# with the chassis packages.
+rules:
+  unpinned-uses:
+    config:
+      policies:
+        "Outer-Pale/chassis/*": ref-pin
+        "*": hash-pin
