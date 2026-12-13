@@ -361,6 +361,10 @@ export interface Stack {
   serviceToken(input: ServiceTokenInput): Promise<string>;
   /** A request straight to permissions with a service-context token (not through the switch). */
   callPermissions(token: string, method: string, path: string, body?: unknown): Promise<Reply>;
+  /** CI only: permissions' reconcile command against the stand-in, run as the service's process would run it (OP-396). */
+  reconcile?(): { status: number | null; stdout: string; stderr: string };
+  /** CI only: deletes a tuple straight from OpenFGA, behind permissions' back, to make the store and OpenFGA disagree. */
+  deleteTuple?(tuple: { user: string; relation: string; object: string }): Promise<void>;
   stop(): Promise<void>;
 }
 
@@ -490,6 +494,21 @@ export async function startStack(): Promise<Stack> {
     ...exampleCalls(call),
     version: (id) => Number(psql("sample", `select version from examples where id = '${id}'`)),
     serviceToken,
+    reconcile: () =>
+      spawnSync(process.execPath, ["--import", SECRETS_ROOT, "src/reconcile-command.ts"], {
+        cwd: `${ROOT}services/permissions`,
+        env: { ...process.env, ...common, AUTHZ__URL: OPENFGA_URL, E2E_SECRETS: secretsDir("permissions-reconcile", { "db-password": "permissions_app", "openfga-key": "openfga-key" }) },
+        encoding: "utf8",
+        timeout: 120_000,
+      }),
+    async deleteTuple(tuple) {
+      const r = await fetch(`${OPENFGA_URL}/stores/${fga["AUTHZ__STORE_ID"]}/write`, {
+        method: "POST",
+        headers: { authorization: `Bearer ${secret("openfga-key")}`, "content-type": "application/json" },
+        body: JSON.stringify({ deletes: { tuple_keys: [tuple] } }),
+      });
+      if (r.status !== 200) throw new Error(`OpenFGA delete answered ${r.status}: ${await r.text()}`);
+    },
     callPermissions: (token, method, path, body) =>
       send(
         `http://127.0.0.1:${permissions.port}${path}`,
