@@ -26,7 +26,7 @@ function run(args, failOn = '') {
   chmodSync(check, 0o755);
   const r = spawnSync(script, args, {
     encoding: 'utf8',
-    env: { ...process.env, COMPOSE: fake, FAKE_COMPOSE_LOG: log, FAKE_COMPOSE_SCRIPT: join(dir, 'table'), DRILL_CHECK: check },
+    env: { ...process.env, COMPOSE: fake, FAKE_COMPOSE_LOG: log, FAKE_COMPOSE_SCRIPT: join(dir, 'table'), DRILL_CHECK: check, DRILL_HOLD: '0' },
   });
   const calls = readFileSync(log, 'utf8').split('\n').filter(Boolean);
   const checked = readFileSync(checks, 'utf8').split('\n').filter(Boolean);
@@ -49,15 +49,16 @@ test('failure-drill --dry-run: prints the Compose commands and runs nothing', ()
     assert.match(r.stdout, new RegExp(`would run: .* stop ${s}\\b`));
     assert.match(r.stdout, new RegExp(`would run: .* up -d --no-deps --no-recreate --wait ${s}\\b`));
   }
+  assert.match(r.stdout, /STEP kafka:[^\n]*\n.*\n  would hold: 0 s\n/);
   assert.deepEqual(r.calls, []);
   assert.deepEqual(r.checked, []);
 });
 
-test('failure-drill <step>: before, stop, down check, restore, up check, PASS', () => {
+test('failure-drill <step>: before, stop, down check, hold, held check, restore, up check, PASS', () => {
   const r = run(['postgres']);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(r.calls, ['stop postgres', 'up -d --no-deps --no-recreate --wait postgres']);
-  assert.deepEqual(r.checked, ['postgres before', 'postgres down', 'postgres up']);
+  assert.deepEqual(r.checked, ['postgres before', 'postgres down', 'postgres held', 'postgres up']);
   assert.match(r.stdout, /^PASS postgres$/m);
 });
 
@@ -66,6 +67,23 @@ test('failure-drill: a failing down check still restores the dependency, says FA
   assert.equal(r.status, 1);
   assert.match(r.stdout, /^FAIL kafka \(down\)$/m);
   assert.deepEqual(r.calls, ['stop kafka', 'up -d --no-deps --no-recreate --wait kafka']);
+});
+
+test('failure-drill: a failing held check still restores the dependency, skips the up check, says FAIL and exits 1 (skeleton review M23)', () => {
+  const r = run(['edge-auth'], 'edge-auth held');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /^FAIL edge-auth \(held\)$/m);
+  assert.deepEqual(r.calls, ['stop edge-auth', 'up -d --no-deps --no-recreate --wait edge-auth']);
+  assert.deepEqual(r.checked, ['edge-auth before', 'edge-auth down', 'edge-auth held']);
+});
+
+test('failure-drill: each step has its own hold, longer than the 60 s service token for edge-auth', () => {
+  const r = spawnSync(script, ['--dry-run'], { encoding: 'utf8', env: { ...process.env, DRILL_HOLD: '' } });
+  assert.equal(r.status, 0, r.stderr);
+  const holds = Object.fromEntries([...r.stdout.matchAll(/STEP (\S+):.*\n.*\n  would hold: (\d+) s/g)].map((m) => [m[1], Number(m[2])]));
+  assert.deepEqual(Object.keys(holds), STEPS);
+  assert.ok(holds['edge-auth'] > 60, JSON.stringify(holds));
+  assert.ok(holds.kafka >= 60 && holds.connect >= 60, JSON.stringify(holds));
 });
 
 test('failure-drill: with no step it runs every step, and one failure does not stop the rest', () => {

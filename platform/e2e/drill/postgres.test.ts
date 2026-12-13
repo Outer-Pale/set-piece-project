@@ -35,6 +35,13 @@ describe("drill: postgres stopped", () => {
     for (const x of DB_SERVICES) expect(await within(NOT_READY_MS, async () => readyz(x) === 503), `${x} /readyz`).toBe(true);
   });
 
+  // Skeleton review M23: a minute later every service still reports not ready, in the same container (none crashed).
+  it.runIf(PHASE === "held")("postgres-held-not-ready-same-container: still not ready, and no service restarted", async () => {
+    const { containers } = load<{ containers: Record<string, string> }>("postgres");
+    for (const x of DB_SERVICES) expect(readyz(x), `${x} /readyz`).toBe(503);
+    for (const x of DB_SERVICES) expect(container(x), `${x} id, restart count, start time`).toBe(containers[x]);
+  });
+
   it.runIf(PHASE === "up")("postgres-up-recovers-without-restart: ready again in the same container", async () => {
     const { id, containers } = load<{ id: string; containers: Record<string, string> }>("postgres");
     for (const x of DB_SERVICES) expect(await within(RECOVER_MS, async () => readyz(x) === 200), `${x} /readyz`).toBe(true);

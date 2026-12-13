@@ -4,10 +4,10 @@ import { join } from "node:path";
 import { compose } from "../authz/harness.ts";
 
 // Shared by the S5 drill files (plan 06-11). scripts/failure-drill runs each file three times, once per phase, against the
-// running stack (AUTHZ_TARGET=host): `before` with the dependency up, `down` while it is stopped, `up` once it is healthy
-// again. A phase passes what later phases need through files in DRILL_STATE, the drill's scratch folder.
+// running stack (AUTHZ_TARGET=host): `before` with the dependency up, `down` while it is stopped, `held` once it has been
+// down for the step's hold (skeleton review M23), `up` once it is healthy again. A phase passes what later phases need through files in DRILL_STATE, the drill's scratch folder.
 
-export type Phase = "before" | "down" | "up";
+export type Phase = "before" | "down" | "held" | "up";
 export const PHASE = (process.env.DRILL_PHASE ?? "before") as Phase;
 const STATE = process.env.DRILL_STATE ?? join(process.cwd(), ".drill-state");
 

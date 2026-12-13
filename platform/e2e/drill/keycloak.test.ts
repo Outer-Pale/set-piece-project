@@ -20,4 +20,9 @@ describe("drill: keycloak stopped", () => {
     const read = await hostHttps("GET", `/v1/examples/${id}`, { authorization: `Bearer ${token}` });
     expect(read.status, JSON.stringify(read.body)).toBe(200);
   });
+
+  // Skeleton review M23: while Keycloak stays down, nobody new can sign in.
+  it.runIf(PHASE === "held")("keycloak-held-no-sign-in: a new sign-in is refused", async () => {
+    await expect(hostLogin(HOST.users()[0] as string)).rejects.toThrow();
+  });
 });

@@ -12,9 +12,9 @@ RUN --mount=type=secret,id=npm \
     && NPM_CONFIG_USERCONFIG=/tmp/npmrc pnpm --filter sample-sink deploy --prod /out \
     ; status=$? ; rm -f /tmp/npmrc ; exit $status
 
-# TODO(02-15): replace this line with ghcr.io/outer-pale/chassis-base@sha256:<digest> once tag v0.1.0 has
-# built the chassis base image (plan 02-03, "Needs Harry: tags"). The upstream distroless digest it is built from stands in until then.
-FROM gcr.io/distroless/nodejs26-debian13:nonroot@sha256:a84242e747fbb5aaaa0180c273b6f7130ca34b3300082192ef58eea96089eb3c
+# The chassis base image, built and signed by base-image.yml from tag v0.1.8 (run 47133391858), as the template pins it
+# (skeleton review M26).
+FROM ghcr.io/outer-pale/chassis-base@sha256:c28435683f9605cf596c785ee8b142396a652a0198203772f6b9e1e03c23c1a4
 WORKDIR /app
 COPY --from=build /out/ /app/
 # sample-sink's own command schemas: its subscription checks every command against them (src/subscriptions.ts).
