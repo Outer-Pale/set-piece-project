@@ -33,6 +33,19 @@ describe("drill: openfga stopped", () => {
     }
   });
 
+  // Skeleton review M23: more reads than S-1's 20 calls, so the breaker to OpenFGA opens; each read is still sample's own
+  // retryable 503, so Kong keeps sample in service.
+  it.runIf(PHASE === "held")("openfga-held-breaker-503-retryable: 25 reads all answer sample's 503 with retryable true", async () => {
+    const { id } = load<{ id: string }>("openfga");
+    const s = await startStack();
+    const anne = person(TENANT_A);
+    for (let i = 0; i < 25; i += 1) {
+      const read = await s.read(anne, id);
+      expect(read.status, JSON.stringify(read.body)).toBe(503);
+      expect(retryable(read.body), `read ${i + 1} came from sample, not Kong`).toBe(true);
+    }
+  });
+
   it.runIf(PHASE === "up")("openfga-up-recovers: anne reads 200 again", async () => {
     const { id } = load<{ id: string }>("openfga");
     const s = await startStack();

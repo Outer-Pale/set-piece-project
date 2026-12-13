@@ -2,7 +2,9 @@
 # The S5 failure drill (plan 06-10; RES-01 to RES-03; scenario S5). Each step stops one dependency through Compose, runs its
 # check while it is down, starts it again, waits for healthy, and runs its check again. Every check has three phases:
 # "before" (the dependency is up; a check may keep state for later, such as a token issued before Keycloak stops), "down"
-# and "up". The checks are 06-11's vitest files, platform/e2e/drill/<step>.test.ts, given the phase in DRILL_PHASE.
+# and "up". After the down check the dependency stays down for the step's hold, then a "held" check runs, so the
+# behaviour of a sustained outage is checked too: retries, the breaker, service tokens expiring (skeleton review M23).
+# The checks are 06-11's vitest files, platform/e2e/drill/<step>.test.ts, given the phase in DRILL_PHASE.
 # An EXIT trap starts a stopped dependency again on every path. Prints PASS or FAIL per step.
 set -euo pipefail
 
@@ -19,7 +21,8 @@ Usage: scripts/failure-drill [--list | --dry-run] [step]
 
 Environment (defaults in brackets):
   COMPOSE      the Compose wrapper [scripts/compose]
-  DRILL_CHECK  a command run as `<check> <step> <before|down|up>` instead of the step's vitest file
+  DRILL_CHECK  a command run as `<check> <step> <before|down|held|up>` instead of the step's vitest file
+  DRILL_HOLD   seconds each dependency stays down before its held check, for every step [the step's own hold]
 EOF
 }
 
@@ -31,6 +34,17 @@ expects() {
     openfga) echo "checks fail closed with a retryable 503 and sample stays in Kong; after restart they answer 200" ;;
     edge-auth) echo "Kong answers 503; after restart requests reach sample again" ;;
     keycloak) echo "a token issued before the stop still reaches sample" ;;
+  esac
+}
+
+# How long each dependency stays down before its held check: past Debezium's and the consumer's retries (Kafka,
+# Connect), past S-1's 20 calls (OpenFGA, driven by the check itself), past the 60 s service token (edge-auth).
+hold() {
+  case "$1" in
+    kafka | connect) echo 90 ;;
+    postgres) echo 60 ;;
+    edge-auth) echo 75 ;;
+    openfga | keycloak) echo 30 ;;
   esac
 }
 
@@ -97,6 +111,7 @@ for s in "${steps[@]}"; do
   if [ "$mode" = dry ]; then
     echo "STEP $s: $(expects "$s")"
     echo "  would run: $compose stop $s"
+    echo "  would hold: ${DRILL_HOLD:-$(hold "$s")} s"
     echo "  would run: $compose up -d --no-deps --no-recreate --wait $s"
     continue
   fi
@@ -107,6 +122,10 @@ for s in "${steps[@]}"; do
     stopped=$s
     "$compose" stop "$s"
     check "$s" down || failed=down
+    if [ -z "$failed" ]; then
+      sleep "${DRILL_HOLD:-$(hold "$s")}"
+      check "$s" held || failed=held
+    fi
     restore "$s"
     stopped=
     if [ -z "$failed" ]; then check "$s" up || failed=up; fi

@@ -23,6 +23,19 @@ export function eventsDrill(step: "kafka" | "connect"): void {
     save(`${step}-ids`, ids);
   });
 
+  // Skeleton review M23: after the drill's hold (past Debezium's and the consumer's retries), creates still commit.
+  it.runIf(PHASE === "held")(`${step}-held-writes-commit: with ${step} down for the hold, three more creates answer 201`, async () => {
+    const s = await startStack();
+    const anne = person(TENANT_A);
+    const ids = load<string[]>(`${step}-ids`);
+    for (let i = 0; i < 3; i += 1) {
+      const r = await s.create(anne, `drill-${step}-held-${i}`);
+      expect(r.status, JSON.stringify(r.body)).toBe(201);
+      ids.push((r.body as { id: string }).id);
+    }
+    save(`${step}-ids`, ids);
+  });
+
   // The inbox holds one row per event id, so this shows every event arrived; it cannot tell a resumed consumer from one that
   // re-read the topic (06-11 SUMMARY).
   it.runIf(PHASE === "up")(`${step}-up-every-event-arrives: every event written while ${step} was down is handled`, async () => {
