@@ -117,6 +117,18 @@ describe("routes", () => {
     expect(tuples(obj)).toHaveLength(0);
   });
 
+  it("routes-wildcard-422: a grant to every user (user:*) gets 422 and nothing is stored, published or applied (skeleton review L20)", async () => {
+    const obj = object();
+    const before = fake.requests().length;
+    const res = await post("/v1/grants", await service("sample"), { object: obj, relation: "viewer", user: "user:*", version: 1 });
+    expect(res.statusCode).toBe(422);
+    expect(res.json()).toMatchObject({ code: "relationship-invalid", retryable: false });
+    expect(await versions(obj)).toBe("");
+    expect(await events(obj)).toHaveLength(0);
+    // Refused before OpenFGA is asked: a later model that allowed a wildcard must not make it one request away.
+    expect(fake.requests().length).toBe(before);
+  });
+
   it("routes-invalid-tuple-422: a grant OpenFGA refuses under the model gets 422 and nothing is stored, published or applied", async () => {
     const obj = object();
     fake.failNext(1, "invalid");

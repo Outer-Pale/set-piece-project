@@ -1,5 +1,6 @@
 import { validateRelationship, writeRelationship, type WriteDeps } from "@outer-pale/chassis-authz/write";
 import type { TxContext } from "@outer-pale/chassis-db";
+import { FINAL_REFUSAL } from "@outer-pale/chassis-events";
 import { ProblemException, problem } from "@outer-pale/chassis-http";
 import type { RelationshipKey, StoredOp } from "./store.ts";
 
@@ -36,11 +37,20 @@ const passOrUnavailable = (e: unknown): never => {
 };
 
 /**
- * Asks OpenFGA whether the model can hold the relationship, before anything is stored (skeleton review M14). A tuple it
+ * Refuses a wildcard subject, then asks OpenFGA whether the model can hold the relationship, before anything is stored
+ * (skeleton review M14). A tuple it
  * refuses answers 422 `relationship-invalid`, not retryable and final in a message handler, so nothing is stored or
  * published; OpenFGA unreachable answers 503 as an apply does.
  */
 export async function validateBeforeStore(deps: ApplyDeps, ctx: TxContext, key: RelationshipKey): Promise<void> {
+  // A wildcard subject (user:*) would grant every user: no rule here yet says who may make an object public, so it is
+  // refused whatever the model allows (skeleton review L20).
+  if (key.subject.endsWith(":*")) {
+    throw Object.assign(
+      new ProblemException(problem("relationship-invalid", 422, { detail: "a grant to every user (a wildcard subject) is not accepted", retryable: false })),
+      { [FINAL_REFUSAL]: true },
+    );
+  }
   const { remainingMs } = remaining(deps, ctx);
   try {
     await validateRelationship(deps.openfga, { user: key.subject, relation: key.relation, object: key.object }, remainingMs);
