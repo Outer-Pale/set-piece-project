@@ -29,6 +29,7 @@ export const HOST_SKIPS: Record<string, string> = {
   "breaker-opens-and-reports-once": "Phase 6 drill (D-12)",
   "openfga-back-recovers": "Phase 6 drill (D-12)",
   "cross-tenant-denied": "one tenant per deployment (ADR 0021); proven in the CI authz job",
+  "reconcile-finds-a-deleted-owner-tuple": "deletes a tuple behind permissions' back; proven in the CI authz job",
 };
 
 /** Matches a test whose own title starts with a skipped name (`<name>:`), and nothing else. */
