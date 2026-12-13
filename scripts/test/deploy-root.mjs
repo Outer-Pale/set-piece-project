@@ -26,7 +26,7 @@ export function deployRoot(dir, bin, log) {
   script(join(repo, 'scripts/up'), `echo "up $* $(env | grep '^IMAGE_' | sort | tr '\\n' ' ')" >> "${log}"\n[ -f "$SETPIECE_RELEASE/release.json" ] && echo "up-release $SETPIECE_RELEASE" >> "${log}"\n[ -z "$UP_FAIL" ]`);
   script(join(bin, 'git'), [
     `echo "git $*" >> "${log}"`,
-    `case "$1 $2" in "rev-parse "*"^{tree}") echo "\${TREE:-${TREE}}" ;; "checkout "*) echo 'exit 7' > "${join(repo, 'scripts/deploy')}" ;; esac`,
+    `case "$1 $2" in "rev-parse "*"^{tree}") echo "\${TREE:-${TREE}}" ;; "checkout "*) echo 'exit 7' > "${join(repo, 'scripts/deploy')}" ;; "merge-base --is-ancestor") [ -z "$NOT_ON_MAIN" ] || exit 1 ;; esac`,
     'exit 0',
   ].join('\n'));
   script(join(bin, 'openssl'), `echo "openssl $*" >> "${log}"\necho "subject=\${SUBJECT:-CN=setpiece.example}"`);

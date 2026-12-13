@@ -120,6 +120,8 @@ echo "release $tag verified: release.json and ${#entries[@]} images"
 commit=$(jq -r .commit "$work/release.json") tree=$(jq -r .tree "$work/release.json")
 [[ "$commit" =~ ^[0-9a-f]{40}$ && "$tree" =~ ^[0-9a-f]{40}$ ]] || die "release.json has no commit and tree id"
 git fetch --quiet origin main "+refs/tags/$tag:refs/tags/$tag" || die "could not fetch main and $tag from origin"
+# Only a commit on main is deployed: a signed tag on a branch commit is refused (skeleton review M28).
+git merge-base --is-ancestor "$commit" origin/main || die "the signed commit $commit is not on main"
 # The tree is checked before the checkout, so a refusal leaves the working tree as it was.
 [ "$(git rev-parse "$commit^{tree}")" = "$tree" ] || die "the tree of $commit is not the signed tree $tree"
 git checkout --quiet --force --detach "$commit" || die "could not check out $commit"
