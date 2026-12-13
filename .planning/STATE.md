@@ -24,16 +24,16 @@ milestone_name: Walking skeleton
 See: .planning/PROJECT.md (updated 2026-12-01)
 
 **Core value:** Services run on one host from a clean checkout, with identity, data, events and permissions proven end to end.
-**Current focus:** Phase 5 — Permissions (in review)
+**Current focus:** Phase 7 — Release, deploy and upgrade (in progress; Phases 2 to 6 merged)
 
 ## Current Position
 
-Phase: 5 (Permissions) — IN REVIEW (draft PR Outer-Pale/set-piece-project#25)
-Plan: 33 of 33 done (05-01 to 05-33, plus the bug fix OUT-328); 05-34 to 05-37 canceled (AUTHZ-05 waived)
-Status: All plans done; waiting on Harry's tags
-Last activity: 2026-12-08 — 05-31 stack-authz run 48087372984 green (10 PASS, 4 SKIP by design)
+Phase: 7 (Release, deploy and upgrade) — IN PROGRESS, planned in Linear under OUT-200 (no plan files here yet)
+Merged: Phase 2 (G2 passed 8 Dec), Phase 3 (PR 23, 8 Dec), Phase 4 (G3 passed 8 Dec), Phase 5 (PR 25, 10 Dec), Phase 6 (9 Dec)
+Open: Phase 1's host run (01-11, PLAT-02) and gate G1
+Last activity: 2026-12-13 — skeleton review fixes (Linear OP-380) going to main
 
-Progress: [░░░░░░░░░░] 0%
+Progress: 5 of 7 phases merged (the table in ROADMAP.md is the record)
 
 ## Performance Metrics
 
@@ -63,9 +63,8 @@ None.
 
 - The platform is code, not installed services (Harry, 7 Dec 2026): checks run in an ephemeral Docker environment (GitHub Actions, or a Claude cloud session, where `dockerd` starts and pulls go through `mirror.gcr.io` because Docker Hub rate-limits the proxy). `harry-msi-server` is for host capacity (PLAT-02) and real deploys; Phase 7's fresh-host deploy needs a second, clean host.
 - Phase 1 stop rule: if the host cannot carry the containers, or K-1 fails, stop and bring it to Harry; R-0 option B would change Phase 2's generator and edge, so Phase 2 work on those is reworked if it comes to that.
-- OUT-5 (permissions write path, §4.5b) blocks AUTHZ-05 in Phase 5. OUT-5 is archived in Linear, so it isn't set as a blocker relation; Harry rules on it (accept 4.5b or waive, decision log D-003) when Phase 5 is planned.
+- AUTHZ-05 (§4.5b) was waived by Harry on 7 Dec 2026 (dated note on ADR 0022); plans 05-34 to 05-37 are canceled.
 - Alert channel and outside check (ADR 0029) are still open; the milestone stops at the alert firing (OPS-03 is v2).
-- `Outer-Pale/chassis` has no code yet; Phase 2 builds its first release.
 - `epics/E05-sign-in-through-the-edge/` has no spec; `epics/E09-…` has a spec but no plan. Both are reference only now.
 
 ## Session Continuity

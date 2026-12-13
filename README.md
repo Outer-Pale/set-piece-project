@@ -8,6 +8,6 @@ As master ADR 0002 decides, the platform's services are built here, and the chas
 
 | Repository | Holds | Status |
 |---|---|---|
-| `Outer-Pale/chassis` | the `@outer-pale/chassis-*` packages, the service template, the reusable workflows (design: `<chassis repo>`) | not created yet |
-| `Outer-Pale/set-piece-project` (this repository) | the platform's services and their contract packages (design: `<platform repo>`, the "Setpiece repository") | no code yet |
+| `Outer-Pale/chassis` | the `@outer-pale/chassis-*` packages, the service template, the reusable workflows (design: `<chassis repo>`) | released as packages on GitHub Packages |
+| `Outer-Pale/set-piece-project` (this repository) | the platform's services and their contract packages (design: `<platform repo>`, the "Setpiece repository") | services and platform built through Phase 6 |
 | one per application | each product application | after the skeleton |
