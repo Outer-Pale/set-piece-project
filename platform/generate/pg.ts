@@ -76,15 +76,18 @@ export class PoolSumError extends Error {
   }
 }
 
-/** D-13: the services' pool maximums plus the base reservation must stay below max_connections. */
+/**
+ * D-13: the services' pool maximums, each with the one readiness connection chassis-db opens beside its pool
+ * (chassis 0.5.1, M3), plus the base reservation must stay below max_connections.
+ */
 export function checkPoolSum(declarations: Declarations[], maxConnections: number = DEFAULT_MAX_CONNECTIONS): void {
   const pools = withDatabase(declarations);
-  const sum = pools.reduce((n, p) => n + p.poolMax, 0);
+  const sum = pools.reduce((n, p) => n + p.poolMax + 1, 0);
   const reserved = Object.values(POSTGRES_RESERVED).reduce((n, v) => n + v, 0);
   if (sum + reserved >= maxConnections) {
-    const detail = pools.map((p) => `${p.name}=${p.poolMax}`).join(', ');
+    const detail = pools.map((p) => `${p.name}=${p.poolMax}+1`).join(', ');
     throw new PoolSumError(
-      `pool maximums (${sum}: ${detail || 'none'}) plus the base reservation (${reserved}) reach max_connections (${maxConnections}); ` +
+      `pool maximums with readiness (${sum}: ${detail || 'none'}) plus the base reservation (${reserved}) reach max_connections (${maxConnections}); ` +
         `lower a poolMax or raise max_connections in compose.base.yaml`,
     );
   }
