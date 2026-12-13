@@ -68,6 +68,8 @@ jobs:
       - name: Exactly one store is named setpiece
         run: |
           set -euo pipefail
+          # The script runs in the container, so its $ expands there (SC2016).
+          # shellcheck disable=SC2016
           n=$(platform/chain/ci/compose run --rm -T --entrypoint bash fga-init -c '
             curl -sS --fail-with-body -H "Authorization: Bearer $(cat /run/secrets/openfga-key)" "http://openfga:8080/stores?page_size=100" \
               | jq "[.stores[] | select(.name == \"setpiece\")] | length"')
@@ -96,6 +98,7 @@ jobs:
       - name: Diff the stored model against fga/model.json (on failure)
         if: failure()
         run: |
+          # shellcheck disable=SC2016
           platform/chain/ci/compose run --rm -T --entrypoint bash fga-init -c '
             k=$(cat /run/secrets/openfga-key); a="Authorization: Bearer $k"
             s=$(curl -s -H "$a" http://openfga:8080/stores | jq -r ".stores[0].id")
