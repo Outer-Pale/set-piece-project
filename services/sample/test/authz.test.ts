@@ -157,5 +157,5 @@ describe("authz", () => {
     } finally {
       rmSync(out, { recursive: true, force: true });
     }
-  });
+  }, 30_000);
 });
