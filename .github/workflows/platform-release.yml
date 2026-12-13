@@ -150,4 +150,9 @@ jobs:
             --certificate-github-workflow-ref "refs/tags/$TAG" \
             --certificate-github-workflow-trigger push
       - name: Publish the release with change notes
-        run: gh release create "$TAG" -R "$REPO" --verify-tag --generate-notes --title "$TAG" release.json release.json.sigstore.json IMAGE_*.sigstore.json
+        # A tag with a pre-release part (v1.0.0-rc.3) is published as a pre-release, so it is never the latest release
+        # (skeleton review L41).
+        run: |
+          set -euo pipefail
+          pre=(); [[ "$TAG" == *-* ]] && pre=(--prerelease)
+          gh release create "$TAG" -R "$REPO" --verify-tag --generate-notes "${pre[@]}" --title "$TAG" release.json release.json.sigstore.json IMAGE_*.sigstore.json
