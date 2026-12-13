@@ -133,24 +133,32 @@ jobs:
           scope: "@outer-pale"
       - run: pnpm install --frozen-lockfile
       - name: Check
-        run: pnpm --filter "${{ matrix.service }}" check
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: pnpm --filter "$SERVICE" check
       # sample's database tests start Postgres 18 themselves in Docker (Testcontainers; ubuntu-latest has Docker).
       - name: Test (the log names each conformance check)
-        run: pnpm --filter "${{ matrix.service }}" test --reporter=verbose
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: pnpm --filter "$SERVICE" test --reporter=verbose
       - name: Committed declarations, schemas, asyncapi.yaml and openapi.yaml are what the service exports
         working-directory: services/${{ matrix.service }}
+        env:
+          SERVICE: ${{ matrix.service }}
         run: |
           set -euo pipefail
           pnpm exec chassis declarations export --out ../../contracts
           pnpm exec chassis openapi export --routes src/routes/index.ts --out ../../contracts
           # Untracked files count: a new schema revision left uncommitted must fail too (T-04-69).
-          if [ -n "$(git status --porcelain -- "../../contracts/${{ matrix.service }}")" ]; then
-            git status --short -- "../../contracts/${{ matrix.service }}"
-            echo "::error::contracts/${{ matrix.service }} differs from what the service exports"
+          if [ -n "$(git status --porcelain -- "../../contracts/$SERVICE")" ]; then
+            git status --short -- "../../contracts/$SERVICE"
+            echo "::error::contracts/$SERVICE differs from what the service exports"
             exit 1
           fi
       - name: Vendored declarations schema equals the installed chassis-core's
-        run: cmp platform/generate/schema/declarations.v1.json "services/${{ matrix.service }}/node_modules/@outer-pale/chassis-core/schema/declarations.v1.json"
+        env:
+          SERVICE: ${{ matrix.service }}
+        run: cmp platform/generate/schema/declarations.v1.json "services/$SERVICE/node_modules/@outer-pale/chassis-core/schema/declarations.v1.json"
       - name: Two-process edge-auth to sample test
         # sample and chassis migrate read the database password from the platform's secret path. sample also reads
         # its Kafka password at start (Phase 4); no broker runs here, and Kafka is informational in /readyz.

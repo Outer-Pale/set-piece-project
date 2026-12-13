@@ -92,7 +92,7 @@ jobs:
           # Which spans Tempo holds for sample, for the trace test.
           scripts/compose exec -T otel-lgtm curl -sS -G http://localhost:3200/api/search \
             --data-urlencode 'q={resource.service.name="sample"}' --data-urlencode limit=50 > .work/sample-tempo.json 2>&1 || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: stack-chain-evidence
