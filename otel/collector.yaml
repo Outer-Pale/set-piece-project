@@ -17,11 +17,12 @@ receivers:
     datasource: host=postgres port=5432 dbname=postgres user=monitor password=${file:/run/secrets/monitor_db_password} sslmode=disable
     collection_interval: 15s
     queries:
-      - sql: select slot_name, wal_status, (case when wal_status = 'lost' then pg_size_bytes(current_setting('max_slot_wal_keep_size')) else pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) end)::bigint as lag_bytes from pg_replication_slots where restart_lsn is not null or wal_status = 'lost'
+      # active is false while no connector reads the slot: the "Connector stopped" rule (skeleton review M20).
+      - sql: select slot_name, wal_status, active::text as active, (case when wal_status = 'lost' then pg_size_bytes(current_setting('max_slot_wal_keep_size')) else pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) end)::bigint as lag_bytes from pg_replication_slots where restart_lsn is not null or wal_status = 'lost'
         metrics:
           - metric_name: postgresql.replication_slot.lag
             value_column: lag_bytes
-            attribute_columns: [slot_name, wal_status]
+            attribute_columns: [slot_name, wal_status, active]
             unit: By
       - sql: select pg_size_bytes(current_setting('max_slot_wal_keep_size')) as keep_bytes
         metrics:

@@ -3,6 +3,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import { compose, person, psql, ROOT, startStack, TENANT_A, within } from "../authz/harness.ts";
 
 // ROADMAP Phase 6 SC-5 (OPS-02, plan 06-13): Grafana fires each of the three Phase 6 rules (grafana/alerting/setpiece.yaml)
+// (and Connector stopped and Monitoring input missing, skeleton review M20 and L29)
 // when its condition is caused on the running stack, within the rule's `for` + two 20 s evaluations + one 15 s export
 // + 30 s, and each clears once the cause is gone. Run last in the resilience job: the slot test recreates Postgres.
 
@@ -70,6 +71,8 @@ describe("resilience: the Phase 6 alerts fire and clear", () => {
     mustCompose(["stop", "connect"]);
     psql("sample", "create table if not exists drill_wal (x text); insert into drill_wal select repeat(md5(g::text), 32) from generate_series(1, 30000) g;");
     expect(await within(60_000 + 40_000 + 15_000 + 30_000, () => firing("Replication slot lag")), "Replication slot lag firing").toBe(true);
+    // No connector reads the slots now either (skeleton review M20).
+    expect(await within(120_000 + 40_000 + 15_000 + 30_000, () => firing("Connector stopped")), "Connector stopped firing").toBe(true);
 
     psql("sample", "drop table drill_wal;");
     mustCompose(["up", "-d", "--no-deps", "--no-recreate", "--wait", "connect"]);
@@ -80,5 +83,20 @@ describe("resilience: the Phase 6 alerts fire and clear", () => {
       ? ""
       : psql("postgres", "select slot_name, active, restart_lsn, confirmed_flush_lsn, pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn) from pg_replication_slots");
     expect(cleared, `Replication slot lag clears; slots (name|active|restart|confirmed|lag bytes):\n${slots}`).toBe(true);
+    expect(await within(CLEAR_MS, () => quiet("Connector stopped")), "Connector stopped clears").toBe(true);
+  }, 1_200_000);
+
+  it("alert-input-missing: with the Collector stopped, Monitoring input missing fires, then clears", async () => {
+    // Skeleton review L29: an input that stops reporting fires its own alert instead of leaving the others reading OK.
+    expect(await within(CLEAR_MS, () => quiet("Monitoring input missing")), "Monitoring input missing quiet before").toBe(true);
+    mustCompose(["stop", "otel-collector"]);
+    try {
+      expect(await within(120_000 + 60_000 + 40_000 + 30_000, () => firing("Monitoring input missing")), "Monitoring input missing firing").toBe(true);
+    } finally {
+      mustCompose(["up", "-d", "--no-deps", "otel-collector"]);
+      // The probe sidecar joins the Collector's new network namespace (scripts/up does the same).
+      mustCompose(["up", "-d", "--no-deps", "--force-recreate", "--wait", "otel-collector-health"]);
+    }
+    expect(await within(CLEAR_MS, () => quiet("Monitoring input missing")), "Monitoring input missing clears").toBe(true);
   }, 1_200_000);
 });

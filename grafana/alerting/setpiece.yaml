@@ -35,6 +35,35 @@ groups:
           summary: "Slot {{ $labels.slot_name }} holds over 25% of max_slot_wal_keep_size"
           description: "A connector is stopped or behind, so Postgres keeps WAL for its slot. At 100% the slot is invalidated and events must be recovered with the slot recovery runbook."
           runbook_url: https://github.com/Outer-Pale/set-piece-project/blob/main/docs/process/alerts.md#replication-slot-lag
+      - uid: setpiece-connector-stopped
+        title: Connector stopped
+        condition: B
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              refId: A
+              instant: true
+              # Skeleton review M20: on a quiet platform a stopped connector holds almost no WAL, so slot lag stays
+              # under 25% for years while no event leaves the service (ADR 0029: "a Debezium connector has stopped").
+              # 2 minutes is a starting value, past a connector restart.
+              expr: count by (slot_name) (postgresql_replication_slot_lag_bytes{active="false"}) > 0
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        annotations:
+          summary: "No connector reads slot {{ $labels.slot_name }}"
+          description: "The slot's connector or Connect is stopped or failed, so no event, audit record or outbox command leaves that service."
+          runbook_url: https://github.com/Outer-Pale/set-piece-project/blob/main/docs/process/alerts.md#connector-stopped
       - uid: setpiece-consumer-lag
         title: Consumer lag
         condition: B
@@ -201,3 +230,36 @@ groups:
           summary: "{{ $labels.service_name }} has parked messages for {{ $labels.subscriber }}"
           description: "A handler kept failing, so its messages were parked; later messages for the same key wait behind them until they are redriven."
           runbook_url: https://github.com/Outer-Pale/set-piece-project/blob/main/docs/process/alerts.md#messages-parked
+      - uid: setpiece-input-missing
+        title: Monitoring input missing
+        condition: B
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 3600, to: 0 }
+            model:
+              refId: A
+              instant: true
+              # Skeleton review L29: every other rule reads OK when its input stops, and Consumer lag cannot fire while
+              # Kafka is down. Fires when an input that reported in the last hour has reported nothing for 2 minutes,
+              # so a fresh stack, or one with no consumers yet, does not fire.
+              expr: >-
+                label_replace(count(present_over_time(postgresql_replication_slot_max_wal_keep_size_bytes[1h]))
+                unless count(present_over_time(postgresql_replication_slot_max_wal_keep_size_bytes[2m])), "input", "postgres replication slots", "", "")
+                or label_replace(count(present_over_time(kafka_consumer_group_lag_ratio[1h]))
+                unless count(present_over_time(kafka_consumer_group_lag_ratio[2m])), "input", "kafka consumer lag", "", "")
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        annotations:
+          summary: "The Collector has reported no {{ $labels.input }} for 2 minutes"
+          description: "Postgres or Kafka is down, or the Collector cannot reach it, so the alerts that read this input cannot fire."
+          runbook_url: https://github.com/Outer-Pale/set-piece-project/blob/main/docs/process/alerts.md#monitoring-input-missing

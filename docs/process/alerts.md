@@ -10,6 +10,14 @@ Fires when a slot holds more than 25% of `max_slot_wal_keep_size` for a minute. 
 2. Bring Connect or the connector back (`scripts/up` mends a failed task).
 3. If the slot was invalidated (`wal_status` lost), follow the slot recovery runbook (Phase 4, 04-17).
 
+## Connector stopped
+
+Fires when no connector has read a service's replication slot for 2 minutes (the slot is not `active`). No event, audit record or outbox command leaves that service meanwhile. On a quiet platform the slot holds almost no WAL, so Replication slot lag does not fire for a long time.
+
+1. `scripts/compose ps`: is Connect running and healthy, and did `<svc>-connector` finish?
+2. Connect's logs name a failed task. `scripts/up` brings Connect back and mends a failed task.
+3. The alert resolves once the connector reads the slot again; the held events then arrive.
+
 ## Consumer lag
 
 Fires when a consumer group is more than 100 records behind on a topic for two minutes.
@@ -57,3 +65,11 @@ Fires when a service has had at least one parked key for a subscriber for 2 minu
 1. The service's logs name the parked event and the handler's error.
 2. Fix the cause (a bug, or a dependency that was down), then redrive the parked messages in order (Phase 4's redrive).
 3. The alert resolves when no key is parked.
+
+## Monitoring input missing
+
+Fires when an input the Collector reported in the last hour, the Postgres replication slots or the Kafka consumer lag, has reported nothing for 2 minutes. The rules that read that input cannot fire meanwhile, so Replication slot lag, Connector stopped and Consumer lag read OK however things stand.
+
+1. `scripts/compose ps`: is Postgres or Kafka down, and is `otel-collector` running?
+2. The Collector's logs name the receiver that fails (`sqlquery` for Postgres, `kafkametrics` for Kafka).
+3. The alert resolves within a minute of the input reporting again.

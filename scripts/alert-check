@@ -66,8 +66,8 @@ fi
 if has 'system_filesystem_usage_bytes{mountpoint="/"}'; then pass "the host Collector reports the root filesystem the disk alert reads"
 else fail "no system_filesystem_usage_bytes{mountpoint=\"/\"} in Prometheus"; fi
 
-healthy() { [ "$(rules | grep -c ': ok ')" = 7 ]; }
-if until_true 120 healthy; then pass "Grafana evaluates all seven alert rules without error"
+healthy() { [ "$(rules | grep -c ': ok ')" = 9 ]; }
+if until_true 120 healthy; then pass "Grafana evaluates all nine alert rules without error"
 else fail "Grafana's rules: $(rules | tr '\n' ';')"; fi
 
 # The error alert: stop sample so Kong answers 5xx, keep requests flowing, and wait for Firing.
