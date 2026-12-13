@@ -91,12 +91,17 @@ jobs:
              || [ "$base" = 0000000000000000000000000000000000000000 ]; then
             names="$all"
           else
-            diff=$(git diff --name-only "$base" HEAD)
-            if printf '%s\n' "$diff" | grep -Eq '^(pnpm-lock.yaml|pnpm-workspace.yaml|\.npmrc|\.node-version|platform/generate/schema/|\.github/workflows/services.yml)'; then
+            # What this branch changed since it left the base, not what the base gained since (skeleton review L31).
+            diff=$(git diff --name-only "$base...HEAD")
+            if printf '%s\n' "$diff" | grep -Eq '^(pnpm-lock.yaml|pnpm-workspace.yaml|package.json|\.npmrc|\.node-version|\.dockerignore|platform/e2e/|platform/generate/schema/|\.github/workflows/services.yml)'; then
               names="$all"
             else
+              # A service runs when its own folders change, or a contract package it depends on does.
               names=$(for s in $all; do
-                if printf '%s\n' "$diff" | grep -Eq "^(services|contracts)/$s/"; then echo "$s"; fi
+                if printf '%s\n' "$diff" | grep -Eq "^(services|contracts)/$s/"; then echo "$s"; continue; fi
+                for c in $(printf '%s\n' "$diff" | sed -n 's|^contracts/\([^/]*\)/.*|\1|p' | sort -u); do
+                  if grep -q "\"@outer-pale/$c-contract\"" "services/$s/package.json"; then echo "$s"; break; fi
+                done
               done)
             fi
           fi
