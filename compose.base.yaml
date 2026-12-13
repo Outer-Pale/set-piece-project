@@ -97,6 +97,12 @@ services:
       # Docker's DNS answers with a 600 s TTL, so a restarted upstream that comes back on a new
       # address stays unreachable for ten minutes. 5 s keeps Kong's targets in step (plan 03-13; edge Q5).
       KONG_DNS_VALID_TTL: "5"
+      # A lookup made while an upstream is stopped is cached as not found for 30 s by default, and served stale
+      # after that, so a worker kept answering 503 for minutes after edge-auth came back (skeleton review M23's
+      # longer drill hold). Reproduced with Kong 3.9.5 and a 20 s stop: 26 of 289 calls failed after the restart
+      # with the defaults, none with these two settings.
+      KONG_DNS_NOT_FOUND_TTL: "1"
+      KONG_DNS_STALE_TTL: "0"
       # The status API serves the prometheus plugin's /metrics; only the Collector scrapes it (plan 07-06). Not published.
       KONG_STATUS_LISTEN: "0.0.0.0:8100"
     volumes:
