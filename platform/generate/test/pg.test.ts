@@ -81,12 +81,13 @@ describe('no password in the SQL (T-03-27)', () => {
 });
 
 describe('pool sum (D-13)', () => {
-  const room = 100 - reserved;
+  // Each database service holds its pool plus one readiness connection (chassis 0.5.1, M3).
+  const room = 100 - reserved - 1;
   it('passes one below the free room', () => expect(() => checkPoolSum(withPool(room - 1), 100)).not.toThrow());
   it('fails at the free room, naming sum, reservation and max_connections', () => {
     expect(() => checkPoolSum(withPool(room), 100)).toThrowError(PoolSumError);
     expect(() => checkPoolSum(withPool(room), 100)).toThrowError(
-      new RegExp(`${room}.*sample=${room}.*${reserved}.*max_connections \\(100\\)`),
+      new RegExp(`${room + 1}.*sample=${room}\\+1.*${reserved}.*max_connections \\(100\\)`),
     );
   });
   it('is checked by generate()', () => {

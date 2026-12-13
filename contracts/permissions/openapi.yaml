@@ -49,7 +49,8 @@ paths:
         content:
           application/json:
             schema:
-              description: The body chassis-authz sends to permissions' POST /v1/grants after commit, with a service-context token (D-13, D-16). The same fields as permissions.grant.v1; `onBehalfOf` (the person, a UUID) is read and removed by chassis-http before the body is validated on a route that declares acceptsOnBehalfOf (05-07), so a route validating with this schema never sees it.
+              additionalProperties: false
+              description: The body chassis-authz sends to permissions' POST /v1/grants after commit, with a service-context token (D-13, D-16). The same fields as permissions.grant.v1; `onBehalfOf` (the person, a UUID) is read and removed by chassis-http before the body is validated on a route that declares acceptsOnBehalfOf (05-07), so a route validating with this schema never sees it. `actor` is the grant command's actor; the direct route takes the person from `onBehalfOf` and does not read it. No other field is accepted.
               properties:
                 actor:
                   properties:
@@ -111,7 +112,7 @@ paths:
           application/json:
             schema:
               additionalProperties: false
-              description: The body chassis-authz sends to permissions' POST /v1/revokes before the request's transaction opens, with a service-context token (D-14, D-16). `version` is the row's stored version plus one, never taken from If-Match; `key` is sha256 of the canonical JSON of the request's Idempotency-Key, the object, the relation and the subject, so a retried request sends an identical revoke. `onBehalfOf` (the person, a UUID) is read and removed by chassis-http before the body is validated on a route that declares acceptsOnBehalfOf (05-07).
+              description: The body chassis-authz sends to permissions' POST /v1/revokes before the request's transaction opens, with a service-context token (D-14, D-16). `version` is the row's stored version plus one, never taken from If-Match; `key` is sha256 of the canonical JSON of the request's Idempotency-Key, the object, the relation and the subject, so a retried request sends an identical revoke. permissions recognises a repeat by `version` and does not read `key`. `onBehalfOf` (the person, a UUID) is read and removed by chassis-http before the body is validated on a route that declares acceptsOnBehalfOf (05-07).
               properties:
                 actor:
                   properties:
