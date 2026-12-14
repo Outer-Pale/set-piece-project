@@ -66,7 +66,9 @@ async function until<T>(read: () => Promise<T>, ok: (v: T) => boolean, what: str
 // D-20, D-22, D-24: permissions consumes cmd.permissions as permissions.commands in outsideTransaction mode. The chassis
 // checks run first; then the same store and apply as POST /v1/grants, and only then commit(conn). Real Postgres and Kafka
 // (CI), and the chassis fake OpenFGA.
-describe("subscriber", () => {
+// until() waits up to 30 s for a record, longer than vitest's 5 s default: the first delivery after the
+// consumer joins took over 5 s on a busy runner (PR #108), so each test gets until()'s budget.
+describe("subscriber", { timeout: 40_000 }, () => {
   let pg: TestPostgres;
   let kafka: TestKafka;
   let fake: FakeOpenFga;
