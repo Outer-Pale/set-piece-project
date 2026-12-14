@@ -315,7 +315,7 @@ Plans:
 **Chassis capabilities**: `chassis-authz` (`can()`, refusal audit records), the outbound client (undici and cockatiel: breaker on by default, bulkhead, retries), service-context tokens, `acceptsOnBehalfOf`, the lint rule that only `permissions` writes relationships, template v5 (the model).
 **Platform work**: the `permissions` service and its write path; the base model and `fga-init`; the generated `fga/fga.mod`; service tokens from `edge-auth` and the `calls` part of `clients.json`; `sample` on template v5.
 **Reference**: design-checkpoint §6 step 8, §4.5b, ruling R-16, finding S-1; scenarios S1, S2; `epics/E08-permissions/notes/spec.md` and `plan.md`.
-**Blocked item**: AUTHZ-05 (the §4.5b race gate) is blocked until OUT-5 accepts §4.5b or Harry waives it (decision log D-003). OUT-5 is archived in Linear, so a waiver may be the only route; Harry decides before this phase closes. The other five requirements do not wait on it.
+**Blocked item**: waived by Harry on 7 Dec 2026, so plans 05-34 to 05-37 are canceled (dated note on ADR 0022). Before that: AUTHZ-05 (the §4.5b race gate) is blocked until OUT-5 accepts §4.5b or Harry waives it (decision log D-003). OUT-5 is archived in Linear, so a waiver may be the only route; Harry decides before this phase closes. The other five requirements do not wait on it.
 **Success Criteria** (what must be TRUE):
   1. A refused check answers 403 and writes one audit record per actor, action and object per minute, and a cross-tenant check is denied.
   2. Creating an example makes its creator the owner, and when the direct grant call fails the grant still arrives through the outbox.
@@ -447,11 +447,11 @@ Plans:
 |-------|----------------|--------|-----------|
 | 1. The platform stack as code | 11/12 | Awaiting host run and gate G1 | - |
 | 2. A person reaches a chassis service through the edge | 31/31 | Complete (gate G2 passed 8 Dec 2026) | 2026-12-08 |
-| 3. Tenant-scoped data | 0/22 | Not started | - |
+| 3. Tenant-scoped data | 21/22 | Complete (merged in PR 23, 8 Dec 2026) | 2026-12-08 |
 | 4. Events through the outbox | 37/37 | Complete (gate G3 passed 8 Dec 2026) | 2026-12-08 |
-| 5. Permissions | 33/33 | In review (all plans done; 05-34 to 05-37 canceled) | - |
+| 5. Permissions | 33/33 | Complete (merged in PR 25, 10 Dec 2026; 05-34 to 05-37 canceled) | 2026-12-10 |
 | 6. Failure behaviour and alerts | 17/17 | Complete (breaker values and thresholds kept, 9 Dec 2026) | 2026-12-09 |
-| 7. Release, deploy and upgrade | 0/TBD | Not started | - |
+| 7. Release, deploy and upgrade | 0/TBD | In progress (planned in Linear under OUT-200; release v1.0.0-rc.3 cut) | - |
 
 ## After the skeleton (not in this milestone)
 
