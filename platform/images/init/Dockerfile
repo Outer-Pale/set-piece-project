@@ -2,7 +2,7 @@
 # and the fga-init script. Built and signed by
 # .github/workflows/init-image.yml; the host pulls it by digest (platform/images/init/pin.env).
 # alpine 3.22, index digest resolved from Docker Hub on 2026-12-01.
-FROM alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 
 RUN apk add --no-cache bash curl jq
 
