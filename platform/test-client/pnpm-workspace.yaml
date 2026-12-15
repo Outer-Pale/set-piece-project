@@ -1,0 +1,6 @@
+# The test client is its own workspace with its own lockfile, so it installs without the chassis
+# packages from GitHub Packages. The intake rules match the repository root's (chassis ADR 0019 19.1).
+engineStrict: true
+minimumReleaseAge: 4320
+trustPolicy: no-downgrade
+strictDepBuilds: true
