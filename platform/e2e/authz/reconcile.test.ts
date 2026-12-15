@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
-import { dump, person, startStack, TENANT_A, within, type Stack } from "./harness.ts";
+import { dump, person, psql, startStack, TENANT_A, within, type Stack } from "./harness.ts";
 
 // Skeleton review M13, M15 (OP-396): the waived AUTHZ-05 race and A-2 leave the version store and OpenFGA disagreeing,
 // and nothing noticed. permissions' reconcile command counts those relationships. Other authz files share this database
@@ -30,6 +30,12 @@ describe("authz: reconcile counts where the store and OpenFGA disagree", () => {
     expect(await within(10_000, async () => (await s.read(anne, id)).status === 200)).toBe(true);
     const owner = { object: `sample_example:${id}`, relation: "owner", subject: `user:${anne.sub}` };
     const mine = (l: Line) => l.details.filter((d) => d.object === owner.object && d.subject === owner.subject);
+    // The owner grant also travels as a permissions.grant.v1 command through the outbox, and permissions applies the
+    // stored grant again when it handles that command. A delete before then is undone by that apply, so wait until
+    // permissions' inbox holds the command: its inbox row commits only after the apply.
+    const command = psql("sample", `select id from chassis_outbox where type = 'permissions.grant.v1' and payload->>'object' = '${owner.object}'`);
+    expect(command).not.toBe("");
+    expect(await within(60_000, async () => psql("permissions", `select count(*) from chassis_inbox where id = '${command}'`) === "1")).toBe(true);
 
     const before = run();
     expect(before.line.checked).toBeGreaterThan(0);
