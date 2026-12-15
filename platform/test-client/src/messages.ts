@@ -15,6 +15,7 @@ const MESSAGES: Record<string, string> = {
   unavailable: "A service is unavailable right now. Nothing was saved.",
   "service-unavailable": "A service is unavailable right now. Nothing was saved.",
   "deadline-exceeded": "That took too long. Trying again sends the same request, so nothing is done twice.",
+  "network-error": "The request got no answer. Check the connection, then try again.",
   "too-many-requests": "Too many requests. Wait a few seconds, then try again.",
   "validation-failed": "Check the highlighted field.",
   "bad-request": "The server could not read that request. This is a client bug.",

@@ -48,8 +48,9 @@ export function App() {
     try {
       await action();
     } catch (e) {
-      if (!(e instanceof ProblemError)) throw e;
-      setFailure({ problem: e.problem, retry: e.problem.retryable ? () => void run(action) : undefined });
+      // No answer at all (network down, Kong unreachable, CORS) is retryable: the kept key makes the retry the same request.
+      const problem: Problem = e instanceof ProblemError ? e.problem : { status: 0, code: "network-error", retryable: true };
+      setFailure({ problem, retry: problem.retryable ? () => void run(action) : undefined });
     } finally {
       setBusy(false);
     }
