@@ -228,7 +228,7 @@ catalogs:
       version: 8.23.1
     typebox:
       specifier: ^1.4.7
-      version: 1.4.7
+      version: 1.4.9
     typescript:
       specifier: ^5.9.0
       version: 5.9.3
@@ -277,7 +277,7 @@ importers:
         version: 6.2.19
       typebox:
         specifier: 'catalog:'
-        version: 1.4.7
+        version: 1.4.9
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
@@ -326,7 +326,7 @@ importers:
         version: 0.29.9
       typebox:
         specifier: 'catalog:'
-        version: 1.4.7
+        version: 1.4.9
     devDependencies:
       '@outer-pale/chassis-eslint-config':
         specifier: 'catalog:'
@@ -381,7 +381,7 @@ importers:
         version: 0.29.9
       typebox:
         specifier: 'catalog:'
-        version: 1.4.7
+        version: 1.4.9
     devDependencies:
       '@outer-pale/chassis-eslint-config':
         specifier: 'catalog:'
@@ -430,7 +430,7 @@ importers:
         version: 0.29.9
       typebox:
         specifier: 'catalog:'
-        version: 1.4.7
+        version: 1.4.9
     devDependencies:
       '@outer-pale/chassis-eslint-config':
         specifier: 'catalog:'
@@ -2447,8 +2447,8 @@ packages:
     resolution: {integrity: sha512-XleUoc9uwGXqjWwXaUTZAmzMcFZ5858QA2vvx1Ur5xIcixXIP+8LnFDgRplU30us6teqdlskFfu+ae4K79Ooew==}
     engines: {node: '>= 0.8.0'}
 
-  typebox@1.4.7:
-    resolution: {integrity: sha512-KonYdBj3gOgG/rH96TlUs/f+eaEDqiKRW7KU4/LE/tEjEnRCcfpYLofBfHfNMBAiBosmY55e4YeCPuE+NXmJtg==}
+  typebox@1.4.9:
+    resolution: {integrity: sha512-ZGAzjd4RT7qn4w1XmZ/J9tp8xM3rhBUcdJICsFcDhuGIaptSNJ8wbkvWDmi/1Q5Tt7ci41J2Zo4TWibq5F+tsw==}
 
   typescript-eslint@8.74.0:
     resolution: {integrity: sha512-OsWQlsedt1ZpZXfZZMNK3m4SoQONFFcy4h/uRznsCeRfVuEic3gh4KGUs2pJJ5o0Jj0Jr7keUHQGN1Ns9aDw7Q==}
@@ -3054,7 +3054,7 @@ snapshots:
       '@outer-pale/chassis-db': 0.12.0(supports-color@7.2.0)
       '@outer-pale/chassis-events': 0.12.0(supports-color@7.2.0)
       '@outer-pale/chassis-http': 0.12.0(@outer-pale/chassis-db@0.12.0(supports-color@7.2.0))(supports-color@7.2.0)
-      typebox: 1.4.7
+      typebox: 1.4.9
     transitivePeerDependencies:
       - '@types/pg'
       - pg-native
@@ -3066,7 +3066,7 @@ snapshots:
       '@opentelemetry/sdk-node': 0.301.2(@opentelemetry/api@1.10.0)(supports-color@7.2.0)
       cockatiel: 4.0.0
       pino: 10.4.0
-      typebox: 1.4.7
+      typebox: 1.4.9
       undici: 8.13.1
       yaml: 2.9.1
     transitivePeerDependencies:
@@ -3079,7 +3079,7 @@ snapshots:
       kysely: 0.29.9
       node-pg-migrate: 9.0.0(pg@8.23.1)
       pg: 8.23.1
-      typebox: 1.4.7
+      typebox: 1.4.9
     transitivePeerDependencies:
       - '@types/pg'
       - pg-native
@@ -3101,7 +3101,7 @@ snapshots:
       '@outer-pale/chassis-db': 0.12.0(supports-color@7.2.0)
       '@platformatic/kafka': 2.19.0(supports-color@7.2.0)
       kysely: 0.29.9
-      typebox: 1.4.7
+      typebox: 1.4.9
     transitivePeerDependencies:
       - '@types/pg'
       - pg-native
@@ -3115,7 +3115,7 @@ snapshots:
       '@outer-pale/chassis-db': 0.12.0(supports-color@7.2.0)
       fastify: 5.12.8
       jose: 6.2.19
-      typebox: 1.4.7
+      typebox: 1.4.9
       yaml: 2.9.1
     transitivePeerDependencies:
       - supports-color
@@ -4664,7 +4664,7 @@ snapshots:
     dependencies:
       prelude-ls: 1.2.1
 
-  typebox@1.4.7: {}
+  typebox@1.4.9: {}
 
   typescript-eslint@8.74.0(eslint@10.17.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3):
     dependencies:
