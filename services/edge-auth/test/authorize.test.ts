@@ -49,6 +49,13 @@ describe("authorize: the positive path", () => {
     const result = await authorize(input(await keycloakToken(w.keycloak, { expiresIn: -3 })), w.deps);
     expect(result.ok).toBe(true);
   });
+
+  it("accepts the bearer scheme in any case (RFC 9110 11.1; skeleton review L4)", async () => {
+    const token = await keycloakToken(w.keycloak);
+    for (const scheme of ["bearer", "BEARER"]) {
+      expect((await authorize({ ...input(token), authorization: `${scheme} ${token}` }, w.deps)).ok).toBe(true);
+    }
+  });
 });
 
 describe("authorize: 401, the token is not acceptable", () => {

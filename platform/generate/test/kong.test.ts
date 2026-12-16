@@ -114,7 +114,8 @@ describe('route selection and grouping', () => {
   });
   it('writes only the Keycloak routes for no declarations', () => {
     const doc = parse(buildKong([]));
-    expect(Object.keys(doc)).toEqual(['_format_version', 'services']);
+    expect(Object.keys(doc)).toEqual(['_format_version', 'services', 'routes']);
+    expect(doc.routes.map((x: any) => x.name)).toEqual(['no-route-matched']);
     expect(doc.services.map((x: any) => x.name)).toEqual(['keycloak']);
     expect(JSON.parse(buildClients([]))).toEqual({ calls: {}, routes: {}, schemaVersion: 1 });
   });

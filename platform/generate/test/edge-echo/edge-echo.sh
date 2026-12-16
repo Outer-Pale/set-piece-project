@@ -45,5 +45,27 @@ xff=$(echo "$got" | jq -r '.headers["x-forwarded-for"]')
   || { echo "FAIL X-Forwarded-For is not the connecting address alone: $xff"; fail=1; }
 echo "$got" | jq -e '.headers.traceparent | test("^00-0af7651916cd43dd8448eb211c80319c-")' >/dev/null \
   || { echo "FAIL the client's trace id did not reach the service"; fail=1; }
-[ "$fail" = 0 ] && echo "ok: the generated edge passes on no client identity or forwarded value, and keeps the allowed headers"
+
+# Skeleton review L2: a Connection header naming another header is refused before post-function sets anything.
+code=$(curl -sS --noproxy '*' -o /tmp/edge-echo-$$.json -w '%{http_code}' -H 'Authorization: Bearer x' \
+  -H 'Connection: x-chassis-internal-token' "http://127.0.0.1:$port/v1/examples")
+{ [ "$code" = 400 ] && jq -e '.code == "bad-request" and .instance == "/v1/examples"' "/tmp/edge-echo-$$.json" >/dev/null; } \
+  || { echo "FAIL a Connection header naming another header was not refused: $code $(cat "/tmp/edge-echo-$$.json")"; fail=1; }
+code=$(curl -sS --noproxy '*' -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer x' -H 'Connection: keep-alive' \
+  "http://127.0.0.1:$port/v1/examples")
+[ "$code" = 200 ] || { echo "FAIL Connection: keep-alive was refused: $code"; fail=1; }
+
+# Skeleton review L4: refusals at the edge are chassis Problems naming the client's path, and a 401 says Bearer.
+hdrs=$(curl -sS --noproxy '*' -D - -o "/tmp/edge-echo-$$.json" "http://127.0.0.1:$port/v1/examples")
+echo "$hdrs" | grep -qi '^www-authenticate: Bearer' || { echo "FAIL a 401 has no WWW-Authenticate: Bearer"; fail=1; }
+jq -e '.status == 401 and .instance == "/v1/examples"' "/tmp/edge-echo-$$.json" >/dev/null \
+  || { echo "FAIL the 401 does not name the client's path: $(cat "/tmp/edge-echo-$$.json")"; fail=1; }
+hdrs=$(curl -sS --noproxy '*' -D - -o "/tmp/edge-echo-$$.json" "http://127.0.0.1:$port/nothing-here")
+{ echo "$hdrs" | grep -qi '^HTTP/[0-9.]* 404' && echo "$hdrs" | grep -qi '^content-type: application/problem+json' \
+  && jq -e '.code == "not-found" and .status == 404 and .type == "https://outer-pale.github.io/set-piece-project/problems/not-found"' \
+    "/tmp/edge-echo-$$.json" >/dev/null; } \
+  || { echo "FAIL a path with no route is not a 404 Problem: $(cat "/tmp/edge-echo-$$.json")"; fail=1; }
+rm -f "/tmp/edge-echo-$$.json"
+
+[ "$fail" = 0 ] && echo "ok: the generated edge passes on no client identity or forwarded value, keeps the allowed headers, refuses a hop-by-hop strip, and refuses in one Problem shape"
 exit "$fail"
