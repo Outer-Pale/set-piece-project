@@ -18,7 +18,8 @@ export const isBadToken = (e: unknown): boolean =>
   !(e instanceof errors.JWKSInvalid) &&
   e.code !== "ERR_JOSE_GENERIC";
 
-const BEARER = /^Bearer ([^\s]+)$/;
+// The scheme is case-insensitive (RFC 9110 11.1; skeleton review L4).
+const BEARER = /^Bearer ([^\s]+)$/i;
 
 /**
  * The token exchange (RESEARCH Pattern 1): verifies a Keycloak access token, resolves the one tenant
