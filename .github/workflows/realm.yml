@@ -51,6 +51,7 @@ jobs:
             -e KEYCLOAK_PASSWORD="$(cat "$SECRETS/keycloak-admin-password")" \
             -e IMPORT_FILES_LOCATIONS=/config/realm.test.json \
             -e IMPORT_VARSUBSTITUTION_ENABLED=true \
+            -e PUBLIC_URL="$KEYCLOAK_URL" \
             -e LOGGING_LEVEL_KEYCLOAKCONFIGCLI=debug \
             -v "$PWD/keycloak/realm.test.json:/config/realm.test.json:ro" \
             -v "$SECRETS/keycloak-test-password:/run/secrets/keycloak-test-password:ro" \
@@ -77,6 +78,20 @@ jobs:
           body=$(curl -sS --data-urlencode "password@$SECRETS/keycloak-test-password" -d username=test-dev \
             -d grant_type=password -d client_id=admin-cli "$KEYCLOAK_URL/realms/setpiece/protocol/openid-connect/token")
           echo "$body" | jq -e '.access_token == null and .error == "unauthorized_client"'
+
+      - name: setpiece-edge allows a browser redirect back to the deployment's own origin only (OP-409)
+        run: |
+          export KEYCLOAK_ADMIN_PASSWORD_FILE="$SECRETS/keycloak-admin-password"
+          token=$(curl -fsS --data-urlencode "password@$KEYCLOAK_ADMIN_PASSWORD_FILE" -d username=admin \
+            -d grant_type=password -d client_id=admin-cli \
+            "$KEYCLOAK_URL/realms/master/protocol/openid-connect/token" | jq -er .access_token)
+          curl -fsS -H "Authorization: Bearer $token" "$KEYCLOAK_URL/admin/realms/setpiece/clients?clientId=setpiece-edge" \
+            | jq -e --arg u "$KEYCLOAK_URL" '.[0].redirectUris == [$u + "/*"] and .[0].webOrigins == [$u]'
+          auth="$KEYCLOAK_URL/realms/setpiece/protocol/openid-connect/auth?client_id=setpiece-edge&response_type=code&scope=openid&code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&code_challenge_method=S256"
+          ok=$(curl -s -o /dev/null -w '%{http_code}' "$auth&redirect_uri=$KEYCLOAK_URL/cb")
+          bad=$(curl -s -o /dev/null -w '%{http_code}' "$auth&redirect_uri=https://evil.example/cb")
+          echo "own origin: $ok, other origin: $bad"
+          test "$ok" = 200 && test "$bad" = 400
 
       - name: A missing organization fails the check
         run: |

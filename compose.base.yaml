@@ -375,6 +375,8 @@ services:
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_USER: admin
       SEED_TEST_USERS: ${SEED_TEST_USERS:-false}
+      # The realm's browser redirect URI and web origin for setpiece-edge (OP-409), as for KC_HOSTNAME.
+      PUBLIC_URL: ${PUBLIC_URL:-https://localhost}
     volumes:
       - ./keycloak:/config/keycloak:ro
     tmpfs: [/tmp]

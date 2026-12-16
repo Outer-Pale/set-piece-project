@@ -8,6 +8,11 @@ export const ORGANIZATION_SCOPE_NAME = 'organization';
  * built-in scopes, so it is defined here; edge-auth requires `sub` (plan 02-25's edge run found it missing). */
 export const BASIC_SCOPE_NAME = 'basic';
 export const ACCESS_TOKEN_ALG = 'RS256';
+/** The deployment's public origin, filled in at import by keycloak-config-cli from keycloak-init's
+ * PUBLIC_URL (the same variable that sets Keycloak's KC_HOSTNAME). OP-409: a browser sign-in needs a
+ * redirect URI; any path on the deployment's own origin is allowed until the front end's session
+ * design names its callback (ADR 0024, still open). */
+export const PUBLIC_URL_SUBSTITUTION = '$(env:PUBLIC_URL)';
 
 /**
  * The deploy realm (design-checkpoint 4.6 "Keycloak realm as code", five settings):
@@ -47,7 +52,8 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
     standardFlowEnabled: true,
     directAccessGrantsEnabled: false,
     serviceAccountsEnabled: false,
-    redirectUris: [],
+    redirectUris: [`${PUBLIC_URL_SUBSTITUTION}/*`],
+    webOrigins: [PUBLIC_URL_SUBSTITUTION],
     protocolMappers: [clientIdMapper(EDGE_CLIENT_ID)],
     defaultClientScopes: [BASIC_SCOPE_NAME, ORGANIZATION_SCOPE_NAME, EDGE_SCOPE_NAME],
     attributes: {
