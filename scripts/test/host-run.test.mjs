@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +25,11 @@ function host({ token = 'tok-123', cosign = true, dotenv } = {}) {
   mkdirSync(join(repo, 'scripts'), { recursive: true });
   mkdirSync(join(home, '.config/setpiece'), { recursive: true });
   mkdirSync(bin);
+  // Only these tools on PATH, so a cosign installed on the machine running the tests is not found.
+  for (const tool of ['bash', 'dirname', 'cat', 'awk', 'sed']) {
+    const at = spawnSync('bash', ['-c', `command -v ${tool}`], { encoding: 'utf8' }).stdout.trim();
+    symlinkSync(at, join(bin, tool));
+  }
   copyFileSync(SOURCE, join(repo, 'scripts/host-run'));
   chmodSync(join(repo, 'scripts/host-run'), 0o755);
   script(join(repo, 'scripts/up'), `echo "up $* port=\${KONG_PUBLISH_PORT:-} url=\${PUBLIC_URL:-} tokenfile=\${SETPIECE_PACKAGES_TOKEN_FILE:-}" >> "${log}"`);
@@ -35,7 +40,7 @@ function host({ token = 'tok-123', cosign = true, dotenv } = {}) {
   const run = (args, env = {}) => {
     const r = spawnSync(join(repo, 'scripts/host-run'), args, {
       encoding: 'utf8',
-      env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, ...env },
+      env: { PATH: bin, HOME: home, ...env },
     });
     return { ...r, calls: existsSync(log) ? readFileSync(log, 'utf8') : '' };
   };
@@ -94,8 +99,20 @@ test('needs a command', () => {
   assert.equal(r.calls, '');
 });
 
-test('sets neither when only one of them is set', () => {
-  const r = host({ dotenv: 'PUBLIC_URL=https://msi.example\n' }).run(['scripts/up']);
+test('defaults only what is unset: the port when .env sets only the URL', () => {
+  const r = host({ dotenv: 'PUBLIC_URL=https://msi:8443\n' }).run(['scripts/up']);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.calls, /^up  port= url= /m);
+  assert.match(r.calls, /^up  port=8443 url= /m);
+});
+
+test('defaults the URL to the port .env sets', () => {
+  const r = host({ dotenv: 'KONG_PUBLISH_PORT=7443\n' }).run(['scripts/up']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.calls, /^up  port= url=https:\/\/localhost:7443 /m);
+});
+
+test('an empty value in .env counts as unset, as scripts/up reads it', () => {
+  const r = host({ dotenv: 'KONG_PUBLISH_PORT=\nPUBLIC_URL=\n' }).run(['scripts/up']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.calls, /^up  port=8443 url=https:\/\/localhost:8443 /m);
 });
