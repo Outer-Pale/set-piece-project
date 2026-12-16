@@ -30,6 +30,15 @@ A gate sits where a phase retires a major risk. The pipeline parks at each one (
 | G3 | Phase 4 | Transactional outbox through Debezium: no loss, no forgery, slot recovery | Go on events as the backbone for grants and audit |
 | G4 | Phase 7 | Release, deploy, rollback and upgrade on a fresh host | Milestone close: S1, S2, S5, S6 (to the alert firing) and S7 pass |
 
+**Who decided** (skeleton review 08-04, M34). On 8 Dec 2026 (11:50) Harry ruled that during the walking skeleton an agent decides gates G1 to G4, records the evidence and reasoning, and carries on; he tests and reviews at the release (first recorded in `phases/04-events-through-the-outbox/HARRY-ACTIONS.md`). Rulings on one-way names and waivers stay his. The decisions:
+
+| Gate | Decision | By | Date | Record |
+|------|----------|----|------|--------|
+| G1 | Go (no switch to R-0 option B) | Agent | 15 Dec 2026 | Host run passed (07-16); Linear OUT-375 |
+| G2 | Go | Agent | 8 Dec 2026 | Phase 2 (plan 02-25) |
+| G3 | Go | Agent | 8 Dec 2026 | `phases/04-events-through-the-outbox/HARRY-ACTIONS.md`, "Gate G3" |
+| G4 | Go | Agent | 11 Dec 2026, final 16 Dec 2026 | `phases/07-release-deploy-and-upgrade/07-SUMMARY.md`; Linear OUT-200 |
+
 ## Phases
 
 - [ ] **Phase 1: The platform stack as code** - The full off-the-shelf stack comes up from code on any Docker host, checked in CI, and Kong 3.9 does the edge work; ends at gate G1
@@ -439,19 +448,19 @@ Plans:
   4. Chassis 0.2.0 reaches every service through one Renovate PR plus `copier update`, with CI green.
   5. Keycloak restored with `pg_restore` keeps every person id.
 **Gate**: **G4 (milestone close; go or no-go for Harry).** Needs a fresh host.
-**Plans**: TBD
+**Plans**: 19 plans, tracked in Linear under OUT-200 (OUT-346 to OUT-364); the record is `phases/07-release-deploy-and-upgrade/07-SUMMARY.md`
 
 ## Progress
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. The platform stack as code | 11/12 | Awaiting host run and gate G1 | - |
+| 1. The platform stack as code | 12/12 | Complete (host run passed and gate G1 go, 15 Dec 2026) | 2026-12-15 |
 | 2. A person reaches a chassis service through the edge | 31/31 | Complete (gate G2 passed 8 Dec 2026) | 2026-12-08 |
 | 3. Tenant-scoped data | 21/22 | Complete (merged in PR 23, 8 Dec 2026) | 2026-12-08 |
 | 4. Events through the outbox | 37/37 | Complete (gate G3 passed 8 Dec 2026) | 2026-12-08 |
 | 5. Permissions | 33/33 | Complete (merged in PR 25, 10 Dec 2026; 05-34 to 05-37 canceled) | 2026-12-10 |
 | 6. Failure behaviour and alerts | 17/17 | Complete (breaker values and thresholds kept, 9 Dec 2026) | 2026-12-09 |
-| 7. Release, deploy and upgrade | 0/TBD | In progress (planned in Linear under OUT-200; release v1.0.0-rc.3 cut) | - |
+| 7. Release, deploy and upgrade | 19/19 | Complete (gate G4 go, 16 Dec 2026; record in `phases/07-release-deploy-and-upgrade/07-SUMMARY.md`) | 2026-12-16 |
 
 ## After the skeleton (not in this milestone)
 

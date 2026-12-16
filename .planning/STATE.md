@@ -24,16 +24,14 @@ milestone_name: Walking skeleton
 See: .planning/PROJECT.md (updated 2026-12-01)
 
 **Core value:** Services run on one host from a clean checkout, with identity, data, events and permissions proven end to end.
-**Current focus:** Phase 7 — Release, deploy and upgrade (in progress; Phases 2 to 6 merged)
+**Current focus:** Milestone v1.0 (walking skeleton) complete; next work is after the skeleton (ROADMAP)
 
 ## Current Position
 
-Phase: 7 (Release, deploy and upgrade) — IN PROGRESS, planned in Linear under OUT-200 (no plan files here yet)
-Merged: Phase 2 (G2 passed 8 Dec), Phase 3 (PR 23, 8 Dec), Phase 4 (G3 passed 8 Dec), Phase 5 (PR 25, 10 Dec), Phase 6 (9 Dec)
-Open: Phase 1's host run (01-11, PLAT-02) and gate G1
-Last activity: 2026-12-13 — skeleton review fixes (Linear OP-380) going to main
+Phase: all 7 phases complete; gates G1 to G4 go (ROADMAP gate table)
+Last activity: 2026-12-16 — 07-17 hand sign-in passed on harry-msi-server; skeleton review fixes (Linear OP-380) finished
 
-Progress: 5 of 7 phases merged (the table in ROADMAP.md is the record)
+Progress: 7 of 7 phases complete (the table in ROADMAP.md is the record)
 
 ## Performance Metrics
 
