@@ -18,7 +18,10 @@ for dir in services/*/; do
           | sha256sum | cut -c1-16)
   tag="setpiece/$svc:$hash"
   echo "== $svc -> $tag"
-  if ! docker buildx build -f "services/$svc/Dockerfile" --secret "id=npm,src=$token" --load -t "$tag" .; then
+  # A service with test-only switches builds its `faults` target here; the signed release image never has them (L40).
+  target=()
+  if grep -q '^FROM .* AS faults$' "services/$svc/Dockerfile"; then target=(--target faults); fi
+  if ! docker buildx build -f "services/$svc/Dockerfile" "${target[@]}" --secret "id=npm,src=$token" --load -t "$tag" .; then
     echo "scripts/build-local: build failed for $svc" >&2
     exit 1
   fi
