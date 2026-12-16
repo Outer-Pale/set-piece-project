@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-12-01)
 
 ## Current Position
 
-Phase: all 7 phases complete; gates G1 to G4 go (ROADMAP gate table)
+Phase: all 7 phases complete, two with evidence gaps (Phase 1 per-container host stats; Phase 7 fresh-host S1/S2, see the ROADMAP progress table); gates G1 to G4 go (ROADMAP gate table)
 Last activity: 2026-12-16 — 07-17 hand sign-in passed on harry-msi-server; skeleton review fixes (Linear OP-380) finished
 
 Progress: 7 of 7 phases complete (the table in ROADMAP.md is the record)
