@@ -97,9 +97,14 @@
         }
       ],
       "publicClient": true,
-      "redirectUris": [],
+      "redirectUris": [
+        "$(env:PUBLIC_URL)/*"
+      ],
       "serviceAccountsEnabled": false,
-      "standardFlowEnabled": true
+      "standardFlowEnabled": true,
+      "webOrigins": [
+        "$(env:PUBLIC_URL)"
+      ]
     },
     {
       "clientId": "admin-cli",
@@ -139,9 +144,14 @@
         }
       ],
       "publicClient": true,
-      "redirectUris": [],
+      "redirectUris": [
+        "$(env:PUBLIC_URL)/*"
+      ],
       "serviceAccountsEnabled": false,
-      "standardFlowEnabled": true
+      "standardFlowEnabled": true,
+      "webOrigins": [
+        "$(env:PUBLIC_URL)"
+      ]
     },
     {
       "attributes": {
@@ -174,9 +184,14 @@
         }
       ],
       "publicClient": true,
-      "redirectUris": [],
+      "redirectUris": [
+        "$(env:PUBLIC_URL)/*"
+      ],
       "serviceAccountsEnabled": false,
-      "standardFlowEnabled": true
+      "standardFlowEnabled": true,
+      "webOrigins": [
+        "$(env:PUBLIC_URL)"
+      ]
     }
   ],
   "defaultSignatureAlgorithm": "RS256",
