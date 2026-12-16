@@ -48,6 +48,13 @@ jobs:
         run: |
           install -d -m 700 ~/.config/setpiece
           (umask 077; printf '%s' "$TOKEN" > ~/.config/setpiece/packages-token)
+      # The runner image ships a Docker Hub login in ~/.docker/config.json. Since 16 Dec 2026
+      # Docker Hub refuses it (401, then 429 on the token endpoint), while anonymous pulls work,
+      # so this job uses its own Docker config: anonymous for Docker Hub, logged in to GHCR.
+      - name: Use a Docker config without the runner's Docker Hub login
+        run: |
+          mkdir -p "$RUNNER_TEMP/docker-config"
+          echo "DOCKER_CONFIG=$RUNNER_TEMP/docker-config" >> "$GITHUB_ENV"
       - name: Log in to GHCR for the signed init image (the connector containers run it; plan 04-04)
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
