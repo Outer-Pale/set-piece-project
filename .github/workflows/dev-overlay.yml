@@ -3,9 +3,16 @@ name: dev-overlay
 # compose.dev.yaml holds overrides only: no service may set `image` or `build` (plan 02-22, REQ-5.18).
 on:
   push:
+    branches: [main]
     paths: [compose.dev.yaml, .github/workflows/dev-overlay.yml]
   pull_request:
     paths: [compose.dev.yaml, .github/workflows/dev-overlay.yml]
+
+# A newer commit on a pull request cancels that PR's older run; pushes to main never share a group,
+# so every commit on main keeps a run of its own (CI review, 16 Dec 2026).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read

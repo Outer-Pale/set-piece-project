@@ -24,7 +24,7 @@ function tree({ composeFailsOverride = false } = {}) {
   writeFileSync(
     vitest,
     `#!/usr/bin/env bash
-for a in "$@"; do case "$a" in --outputFile=*) out=\${a#--outputFile=} ;; esac; done
+for a in "$@"; do case "$a" in --outputFile=* | --outputFile.json=*) out=\${a#*=} ;; esac; done
 cat >"$out" <<'JSON'
 {"testResults":[{"assertionResults":[{"status":"passed","title":"commit arrives"},{"status":"failed","title":"poison parks","failureMessages":["boom\\nstack"]}]}]}
 JSON
