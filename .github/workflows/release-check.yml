@@ -23,6 +23,12 @@ on:
         required: false
         default: ""
 
+# A newer commit on a pull request cancels that PR's older run; pushes to main never share a group,
+# so every commit on main keeps a run of its own (CI review, 16 Dec 2026).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   packages: read
