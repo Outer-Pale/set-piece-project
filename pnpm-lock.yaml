@@ -185,29 +185,29 @@ settings:
 catalogs:
   default:
     '@outer-pale/chassis-authz':
-      specifier: 0.12.0
-      version: 0.12.0
+      specifier: 0.12.1
+      version: 0.12.1
     '@outer-pale/chassis-core':
-      specifier: 0.12.0
-      version: 0.12.0
+      specifier: 0.12.1
+      version: 0.12.1
     '@outer-pale/chassis-db':
-      specifier: 0.12.0
-      version: 0.12.0
+      specifier: 0.12.1
+      version: 0.12.1
     '@outer-pale/chassis-eslint-config':
-      specifier: 0.12.0
-      version: 0.12.0
+      specifier: 0.12.1
+      version: 0.12.1
     '@outer-pale/chassis-events':
-      specifier: 0.12.0
-      version: 0.12.0
+      specifier: 0.12.1
+      version: 0.12.1
     '@outer-pale/chassis-http':
-      specifier: 0.12.0
-      version: 0.12.0
+      specifier: 0.12.1
+      version: 0.12.1
     '@outer-pale/chassis-testing':
-      specifier: 0.12.0
-      version: 0.12.0
+      specifier: 0.12.1
+      version: 0.12.1
     '@outer-pale/chassis-tsconfig':
-      specifier: 0.12.0
-      version: 0.12.0
+      specifier: 0.12.1
+      version: 0.12.1
     '@types/node':
       specifier: ^26.0.0
       version: 26.6.12
@@ -256,7 +256,7 @@ importers:
     devDependencies:
       '@outer-pale/chassis-testing':
         specifier: 'catalog:'
-        version: 0.12.0(@testcontainers/postgresql@12.2.1(bare-buffer@3.7.4)(supports-color@7.2.0))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
+        version: 0.12.1(@testcontainers/postgresql@12.2.1(bare-buffer@3.7.4)(supports-color@7.2.0))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -268,10 +268,10 @@ importers:
     dependencies:
       '@outer-pale/chassis-core':
         specifier: 'catalog:'
-        version: 0.12.0(supports-color@7.2.0)
+        version: 0.12.1(supports-color@7.2.0)
       '@outer-pale/chassis-http':
         specifier: 'catalog:'
-        version: 0.12.0(@outer-pale/chassis-db@0.12.0(supports-color@7.2.0))(supports-color@7.2.0)
+        version: 0.12.1(@outer-pale/chassis-db@0.12.1(supports-color@7.2.0))(supports-color@7.2.0)
       jose:
         specifier: 'catalog:'
         version: 6.3.1
@@ -284,13 +284,13 @@ importers:
     devDependencies:
       '@outer-pale/chassis-eslint-config':
         specifier: 'catalog:'
-        version: 0.12.0(eslint@10.17.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)
+        version: 0.12.1(eslint@10.17.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)
       '@outer-pale/chassis-testing':
         specifier: 'catalog:'
-        version: 0.12.0(@testcontainers/postgresql@12.2.1(bare-buffer@3.7.4)(supports-color@7.2.0))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
+        version: 0.12.1(@testcontainers/postgresql@12.2.1(bare-buffer@3.7.4)(supports-color@7.2.0))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
       '@outer-pale/chassis-tsconfig':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -308,19 +308,19 @@ importers:
     dependencies:
       '@outer-pale/chassis-authz':
         specifier: 'catalog:'
-        version: 0.12.0(supports-color@7.2.0)
+        version: 0.12.1(supports-color@7.2.0)
       '@outer-pale/chassis-core':
         specifier: 'catalog:'
-        version: 0.12.0(supports-color@7.2.0)
+        version: 0.12.1(supports-color@7.2.0)
       '@outer-pale/chassis-db':
         specifier: 'catalog:'
-        version: 0.12.0(supports-color@7.2.0)
+        version: 0.12.1(supports-color@7.2.0)
       '@outer-pale/chassis-events':
         specifier: 'catalog:'
-        version: 0.12.0(supports-color@7.2.0)
+        version: 0.12.1(supports-color@7.2.0)
       '@outer-pale/chassis-http':
         specifier: 'catalog:'
-        version: 0.12.0(@outer-pale/chassis-db@0.12.0(supports-color@7.2.0))(supports-color@7.2.0)
+        version: 0.12.1(@outer-pale/chassis-db@0.12.1(supports-color@7.2.0))(supports-color@7.2.0)
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
@@ -330,13 +330,13 @@ importers:
     devDependencies:
       '@outer-pale/chassis-eslint-config':
         specifier: 'catalog:'
-        version: 0.12.0(eslint@10.17.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)
+        version: 0.12.1(eslint@10.17.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)
       '@outer-pale/chassis-testing':
         specifier: 'catalog:'
-        version: 0.12.0(@testcontainers/postgresql@12.2.1(bare-buffer@3.7.4)(supports-color@7.2.0))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
+        version: 0.12.1(@testcontainers/postgresql@12.2.1(bare-buffer@3.7.4)(supports-color@7.2.0))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
       '@outer-pale/chassis-tsconfig':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -360,19 +360,19 @@ importers:
     dependencies:
       '@outer-pale/chassis-authz':
         specifier: 'catalog:'
-        version: 0.12.0(supports-color@7.2.0)
+        version: 0.12.1(supports-color@7.2.0)
       '@outer-pale/chassis-core':
         specifier: 'catalog:'
-        version: 0.12.0(supports-color@7.2.0)
+        version: 0.12.1(supports-color@7.2.0)
       '@outer-pale/chassis-db':
         specifier: 'catalog:'
-        version: 0.12.0(supports-color@7.2.0)
+        version: 0.12.1(supports-color@7.2.0)
       '@outer-pale/chassis-events':
         specifier: 'catalog:'
-        version: 0.12.0(supports-color@7.2.0)
+        version: 0.12.1(supports-color@7.2.0)
       '@outer-pale/chassis-http':
         specifier: 'catalog:'
-        version: 0.12.0(@outer-pale/chassis-db@0.12.0(supports-color@7.2.0))(supports-color@7.2.0)
+        version: 0.12.1(@outer-pale/chassis-db@0.12.1(supports-color@7.2.0))(supports-color@7.2.0)
       '@outer-pale/sample-sink-contract':
         specifier: workspace:*
         version: link:../../contracts/sample-sink
@@ -385,13 +385,13 @@ importers:
     devDependencies:
       '@outer-pale/chassis-eslint-config':
         specifier: 'catalog:'
-        version: 0.12.0(eslint@10.17.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)
+        version: 0.12.1(eslint@10.17.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)
       '@outer-pale/chassis-testing':
         specifier: 'catalog:'
-        version: 0.12.0(@testcontainers/postgresql@12.2.1(bare-buffer@3.7.4)(supports-color@7.2.0))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
+        version: 0.12.1(@testcontainers/postgresql@12.2.1(bare-buffer@3.7.4)(supports-color@7.2.0))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
       '@outer-pale/chassis-tsconfig':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -415,16 +415,16 @@ importers:
     dependencies:
       '@outer-pale/chassis-core':
         specifier: 'catalog:'
-        version: 0.12.0(supports-color@7.2.0)
+        version: 0.12.1(supports-color@7.2.0)
       '@outer-pale/chassis-db':
         specifier: 'catalog:'
-        version: 0.12.0(supports-color@7.2.0)
+        version: 0.12.1(supports-color@7.2.0)
       '@outer-pale/chassis-events':
         specifier: 'catalog:'
-        version: 0.12.0(supports-color@7.2.0)
+        version: 0.12.1(supports-color@7.2.0)
       '@outer-pale/chassis-http':
         specifier: 'catalog:'
-        version: 0.12.0(@outer-pale/chassis-db@0.12.0(supports-color@7.2.0))(supports-color@7.2.0)
+        version: 0.12.1(@outer-pale/chassis-db@0.12.1(supports-color@7.2.0))(supports-color@7.2.0)
       kysely:
         specifier: 'catalog:'
         version: 0.29.9
@@ -434,13 +434,13 @@ importers:
     devDependencies:
       '@outer-pale/chassis-eslint-config':
         specifier: 'catalog:'
-        version: 0.12.0(eslint@10.17.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)
+        version: 0.12.1(eslint@10.17.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)
       '@outer-pale/chassis-testing':
         specifier: 'catalog:'
-        version: 0.12.0(@testcontainers/postgresql@12.2.1(bare-buffer@3.7.4)(supports-color@7.2.0))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
+        version: 0.12.1(@testcontainers/postgresql@12.2.1(bare-buffer@3.7.4)(supports-color@7.2.0))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
       '@outer-pale/chassis-tsconfig':
         specifier: 'catalog:'
-        version: 0.12.0
+        version: 0.12.1
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
@@ -846,38 +846,38 @@ packages:
     resolution: {integrity: sha512-aOP45mbcOKbQVvFWfQmgoOPT8R2iwbbbgl83k4CujGV9BrJhFr3qG55MFpwFs4YLabpuW3HhzUY9eQxPlDqaZw==}
     engines: {node: '>=14'}
 
-  '@outer-pale/chassis-authz@0.12.0':
-    resolution: {integrity: sha512-+6jUVPk/au89c6aUt4YWC0rr0VDF1bEt62Ew7f8LC8PtGdBr67qQy+xC0R3nAEZ3bdgsx49drE+O0CthkiLVAQ==, tarball: https://npm.pkg.github.com/download/@outer-pale/chassis-authz/0.12.0/f791eb4d95507536214f05d969b1437fc59cd518}
+  '@outer-pale/chassis-authz@0.12.1':
+    resolution: {integrity: sha512-Hc61J/nmiFAVjyOI+jXEcTfcT33krzHjHvkJhc4Mm5GacSV7L27Uf3l7J6ckkTqNZewNZqo/gqNFzYI4lBZffA==, tarball: https://npm.pkg.github.com/download/@outer-pale/chassis-authz/0.12.1/cf78456c4ff95d59f3d41d255e35dceddaacd224}
 
-  '@outer-pale/chassis-core@0.12.0':
-    resolution: {integrity: sha512-jJHk4f4Wtah4HONs4sDyISVVaoSlXxnQgdMf9s17p6gE0SbZD4VOITr3qt3Acp3hTyLfqA08+Fl9786svZ7yjg==, tarball: https://npm.pkg.github.com/download/@outer-pale/chassis-core/0.12.0/d385a53f4a4694af1b2e9c0bd0ca37ae9c7d4d89}
+  '@outer-pale/chassis-core@0.12.1':
+    resolution: {integrity: sha512-nqX+p6XP56xV5pHssb7LZVSa+lqXnd68BqotuzEldQkqnlFafMl/nhaAuy1cMx4u3WDZBq2+lYgJHwH0VTIU/A==, tarball: https://npm.pkg.github.com/download/@outer-pale/chassis-core/0.12.1/f0b4312795d90fcd0cecf0ba46bde8e1ccaa4855}
     hasBin: true
 
-  '@outer-pale/chassis-db@0.12.0':
-    resolution: {integrity: sha512-jKbLXQTPT1u8Ojd8jhI7iMxiFIX8w4+jlEZX81gfFeUuW9ROvuKN0ALOa+0Fp4G/FhGUCPvWf89FqG4TrYiLHw==, tarball: https://npm.pkg.github.com/download/@outer-pale/chassis-db/0.12.0/79a35b16ca7bc75ab49ccdb524fe10b4851bc375}
+  '@outer-pale/chassis-db@0.12.1':
+    resolution: {integrity: sha512-UKZBPPiUWM76Gs4tUYr0gaOEHW1rzYXQFkIGv5L6wuSjlE0fKHQqHbHDPORU49Ptd/3Enatsw6cfNu2T/TjK1g==, tarball: https://npm.pkg.github.com/download/@outer-pale/chassis-db/0.12.1/1e38d1ee5b89b6ed5438295536295ef43f120212}
 
-  '@outer-pale/chassis-eslint-config@0.12.0':
-    resolution: {integrity: sha512-aLjdAHE2z0WZuLm25Z6rY4Walcg15LJ6hu7TFUtabc2TN0RdBT3lTGtfqH02FLoIQcNvQJdccVf2sauA2AMeSQ==, tarball: https://npm.pkg.github.com/download/@outer-pale/chassis-eslint-config/0.12.0/5c4e51c14d8dcea75d781d47a7a9e2919672267b}
+  '@outer-pale/chassis-eslint-config@0.12.1':
+    resolution: {integrity: sha512-iqWCP5nQAraWALwpRocYwwshgHjfRC5JBB5QzHuYJ/NcVoCn8MsQ/dKZETSDKmhVlSFHu5jhKjgCO//bEOf4MQ==, tarball: https://npm.pkg.github.com/download/@outer-pale/chassis-eslint-config/0.12.1/c134b80fbe7f1a032114f4aff65496e2da85bdff}
     peerDependencies:
       eslint: ^10.16.0
 
-  '@outer-pale/chassis-events@0.12.0':
-    resolution: {integrity: sha512-InlgaZLLI34aGP0ChfHfnFwYxWOtgnMfaJlyd4wcRUmhgXAd7m0u+0wYQZfv65pQjbREAXkWjFF1nAn93KqL5A==, tarball: https://npm.pkg.github.com/download/@outer-pale/chassis-events/0.12.0/1f4fe65ea664628fb09acc1076ad9a9ccd005ec2}
+  '@outer-pale/chassis-events@0.12.1':
+    resolution: {integrity: sha512-HZeN0oT6/0Ct+y+e39iXJBRl8UXpLUkWAdRI6kcO24ZDMuIm0W498/bXBXZhyR3Rr1kRyucqfDONxnbaPaKaPA==, tarball: https://npm.pkg.github.com/download/@outer-pale/chassis-events/0.12.1/e60c013f71a88d13845059689696cdd5aac5e2d9}
     hasBin: true
 
-  '@outer-pale/chassis-http@0.12.0':
-    resolution: {integrity: sha512-Pvi5mh4PgAhSi+a7UTk0wSzT+k6WzioQyLES/sQq0T1/zx1PgsOWeJxnrv3Gr29jueHq+pWBNjaIKsU9icGz1A==, tarball: https://npm.pkg.github.com/download/@outer-pale/chassis-http/0.12.0/f266ed9f262fefea6408772a483a34e81fb5992d}
+  '@outer-pale/chassis-http@0.12.1':
+    resolution: {integrity: sha512-IH5895gbuvKaR70+EvOhg/w6TfEC1modoT8+IXUXbJ8WM4IuXxY7Q6EBGLgYaQ/G3QfPy382FvQ75GdOQp6gZQ==, tarball: https://npm.pkg.github.com/download/@outer-pale/chassis-http/0.12.1/713de03ed3f586c933ec41b3092a530bb525acbd}
     peerDependencies:
-      '@outer-pale/chassis-db': '>=0.12.0 <0.13.0'
+      '@outer-pale/chassis-db': '>=0.12.1 <0.13.0'
 
-  '@outer-pale/chassis-testing@0.12.0':
-    resolution: {integrity: sha512-IWt3YMYrkU7DliYcTmbLSRiau7v5uGk2B0EDAJPU6OVE5anUDt/aCsrXlivBZviEWJOqJlfZ8Pqd+flnkptkKg==, tarball: https://npm.pkg.github.com/download/@outer-pale/chassis-testing/0.12.0/9a8ae461917d2458ef7102f482179d9ab49d8b8b}
+  '@outer-pale/chassis-testing@0.12.1':
+    resolution: {integrity: sha512-wIpjBTF5sgO7/2osMxLXYAp0T+WRCPEEqCIgkWIjnanh5WEm99EdUEE5dEX6IpND4dQhvc2jPvKbhXp43GqWVQ==, tarball: https://npm.pkg.github.com/download/@outer-pale/chassis-testing/0.12.1/0fc2a43294b498e8557514abe72f8ba96ad531db}
     peerDependencies:
       '@testcontainers/postgresql': 12.2.1
       vitest: ^5.1.2
 
-  '@outer-pale/chassis-tsconfig@0.12.0':
-    resolution: {integrity: sha512-al7SMTsFJjR5MIw6E2NKpYdKBEuKzZ8UkEointzGeuKmr00nmW6+DPqO0tYgr0v3leq9YAz/+cKRvS003F6Wjg==, tarball: https://npm.pkg.github.com/download/@outer-pale/chassis-tsconfig/0.12.0/b29e645089ddf444d0ca65deb375b6dca6b5f5cb}
+  '@outer-pale/chassis-tsconfig@0.12.1':
+    resolution: {integrity: sha512-rDCulRxEvXdok306rkeZtohafIECKK6QFiFuUsmEqgZZj/b1QR22q87ai53gPD+1PdwLdYF26eAzix2l8G6mvw==, tarball: https://npm.pkg.github.com/download/@outer-pale/chassis-tsconfig/0.12.1/77ce1e832cceae2ff946eec66d3b0a02d575146f}
 
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
@@ -3047,20 +3047,20 @@ snapshots:
 
   '@opentelemetry/semantic-conventions@1.45.0': {}
 
-  '@outer-pale/chassis-authz@0.12.0(supports-color@7.2.0)':
+  '@outer-pale/chassis-authz@0.12.1(supports-color@7.2.0)':
     dependencies:
       '@opentelemetry/api': 1.10.0
-      '@outer-pale/chassis-core': 0.12.0(supports-color@7.2.0)
-      '@outer-pale/chassis-db': 0.12.0(supports-color@7.2.0)
-      '@outer-pale/chassis-events': 0.12.0(supports-color@7.2.0)
-      '@outer-pale/chassis-http': 0.12.0(@outer-pale/chassis-db@0.12.0(supports-color@7.2.0))(supports-color@7.2.0)
+      '@outer-pale/chassis-core': 0.12.1(supports-color@7.2.0)
+      '@outer-pale/chassis-db': 0.12.1(supports-color@7.2.0)
+      '@outer-pale/chassis-events': 0.12.1(supports-color@7.2.0)
+      '@outer-pale/chassis-http': 0.12.1(@outer-pale/chassis-db@0.12.1(supports-color@7.2.0))(supports-color@7.2.0)
       typebox: 1.4.9
     transitivePeerDependencies:
       - '@types/pg'
       - pg-native
       - supports-color
 
-  '@outer-pale/chassis-core@0.12.0(supports-color@7.2.0)':
+  '@outer-pale/chassis-core@0.12.1(supports-color@7.2.0)':
     dependencies:
       '@opentelemetry/api': 1.10.0
       '@opentelemetry/sdk-node': 0.301.2(@opentelemetry/api@1.10.0)(supports-color@7.2.0)
@@ -3072,10 +3072,10 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@outer-pale/chassis-db@0.12.0(supports-color@7.2.0)':
+  '@outer-pale/chassis-db@0.12.1(supports-color@7.2.0)':
     dependencies:
       '@opentelemetry/api': 1.10.0
-      '@outer-pale/chassis-core': 0.12.0(supports-color@7.2.0)
+      '@outer-pale/chassis-core': 0.12.1(supports-color@7.2.0)
       kysely: 0.29.9
       node-pg-migrate: 9.0.0(pg@8.23.1)
       pg: 8.23.1
@@ -3085,7 +3085,7 @@ snapshots:
       - pg-native
       - supports-color
 
-  '@outer-pale/chassis-eslint-config@0.12.0(eslint@10.17.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)':
+  '@outer-pale/chassis-eslint-config@0.12.1(eslint@10.17.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)':
     dependencies:
       eslint: 10.17.0(jiti@2.7.0)(supports-color@7.2.0)
       typescript-eslint: 8.74.0(eslint@10.17.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)
@@ -3094,11 +3094,11 @@ snapshots:
       - supports-color
       - typescript
 
-  '@outer-pale/chassis-events@0.12.0(supports-color@7.2.0)':
+  '@outer-pale/chassis-events@0.12.1(supports-color@7.2.0)':
     dependencies:
       '@opentelemetry/api': 1.10.0
-      '@outer-pale/chassis-core': 0.12.0(supports-color@7.2.0)
-      '@outer-pale/chassis-db': 0.12.0(supports-color@7.2.0)
+      '@outer-pale/chassis-core': 0.12.1(supports-color@7.2.0)
+      '@outer-pale/chassis-db': 0.12.1(supports-color@7.2.0)
       '@platformatic/kafka': 2.19.0(supports-color@7.2.0)
       kysely: 0.29.9
       typebox: 1.4.9
@@ -3107,12 +3107,12 @@ snapshots:
       - pg-native
       - supports-color
 
-  '@outer-pale/chassis-http@0.12.0(@outer-pale/chassis-db@0.12.0(supports-color@7.2.0))(supports-color@7.2.0)':
+  '@outer-pale/chassis-http@0.12.1(@outer-pale/chassis-db@0.12.1(supports-color@7.2.0))(supports-color@7.2.0)':
     dependencies:
       '@fastify/otel': 1.0.2(@opentelemetry/api@1.10.0)(supports-color@7.2.0)
       '@opentelemetry/api': 1.10.0
-      '@outer-pale/chassis-core': 0.12.0(supports-color@7.2.0)
-      '@outer-pale/chassis-db': 0.12.0(supports-color@7.2.0)
+      '@outer-pale/chassis-core': 0.12.1(supports-color@7.2.0)
+      '@outer-pale/chassis-db': 0.12.1(supports-color@7.2.0)
       fastify: 5.12.8
       jose: 6.3.1
       typebox: 1.4.9
@@ -3120,7 +3120,7 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  '@outer-pale/chassis-testing@0.12.0(@testcontainers/postgresql@12.2.1(bare-buffer@3.7.4)(supports-color@7.2.0))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))':
+  '@outer-pale/chassis-testing@0.12.1(@testcontainers/postgresql@12.2.1(bare-buffer@3.7.4)(supports-color@7.2.0))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))':
     dependencies:
       '@testcontainers/postgresql': 12.2.1(bare-buffer@3.7.4)(supports-color@7.2.0)
       jose: 6.3.1
@@ -3130,7 +3130,7 @@ snapshots:
     transitivePeerDependencies:
       - pg-native
 
-  '@outer-pale/chassis-tsconfig@0.12.0': {}
+  '@outer-pale/chassis-tsconfig@0.12.1': {}
 
   '@oxc-project/types@0.160.0': {}
 
