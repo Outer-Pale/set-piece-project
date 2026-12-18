@@ -100,7 +100,11 @@ describe('slot recovery runbook (E7-R-2, E7-R-3, clause 14)', () => {
       try {
         recreatePostgres(false);
         connectRest('PUT', `/connectors/${CONNECTOR}/resume`);
-        await ensureRunning(CONNECTOR, failed ? 30_000 : 120_000);
+        // Recreating Postgres can kill any connector's task for good (Debezium: "Unable to get last available log
+        // position"), not only this one's, so every connector is brought back for the later files.
+        for (const name of JSON.parse(connectRest('GET', '/connectors').body) as string[]) {
+          await ensureRunning(name, failed ? 30_000 : 120_000);
+        }
       } catch (cleanup) {
         if (!failed) throw cleanup;
         console.error('slot-recovery cleanup failed:', cleanup);
