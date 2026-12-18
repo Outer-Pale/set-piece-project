@@ -216,7 +216,7 @@ catalogs:
       version: 10.17.0
     jose:
       specifier: ^6.2.16
-      version: 6.2.19
+      version: 6.3.1
     kysely:
       specifier: 0.29.9
       version: 0.29.9
@@ -274,7 +274,7 @@ importers:
         version: 0.12.1(@outer-pale/chassis-db@0.12.1(supports-color@7.2.0))(supports-color@7.2.0)
       jose:
         specifier: 'catalog:'
-        version: 6.2.19
+        version: 6.3.1
       typebox:
         specifier: 'catalog:'
         version: 1.4.9
@@ -1793,8 +1793,8 @@ packages:
     resolution: {integrity: sha512-AC/7JofJvZGrrneWNaEnJeOLUx+JlGt7tNa0wZiRPT4MY1wmfKjt2+6O2p2uz2+skll8OZZmJMNqeke7kKbNgQ==}
     hasBin: true
 
-  jose@6.2.19:
-    resolution: {integrity: sha512-NnThKzdK4dJTUQOBoMB0bF3Xmw4EtbFTo4xzeLaoBwcuOdBVDQcKB3/86DUTWjVMXkZOdaqZVo2OU6DllhS+9Q==}
+  jose@6.3.1:
+    resolution: {integrity: sha512-mk93iX+xGxYGLrE4ClUZQ7ejfBIr6BO8ZZJ0/sFHlMAA1lJJRkVTN1eOOf+OWHvX6d0yEAixxyPOE7P6oZhOEg==}
 
   js-tokens@4.0.0:
     resolution: {integrity: sha512-RdJUflcE3cUzKiMqQgsCu06FPu9UdIJO0beYbPhHN4k6apgJtifcoCtT9bcxOpYBtpD2kCM6Sbzg4CausW/PKQ==}
@@ -3114,7 +3114,7 @@ snapshots:
       '@outer-pale/chassis-core': 0.12.1(supports-color@7.2.0)
       '@outer-pale/chassis-db': 0.12.1(supports-color@7.2.0)
       fastify: 5.12.8
-      jose: 6.2.19
+      jose: 6.3.1
       typebox: 1.4.9
       yaml: 2.9.1
     transitivePeerDependencies:
@@ -3123,7 +3123,7 @@ snapshots:
   '@outer-pale/chassis-testing@0.12.1(@testcontainers/postgresql@12.2.1(bare-buffer@3.7.4)(supports-color@7.2.0))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))':
     dependencies:
       '@testcontainers/postgresql': 12.2.1(bare-buffer@3.7.4)(supports-color@7.2.0)
-      jose: 6.2.19
+      jose: 6.3.1
       pg: 8.23.1
       squawk-cli: 2.73.0
       vitest: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))
@@ -3999,7 +3999,7 @@ snapshots:
 
   jiti@2.7.0: {}
 
-  jose@6.2.19: {}
+  jose@6.3.1: {}
 
   js-tokens@4.0.0: {}
 
