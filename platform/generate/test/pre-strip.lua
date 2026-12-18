@@ -24,6 +24,7 @@ local order
 kong = {
   ctx = { shared = {} },
   request = {
+    get_path = function() return "/v1/examples" end,
     get_header = function(name)
       for k, v in pairs(sent) do
         if string.lower(k) == name then return v end

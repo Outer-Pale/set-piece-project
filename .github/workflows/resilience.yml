@@ -28,9 +28,21 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# A newer commit on a pull request cancels that PR's older run; pushes to main never share a group,
+# so every commit on main keeps a run of its own (CI review, 16 Dec 2026).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
   packages: read
+
+# The runner image ships a Docker Hub login in ~/.docker/config.json that Docker Hub refuses
+# since 16 Dec 2026 (401, then 429 on auth.docker.io/token); anonymous pulls work. An empty
+# Docker config makes every pull anonymous; a GHCR login still writes there.
+env:
+  DOCKER_CONFIG: /tmp/docker-config-anonymous
 
 jobs:
   resilience:

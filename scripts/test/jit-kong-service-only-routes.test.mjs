@@ -18,6 +18,8 @@ function kongMatchers() {
   for (let i = 0; i < lines.length; i++) {
     const m = /^(\s*)paths:\s*$/.exec(lines[i]);
     if (!m) continue;
+    // The catch-all route (skeleton review L4) has no service: request-termination answers 404 before any upstream.
+    if (/^\s*- name: no-route-matched\s*$/.test(lines[i - 1])) continue;
     for (let j = i + 1; j < lines.length; j++) {
       const item = /^(\s*)- (.+?)\s*$/.exec(lines[j]);
       if (!item || item[1].length < m[1].length) break;

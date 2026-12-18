@@ -2,7 +2,14 @@ name: slot-recovery-lint
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+# A newer commit on a pull request cancels that PR's older run; pushes to main never share a group,
+# so every commit on main keeps a run of its own (CI review, 16 Dec 2026).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -17,7 +24,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 26
       - name: shellcheck and bash -n
         run: |
           shellcheck scripts/slot-recovery scripts/test/fixtures/fake-compose scripts/chain-check

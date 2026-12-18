@@ -97,14 +97,31 @@ services:
                     ["tracestate"] = true,
                   }
 
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem with the path the client asked for.
+                  local function problem(status, code, title)
+                    local path = string.gsub(kong.request.get_path(), '[%c"\\]', "")
+                    return kong.response.exit(status, '{"type":"https://outer-pale.github.io/set-piece-project/problems/' .. code
+                      .. '","title":"' .. title .. '","status":' .. status .. ',"code":"' .. code .. '","retryable":false,"instance":"'
+                      .. path .. '"}', { ["Content-Type"] = "application/problem+json" })
+                  end
+
                   kong.ctx.shared.chassis_authorization = kong.request.get_header("authorization")
 
                   -- get_headers() alone stops at 100 headers, so a forged header after the 100th would be kept.
                   -- Read up to the PDK's maximum and refuse a request with more than that.
                   local headers, err = kong.request.get_headers(1000)
                   if err == "truncated" then
-                    return kong.response.exit(431, '{"type":"about:blank","title":"Request Header Fields Too Large","status":431}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return problem(431, "request-header-fields-too-large", "Request Header Fields Too Large")
+                  end
+
+                  -- Kong removes every request header the client's Connection header names, after the plugins have run, so a client could
+                  -- strip the headers post-function sets (skeleton review L2). Only the two plain values pass.
+                  local connection = headers["connection"]
+                  if type(connection) == "table" then connection = table.concat(connection, ",") end
+                  for token in string.gmatch(string.lower(connection or ""), "[^,%s]+") do
+                    if token ~= "keep-alive" and token ~= "close" then
+                      return problem(400, "bad-request", "Bad Request")
+                    end
                   end
 
                   for name, _ in pairs(headers) do
@@ -153,22 +170,31 @@ services:
                     headers = { ["Content-Type"] = "application/json" },
                   })
 
-                  if not res then
-                    kong.log.err("edge-auth call failed: ", err)
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem naming the path the client asked for.
+                  local instance = '"instance":' .. jstr(kong.request.get_path())
+                  local function unavailable()
+                    return kong.response.exit(503, '{"type":"https://outer-pale.github.io/set-piece-project/problems/unavailable",'
+                      .. '"title":"Service Unavailable","status":503,"code":"unavailable","retryable":true,' .. instance .. '}',
                       { ["Content-Type"] = "application/problem+json" })
                   end
 
+                  if not res then
+                    kong.log.err("edge-auth call failed: ", err)
+                    return unavailable()
+                  end
+
                   if res.status ~= 200 then
-                    return kong.response.exit(res.status, res.body,
-                      { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" })
+                    -- edge-auth's Problem names its own route; the client asked for another path.
+                    local refusal = string.gsub(res.body or "", '"instance":"[^"]*"', function() return instance end, 1)
+                    local headers = { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" }
+                    if res.status == 401 then headers["WWW-Authenticate"] = 'Bearer realm="setpiece"' end
+                    return kong.response.exit(res.status, refusal, headers)
                   end
 
                   local token = res.headers["x-chassis-internal-token"]
                   if not token then
                     kong.log.err("edge-auth answered 200 without x-chassis-internal-token")
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return unavailable()
                   end
 
                   kong.service.request.set_header("Authorization", "Bearer " .. token)
@@ -215,14 +241,31 @@ services:
                     ["tracestate"] = true,
                   }
 
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem with the path the client asked for.
+                  local function problem(status, code, title)
+                    local path = string.gsub(kong.request.get_path(), '[%c"\\]', "")
+                    return kong.response.exit(status, '{"type":"https://outer-pale.github.io/set-piece-project/problems/' .. code
+                      .. '","title":"' .. title .. '","status":' .. status .. ',"code":"' .. code .. '","retryable":false,"instance":"'
+                      .. path .. '"}', { ["Content-Type"] = "application/problem+json" })
+                  end
+
                   kong.ctx.shared.chassis_authorization = kong.request.get_header("authorization")
 
                   -- get_headers() alone stops at 100 headers, so a forged header after the 100th would be kept.
                   -- Read up to the PDK's maximum and refuse a request with more than that.
                   local headers, err = kong.request.get_headers(1000)
                   if err == "truncated" then
-                    return kong.response.exit(431, '{"type":"about:blank","title":"Request Header Fields Too Large","status":431}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return problem(431, "request-header-fields-too-large", "Request Header Fields Too Large")
+                  end
+
+                  -- Kong removes every request header the client's Connection header names, after the plugins have run, so a client could
+                  -- strip the headers post-function sets (skeleton review L2). Only the two plain values pass.
+                  local connection = headers["connection"]
+                  if type(connection) == "table" then connection = table.concat(connection, ",") end
+                  for token in string.gmatch(string.lower(connection or ""), "[^,%s]+") do
+                    if token ~= "keep-alive" and token ~= "close" then
+                      return problem(400, "bad-request", "Bad Request")
+                    end
                   end
 
                   for name, _ in pairs(headers) do
@@ -271,22 +314,31 @@ services:
                     headers = { ["Content-Type"] = "application/json" },
                   })
 
-                  if not res then
-                    kong.log.err("edge-auth call failed: ", err)
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem naming the path the client asked for.
+                  local instance = '"instance":' .. jstr(kong.request.get_path())
+                  local function unavailable()
+                    return kong.response.exit(503, '{"type":"https://outer-pale.github.io/set-piece-project/problems/unavailable",'
+                      .. '"title":"Service Unavailable","status":503,"code":"unavailable","retryable":true,' .. instance .. '}',
                       { ["Content-Type"] = "application/problem+json" })
                   end
 
+                  if not res then
+                    kong.log.err("edge-auth call failed: ", err)
+                    return unavailable()
+                  end
+
                   if res.status ~= 200 then
-                    return kong.response.exit(res.status, res.body,
-                      { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" })
+                    -- edge-auth's Problem names its own route; the client asked for another path.
+                    local refusal = string.gsub(res.body or "", '"instance":"[^"]*"', function() return instance end, 1)
+                    local headers = { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" }
+                    if res.status == 401 then headers["WWW-Authenticate"] = 'Bearer realm="setpiece"' end
+                    return kong.response.exit(res.status, refusal, headers)
                   end
 
                   local token = res.headers["x-chassis-internal-token"]
                   if not token then
                     kong.log.err("edge-auth answered 200 without x-chassis-internal-token")
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return unavailable()
                   end
 
                   kong.service.request.set_header("Authorization", "Bearer " .. token)
@@ -333,14 +385,31 @@ services:
                     ["tracestate"] = true,
                   }
 
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem with the path the client asked for.
+                  local function problem(status, code, title)
+                    local path = string.gsub(kong.request.get_path(), '[%c"\\]', "")
+                    return kong.response.exit(status, '{"type":"https://outer-pale.github.io/set-piece-project/problems/' .. code
+                      .. '","title":"' .. title .. '","status":' .. status .. ',"code":"' .. code .. '","retryable":false,"instance":"'
+                      .. path .. '"}', { ["Content-Type"] = "application/problem+json" })
+                  end
+
                   kong.ctx.shared.chassis_authorization = kong.request.get_header("authorization")
 
                   -- get_headers() alone stops at 100 headers, so a forged header after the 100th would be kept.
                   -- Read up to the PDK's maximum and refuse a request with more than that.
                   local headers, err = kong.request.get_headers(1000)
                   if err == "truncated" then
-                    return kong.response.exit(431, '{"type":"about:blank","title":"Request Header Fields Too Large","status":431}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return problem(431, "request-header-fields-too-large", "Request Header Fields Too Large")
+                  end
+
+                  -- Kong removes every request header the client's Connection header names, after the plugins have run, so a client could
+                  -- strip the headers post-function sets (skeleton review L2). Only the two plain values pass.
+                  local connection = headers["connection"]
+                  if type(connection) == "table" then connection = table.concat(connection, ",") end
+                  for token in string.gmatch(string.lower(connection or ""), "[^,%s]+") do
+                    if token ~= "keep-alive" and token ~= "close" then
+                      return problem(400, "bad-request", "Bad Request")
+                    end
                   end
 
                   for name, _ in pairs(headers) do
@@ -389,22 +458,31 @@ services:
                     headers = { ["Content-Type"] = "application/json" },
                   })
 
-                  if not res then
-                    kong.log.err("edge-auth call failed: ", err)
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem naming the path the client asked for.
+                  local instance = '"instance":' .. jstr(kong.request.get_path())
+                  local function unavailable()
+                    return kong.response.exit(503, '{"type":"https://outer-pale.github.io/set-piece-project/problems/unavailable",'
+                      .. '"title":"Service Unavailable","status":503,"code":"unavailable","retryable":true,' .. instance .. '}',
                       { ["Content-Type"] = "application/problem+json" })
                   end
 
+                  if not res then
+                    kong.log.err("edge-auth call failed: ", err)
+                    return unavailable()
+                  end
+
                   if res.status ~= 200 then
-                    return kong.response.exit(res.status, res.body,
-                      { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" })
+                    -- edge-auth's Problem names its own route; the client asked for another path.
+                    local refusal = string.gsub(res.body or "", '"instance":"[^"]*"', function() return instance end, 1)
+                    local headers = { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" }
+                    if res.status == 401 then headers["WWW-Authenticate"] = 'Bearer realm="setpiece"' end
+                    return kong.response.exit(res.status, refusal, headers)
                   end
 
                   local token = res.headers["x-chassis-internal-token"]
                   if not token then
                     kong.log.err("edge-auth answered 200 without x-chassis-internal-token")
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return unavailable()
                   end
 
                   kong.service.request.set_header("Authorization", "Bearer " .. token)
@@ -451,14 +529,31 @@ services:
                     ["tracestate"] = true,
                   }
 
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem with the path the client asked for.
+                  local function problem(status, code, title)
+                    local path = string.gsub(kong.request.get_path(), '[%c"\\]', "")
+                    return kong.response.exit(status, '{"type":"https://outer-pale.github.io/set-piece-project/problems/' .. code
+                      .. '","title":"' .. title .. '","status":' .. status .. ',"code":"' .. code .. '","retryable":false,"instance":"'
+                      .. path .. '"}', { ["Content-Type"] = "application/problem+json" })
+                  end
+
                   kong.ctx.shared.chassis_authorization = kong.request.get_header("authorization")
 
                   -- get_headers() alone stops at 100 headers, so a forged header after the 100th would be kept.
                   -- Read up to the PDK's maximum and refuse a request with more than that.
                   local headers, err = kong.request.get_headers(1000)
                   if err == "truncated" then
-                    return kong.response.exit(431, '{"type":"about:blank","title":"Request Header Fields Too Large","status":431}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return problem(431, "request-header-fields-too-large", "Request Header Fields Too Large")
+                  end
+
+                  -- Kong removes every request header the client's Connection header names, after the plugins have run, so a client could
+                  -- strip the headers post-function sets (skeleton review L2). Only the two plain values pass.
+                  local connection = headers["connection"]
+                  if type(connection) == "table" then connection = table.concat(connection, ",") end
+                  for token in string.gmatch(string.lower(connection or ""), "[^,%s]+") do
+                    if token ~= "keep-alive" and token ~= "close" then
+                      return problem(400, "bad-request", "Bad Request")
+                    end
                   end
 
                   for name, _ in pairs(headers) do
@@ -507,22 +602,31 @@ services:
                     headers = { ["Content-Type"] = "application/json" },
                   })
 
-                  if not res then
-                    kong.log.err("edge-auth call failed: ", err)
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem naming the path the client asked for.
+                  local instance = '"instance":' .. jstr(kong.request.get_path())
+                  local function unavailable()
+                    return kong.response.exit(503, '{"type":"https://outer-pale.github.io/set-piece-project/problems/unavailable",'
+                      .. '"title":"Service Unavailable","status":503,"code":"unavailable","retryable":true,' .. instance .. '}',
                       { ["Content-Type"] = "application/problem+json" })
                   end
 
+                  if not res then
+                    kong.log.err("edge-auth call failed: ", err)
+                    return unavailable()
+                  end
+
                   if res.status ~= 200 then
-                    return kong.response.exit(res.status, res.body,
-                      { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" })
+                    -- edge-auth's Problem names its own route; the client asked for another path.
+                    local refusal = string.gsub(res.body or "", '"instance":"[^"]*"', function() return instance end, 1)
+                    local headers = { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" }
+                    if res.status == 401 then headers["WWW-Authenticate"] = 'Bearer realm="setpiece"' end
+                    return kong.response.exit(res.status, refusal, headers)
                   end
 
                   local token = res.headers["x-chassis-internal-token"]
                   if not token then
                     kong.log.err("edge-auth answered 200 without x-chassis-internal-token")
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return unavailable()
                   end
 
                   kong.service.request.set_header("Authorization", "Bearer " .. token)
@@ -569,14 +673,31 @@ services:
                     ["tracestate"] = true,
                   }
 
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem with the path the client asked for.
+                  local function problem(status, code, title)
+                    local path = string.gsub(kong.request.get_path(), '[%c"\\]', "")
+                    return kong.response.exit(status, '{"type":"https://outer-pale.github.io/set-piece-project/problems/' .. code
+                      .. '","title":"' .. title .. '","status":' .. status .. ',"code":"' .. code .. '","retryable":false,"instance":"'
+                      .. path .. '"}', { ["Content-Type"] = "application/problem+json" })
+                  end
+
                   kong.ctx.shared.chassis_authorization = kong.request.get_header("authorization")
 
                   -- get_headers() alone stops at 100 headers, so a forged header after the 100th would be kept.
                   -- Read up to the PDK's maximum and refuse a request with more than that.
                   local headers, err = kong.request.get_headers(1000)
                   if err == "truncated" then
-                    return kong.response.exit(431, '{"type":"about:blank","title":"Request Header Fields Too Large","status":431}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return problem(431, "request-header-fields-too-large", "Request Header Fields Too Large")
+                  end
+
+                  -- Kong removes every request header the client's Connection header names, after the plugins have run, so a client could
+                  -- strip the headers post-function sets (skeleton review L2). Only the two plain values pass.
+                  local connection = headers["connection"]
+                  if type(connection) == "table" then connection = table.concat(connection, ",") end
+                  for token in string.gmatch(string.lower(connection or ""), "[^,%s]+") do
+                    if token ~= "keep-alive" and token ~= "close" then
+                      return problem(400, "bad-request", "Bad Request")
+                    end
                   end
 
                   for name, _ in pairs(headers) do
@@ -625,22 +746,31 @@ services:
                     headers = { ["Content-Type"] = "application/json" },
                   })
 
-                  if not res then
-                    kong.log.err("edge-auth call failed: ", err)
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem naming the path the client asked for.
+                  local instance = '"instance":' .. jstr(kong.request.get_path())
+                  local function unavailable()
+                    return kong.response.exit(503, '{"type":"https://outer-pale.github.io/set-piece-project/problems/unavailable",'
+                      .. '"title":"Service Unavailable","status":503,"code":"unavailable","retryable":true,' .. instance .. '}',
                       { ["Content-Type"] = "application/problem+json" })
                   end
 
+                  if not res then
+                    kong.log.err("edge-auth call failed: ", err)
+                    return unavailable()
+                  end
+
                   if res.status ~= 200 then
-                    return kong.response.exit(res.status, res.body,
-                      { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" })
+                    -- edge-auth's Problem names its own route; the client asked for another path.
+                    local refusal = string.gsub(res.body or "", '"instance":"[^"]*"', function() return instance end, 1)
+                    local headers = { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" }
+                    if res.status == 401 then headers["WWW-Authenticate"] = 'Bearer realm="setpiece"' end
+                    return kong.response.exit(res.status, refusal, headers)
                   end
 
                   local token = res.headers["x-chassis-internal-token"]
                   if not token then
                     kong.log.err("edge-auth answered 200 without x-chassis-internal-token")
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return unavailable()
                   end
 
                   kong.service.request.set_header("Authorization", "Bearer " .. token)
@@ -687,14 +817,31 @@ services:
                     ["tracestate"] = true,
                   }
 
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem with the path the client asked for.
+                  local function problem(status, code, title)
+                    local path = string.gsub(kong.request.get_path(), '[%c"\\]', "")
+                    return kong.response.exit(status, '{"type":"https://outer-pale.github.io/set-piece-project/problems/' .. code
+                      .. '","title":"' .. title .. '","status":' .. status .. ',"code":"' .. code .. '","retryable":false,"instance":"'
+                      .. path .. '"}', { ["Content-Type"] = "application/problem+json" })
+                  end
+
                   kong.ctx.shared.chassis_authorization = kong.request.get_header("authorization")
 
                   -- get_headers() alone stops at 100 headers, so a forged header after the 100th would be kept.
                   -- Read up to the PDK's maximum and refuse a request with more than that.
                   local headers, err = kong.request.get_headers(1000)
                   if err == "truncated" then
-                    return kong.response.exit(431, '{"type":"about:blank","title":"Request Header Fields Too Large","status":431}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return problem(431, "request-header-fields-too-large", "Request Header Fields Too Large")
+                  end
+
+                  -- Kong removes every request header the client's Connection header names, after the plugins have run, so a client could
+                  -- strip the headers post-function sets (skeleton review L2). Only the two plain values pass.
+                  local connection = headers["connection"]
+                  if type(connection) == "table" then connection = table.concat(connection, ",") end
+                  for token in string.gmatch(string.lower(connection or ""), "[^,%s]+") do
+                    if token ~= "keep-alive" and token ~= "close" then
+                      return problem(400, "bad-request", "Bad Request")
+                    end
                   end
 
                   for name, _ in pairs(headers) do
@@ -743,22 +890,31 @@ services:
                     headers = { ["Content-Type"] = "application/json" },
                   })
 
-                  if not res then
-                    kong.log.err("edge-auth call failed: ", err)
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem naming the path the client asked for.
+                  local instance = '"instance":' .. jstr(kong.request.get_path())
+                  local function unavailable()
+                    return kong.response.exit(503, '{"type":"https://outer-pale.github.io/set-piece-project/problems/unavailable",'
+                      .. '"title":"Service Unavailable","status":503,"code":"unavailable","retryable":true,' .. instance .. '}',
                       { ["Content-Type"] = "application/problem+json" })
                   end
 
+                  if not res then
+                    kong.log.err("edge-auth call failed: ", err)
+                    return unavailable()
+                  end
+
                   if res.status ~= 200 then
-                    return kong.response.exit(res.status, res.body,
-                      { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" })
+                    -- edge-auth's Problem names its own route; the client asked for another path.
+                    local refusal = string.gsub(res.body or "", '"instance":"[^"]*"', function() return instance end, 1)
+                    local headers = { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" }
+                    if res.status == 401 then headers["WWW-Authenticate"] = 'Bearer realm="setpiece"' end
+                    return kong.response.exit(res.status, refusal, headers)
                   end
 
                   local token = res.headers["x-chassis-internal-token"]
                   if not token then
                     kong.log.err("edge-auth answered 200 without x-chassis-internal-token")
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return unavailable()
                   end
 
                   kong.service.request.set_header("Authorization", "Bearer " .. token)
@@ -805,14 +961,31 @@ services:
                     ["tracestate"] = true,
                   }
 
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem with the path the client asked for.
+                  local function problem(status, code, title)
+                    local path = string.gsub(kong.request.get_path(), '[%c"\\]', "")
+                    return kong.response.exit(status, '{"type":"https://outer-pale.github.io/set-piece-project/problems/' .. code
+                      .. '","title":"' .. title .. '","status":' .. status .. ',"code":"' .. code .. '","retryable":false,"instance":"'
+                      .. path .. '"}', { ["Content-Type"] = "application/problem+json" })
+                  end
+
                   kong.ctx.shared.chassis_authorization = kong.request.get_header("authorization")
 
                   -- get_headers() alone stops at 100 headers, so a forged header after the 100th would be kept.
                   -- Read up to the PDK's maximum and refuse a request with more than that.
                   local headers, err = kong.request.get_headers(1000)
                   if err == "truncated" then
-                    return kong.response.exit(431, '{"type":"about:blank","title":"Request Header Fields Too Large","status":431}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return problem(431, "request-header-fields-too-large", "Request Header Fields Too Large")
+                  end
+
+                  -- Kong removes every request header the client's Connection header names, after the plugins have run, so a client could
+                  -- strip the headers post-function sets (skeleton review L2). Only the two plain values pass.
+                  local connection = headers["connection"]
+                  if type(connection) == "table" then connection = table.concat(connection, ",") end
+                  for token in string.gmatch(string.lower(connection or ""), "[^,%s]+") do
+                    if token ~= "keep-alive" and token ~= "close" then
+                      return problem(400, "bad-request", "Bad Request")
+                    end
                   end
 
                   for name, _ in pairs(headers) do
@@ -861,22 +1034,31 @@ services:
                     headers = { ["Content-Type"] = "application/json" },
                   })
 
-                  if not res then
-                    kong.log.err("edge-auth call failed: ", err)
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem naming the path the client asked for.
+                  local instance = '"instance":' .. jstr(kong.request.get_path())
+                  local function unavailable()
+                    return kong.response.exit(503, '{"type":"https://outer-pale.github.io/set-piece-project/problems/unavailable",'
+                      .. '"title":"Service Unavailable","status":503,"code":"unavailable","retryable":true,' .. instance .. '}',
                       { ["Content-Type"] = "application/problem+json" })
                   end
 
+                  if not res then
+                    kong.log.err("edge-auth call failed: ", err)
+                    return unavailable()
+                  end
+
                   if res.status ~= 200 then
-                    return kong.response.exit(res.status, res.body,
-                      { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" })
+                    -- edge-auth's Problem names its own route; the client asked for another path.
+                    local refusal = string.gsub(res.body or "", '"instance":"[^"]*"', function() return instance end, 1)
+                    local headers = { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" }
+                    if res.status == 401 then headers["WWW-Authenticate"] = 'Bearer realm="setpiece"' end
+                    return kong.response.exit(res.status, refusal, headers)
                   end
 
                   local token = res.headers["x-chassis-internal-token"]
                   if not token then
                     kong.log.err("edge-auth answered 200 without x-chassis-internal-token")
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return unavailable()
                   end
 
                   kong.service.request.set_header("Authorization", "Bearer " .. token)
@@ -931,14 +1113,31 @@ services:
                     ["tracestate"] = true,
                   }
 
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem with the path the client asked for.
+                  local function problem(status, code, title)
+                    local path = string.gsub(kong.request.get_path(), '[%c"\\]', "")
+                    return kong.response.exit(status, '{"type":"https://outer-pale.github.io/set-piece-project/problems/' .. code
+                      .. '","title":"' .. title .. '","status":' .. status .. ',"code":"' .. code .. '","retryable":false,"instance":"'
+                      .. path .. '"}', { ["Content-Type"] = "application/problem+json" })
+                  end
+
                   kong.ctx.shared.chassis_authorization = kong.request.get_header("authorization")
 
                   -- get_headers() alone stops at 100 headers, so a forged header after the 100th would be kept.
                   -- Read up to the PDK's maximum and refuse a request with more than that.
                   local headers, err = kong.request.get_headers(1000)
                   if err == "truncated" then
-                    return kong.response.exit(431, '{"type":"about:blank","title":"Request Header Fields Too Large","status":431}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return problem(431, "request-header-fields-too-large", "Request Header Fields Too Large")
+                  end
+
+                  -- Kong removes every request header the client's Connection header names, after the plugins have run, so a client could
+                  -- strip the headers post-function sets (skeleton review L2). Only the two plain values pass.
+                  local connection = headers["connection"]
+                  if type(connection) == "table" then connection = table.concat(connection, ",") end
+                  for token in string.gmatch(string.lower(connection or ""), "[^,%s]+") do
+                    if token ~= "keep-alive" and token ~= "close" then
+                      return problem(400, "bad-request", "Bad Request")
+                    end
                   end
 
                   for name, _ in pairs(headers) do
@@ -987,22 +1186,31 @@ services:
                     headers = { ["Content-Type"] = "application/json" },
                   })
 
-                  if not res then
-                    kong.log.err("edge-auth call failed: ", err)
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem naming the path the client asked for.
+                  local instance = '"instance":' .. jstr(kong.request.get_path())
+                  local function unavailable()
+                    return kong.response.exit(503, '{"type":"https://outer-pale.github.io/set-piece-project/problems/unavailable",'
+                      .. '"title":"Service Unavailable","status":503,"code":"unavailable","retryable":true,' .. instance .. '}',
                       { ["Content-Type"] = "application/problem+json" })
                   end
 
+                  if not res then
+                    kong.log.err("edge-auth call failed: ", err)
+                    return unavailable()
+                  end
+
                   if res.status ~= 200 then
-                    return kong.response.exit(res.status, res.body,
-                      { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" })
+                    -- edge-auth's Problem names its own route; the client asked for another path.
+                    local refusal = string.gsub(res.body or "", '"instance":"[^"]*"', function() return instance end, 1)
+                    local headers = { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" }
+                    if res.status == 401 then headers["WWW-Authenticate"] = 'Bearer realm="setpiece"' end
+                    return kong.response.exit(res.status, refusal, headers)
                   end
 
                   local token = res.headers["x-chassis-internal-token"]
                   if not token then
                     kong.log.err("edge-auth answered 200 without x-chassis-internal-token")
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return unavailable()
                   end
 
                   kong.service.request.set_header("Authorization", "Bearer " .. token)
@@ -1049,14 +1257,31 @@ services:
                     ["tracestate"] = true,
                   }
 
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem with the path the client asked for.
+                  local function problem(status, code, title)
+                    local path = string.gsub(kong.request.get_path(), '[%c"\\]', "")
+                    return kong.response.exit(status, '{"type":"https://outer-pale.github.io/set-piece-project/problems/' .. code
+                      .. '","title":"' .. title .. '","status":' .. status .. ',"code":"' .. code .. '","retryable":false,"instance":"'
+                      .. path .. '"}', { ["Content-Type"] = "application/problem+json" })
+                  end
+
                   kong.ctx.shared.chassis_authorization = kong.request.get_header("authorization")
 
                   -- get_headers() alone stops at 100 headers, so a forged header after the 100th would be kept.
                   -- Read up to the PDK's maximum and refuse a request with more than that.
                   local headers, err = kong.request.get_headers(1000)
                   if err == "truncated" then
-                    return kong.response.exit(431, '{"type":"about:blank","title":"Request Header Fields Too Large","status":431}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return problem(431, "request-header-fields-too-large", "Request Header Fields Too Large")
+                  end
+
+                  -- Kong removes every request header the client's Connection header names, after the plugins have run, so a client could
+                  -- strip the headers post-function sets (skeleton review L2). Only the two plain values pass.
+                  local connection = headers["connection"]
+                  if type(connection) == "table" then connection = table.concat(connection, ",") end
+                  for token in string.gmatch(string.lower(connection or ""), "[^,%s]+") do
+                    if token ~= "keep-alive" and token ~= "close" then
+                      return problem(400, "bad-request", "Bad Request")
+                    end
                   end
 
                   for name, _ in pairs(headers) do
@@ -1105,22 +1330,31 @@ services:
                     headers = { ["Content-Type"] = "application/json" },
                   })
 
-                  if not res then
-                    kong.log.err("edge-auth call failed: ", err)
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem naming the path the client asked for.
+                  local instance = '"instance":' .. jstr(kong.request.get_path())
+                  local function unavailable()
+                    return kong.response.exit(503, '{"type":"https://outer-pale.github.io/set-piece-project/problems/unavailable",'
+                      .. '"title":"Service Unavailable","status":503,"code":"unavailable","retryable":true,' .. instance .. '}',
                       { ["Content-Type"] = "application/problem+json" })
                   end
 
+                  if not res then
+                    kong.log.err("edge-auth call failed: ", err)
+                    return unavailable()
+                  end
+
                   if res.status ~= 200 then
-                    return kong.response.exit(res.status, res.body,
-                      { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" })
+                    -- edge-auth's Problem names its own route; the client asked for another path.
+                    local refusal = string.gsub(res.body or "", '"instance":"[^"]*"', function() return instance end, 1)
+                    local headers = { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" }
+                    if res.status == 401 then headers["WWW-Authenticate"] = 'Bearer realm="setpiece"' end
+                    return kong.response.exit(res.status, refusal, headers)
                   end
 
                   local token = res.headers["x-chassis-internal-token"]
                   if not token then
                     kong.log.err("edge-auth answered 200 without x-chassis-internal-token")
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return unavailable()
                   end
 
                   kong.service.request.set_header("Authorization", "Bearer " .. token)
@@ -1167,14 +1401,31 @@ services:
                     ["tracestate"] = true,
                   }
 
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem with the path the client asked for.
+                  local function problem(status, code, title)
+                    local path = string.gsub(kong.request.get_path(), '[%c"\\]', "")
+                    return kong.response.exit(status, '{"type":"https://outer-pale.github.io/set-piece-project/problems/' .. code
+                      .. '","title":"' .. title .. '","status":' .. status .. ',"code":"' .. code .. '","retryable":false,"instance":"'
+                      .. path .. '"}', { ["Content-Type"] = "application/problem+json" })
+                  end
+
                   kong.ctx.shared.chassis_authorization = kong.request.get_header("authorization")
 
                   -- get_headers() alone stops at 100 headers, so a forged header after the 100th would be kept.
                   -- Read up to the PDK's maximum and refuse a request with more than that.
                   local headers, err = kong.request.get_headers(1000)
                   if err == "truncated" then
-                    return kong.response.exit(431, '{"type":"about:blank","title":"Request Header Fields Too Large","status":431}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return problem(431, "request-header-fields-too-large", "Request Header Fields Too Large")
+                  end
+
+                  -- Kong removes every request header the client's Connection header names, after the plugins have run, so a client could
+                  -- strip the headers post-function sets (skeleton review L2). Only the two plain values pass.
+                  local connection = headers["connection"]
+                  if type(connection) == "table" then connection = table.concat(connection, ",") end
+                  for token in string.gmatch(string.lower(connection or ""), "[^,%s]+") do
+                    if token ~= "keep-alive" and token ~= "close" then
+                      return problem(400, "bad-request", "Bad Request")
+                    end
                   end
 
                   for name, _ in pairs(headers) do
@@ -1223,22 +1474,31 @@ services:
                     headers = { ["Content-Type"] = "application/json" },
                   })
 
-                  if not res then
-                    kong.log.err("edge-auth call failed: ", err)
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem naming the path the client asked for.
+                  local instance = '"instance":' .. jstr(kong.request.get_path())
+                  local function unavailable()
+                    return kong.response.exit(503, '{"type":"https://outer-pale.github.io/set-piece-project/problems/unavailable",'
+                      .. '"title":"Service Unavailable","status":503,"code":"unavailable","retryable":true,' .. instance .. '}',
                       { ["Content-Type"] = "application/problem+json" })
                   end
 
+                  if not res then
+                    kong.log.err("edge-auth call failed: ", err)
+                    return unavailable()
+                  end
+
                   if res.status ~= 200 then
-                    return kong.response.exit(res.status, res.body,
-                      { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" })
+                    -- edge-auth's Problem names its own route; the client asked for another path.
+                    local refusal = string.gsub(res.body or "", '"instance":"[^"]*"', function() return instance end, 1)
+                    local headers = { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" }
+                    if res.status == 401 then headers["WWW-Authenticate"] = 'Bearer realm="setpiece"' end
+                    return kong.response.exit(res.status, refusal, headers)
                   end
 
                   local token = res.headers["x-chassis-internal-token"]
                   if not token then
                     kong.log.err("edge-auth answered 200 without x-chassis-internal-token")
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return unavailable()
                   end
 
                   kong.service.request.set_header("Authorization", "Bearer " .. token)
@@ -1285,14 +1545,31 @@ services:
                     ["tracestate"] = true,
                   }
 
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem with the path the client asked for.
+                  local function problem(status, code, title)
+                    local path = string.gsub(kong.request.get_path(), '[%c"\\]', "")
+                    return kong.response.exit(status, '{"type":"https://outer-pale.github.io/set-piece-project/problems/' .. code
+                      .. '","title":"' .. title .. '","status":' .. status .. ',"code":"' .. code .. '","retryable":false,"instance":"'
+                      .. path .. '"}', { ["Content-Type"] = "application/problem+json" })
+                  end
+
                   kong.ctx.shared.chassis_authorization = kong.request.get_header("authorization")
 
                   -- get_headers() alone stops at 100 headers, so a forged header after the 100th would be kept.
                   -- Read up to the PDK's maximum and refuse a request with more than that.
                   local headers, err = kong.request.get_headers(1000)
                   if err == "truncated" then
-                    return kong.response.exit(431, '{"type":"about:blank","title":"Request Header Fields Too Large","status":431}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return problem(431, "request-header-fields-too-large", "Request Header Fields Too Large")
+                  end
+
+                  -- Kong removes every request header the client's Connection header names, after the plugins have run, so a client could
+                  -- strip the headers post-function sets (skeleton review L2). Only the two plain values pass.
+                  local connection = headers["connection"]
+                  if type(connection) == "table" then connection = table.concat(connection, ",") end
+                  for token in string.gmatch(string.lower(connection or ""), "[^,%s]+") do
+                    if token ~= "keep-alive" and token ~= "close" then
+                      return problem(400, "bad-request", "Bad Request")
+                    end
                   end
 
                   for name, _ in pairs(headers) do
@@ -1341,22 +1618,31 @@ services:
                     headers = { ["Content-Type"] = "application/json" },
                   })
 
-                  if not res then
-                    kong.log.err("edge-auth call failed: ", err)
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem naming the path the client asked for.
+                  local instance = '"instance":' .. jstr(kong.request.get_path())
+                  local function unavailable()
+                    return kong.response.exit(503, '{"type":"https://outer-pale.github.io/set-piece-project/problems/unavailable",'
+                      .. '"title":"Service Unavailable","status":503,"code":"unavailable","retryable":true,' .. instance .. '}',
                       { ["Content-Type"] = "application/problem+json" })
                   end
 
+                  if not res then
+                    kong.log.err("edge-auth call failed: ", err)
+                    return unavailable()
+                  end
+
                   if res.status ~= 200 then
-                    return kong.response.exit(res.status, res.body,
-                      { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" })
+                    -- edge-auth's Problem names its own route; the client asked for another path.
+                    local refusal = string.gsub(res.body or "", '"instance":"[^"]*"', function() return instance end, 1)
+                    local headers = { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" }
+                    if res.status == 401 then headers["WWW-Authenticate"] = 'Bearer realm="setpiece"' end
+                    return kong.response.exit(res.status, refusal, headers)
                   end
 
                   local token = res.headers["x-chassis-internal-token"]
                   if not token then
                     kong.log.err("edge-auth answered 200 without x-chassis-internal-token")
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return unavailable()
                   end
 
                   kong.service.request.set_header("Authorization", "Bearer " .. token)
@@ -1403,14 +1689,31 @@ services:
                     ["tracestate"] = true,
                   }
 
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem with the path the client asked for.
+                  local function problem(status, code, title)
+                    local path = string.gsub(kong.request.get_path(), '[%c"\\]', "")
+                    return kong.response.exit(status, '{"type":"https://outer-pale.github.io/set-piece-project/problems/' .. code
+                      .. '","title":"' .. title .. '","status":' .. status .. ',"code":"' .. code .. '","retryable":false,"instance":"'
+                      .. path .. '"}', { ["Content-Type"] = "application/problem+json" })
+                  end
+
                   kong.ctx.shared.chassis_authorization = kong.request.get_header("authorization")
 
                   -- get_headers() alone stops at 100 headers, so a forged header after the 100th would be kept.
                   -- Read up to the PDK's maximum and refuse a request with more than that.
                   local headers, err = kong.request.get_headers(1000)
                   if err == "truncated" then
-                    return kong.response.exit(431, '{"type":"about:blank","title":"Request Header Fields Too Large","status":431}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return problem(431, "request-header-fields-too-large", "Request Header Fields Too Large")
+                  end
+
+                  -- Kong removes every request header the client's Connection header names, after the plugins have run, so a client could
+                  -- strip the headers post-function sets (skeleton review L2). Only the two plain values pass.
+                  local connection = headers["connection"]
+                  if type(connection) == "table" then connection = table.concat(connection, ",") end
+                  for token in string.gmatch(string.lower(connection or ""), "[^,%s]+") do
+                    if token ~= "keep-alive" and token ~= "close" then
+                      return problem(400, "bad-request", "Bad Request")
+                    end
                   end
 
                   for name, _ in pairs(headers) do
@@ -1459,22 +1762,31 @@ services:
                     headers = { ["Content-Type"] = "application/json" },
                   })
 
-                  if not res then
-                    kong.log.err("edge-auth call failed: ", err)
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
+                  -- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem naming the path the client asked for.
+                  local instance = '"instance":' .. jstr(kong.request.get_path())
+                  local function unavailable()
+                    return kong.response.exit(503, '{"type":"https://outer-pale.github.io/set-piece-project/problems/unavailable",'
+                      .. '"title":"Service Unavailable","status":503,"code":"unavailable","retryable":true,' .. instance .. '}',
                       { ["Content-Type"] = "application/problem+json" })
                   end
 
+                  if not res then
+                    kong.log.err("edge-auth call failed: ", err)
+                    return unavailable()
+                  end
+
                   if res.status ~= 200 then
-                    return kong.response.exit(res.status, res.body,
-                      { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" })
+                    -- edge-auth's Problem names its own route; the client asked for another path.
+                    local refusal = string.gsub(res.body or "", '"instance":"[^"]*"', function() return instance end, 1)
+                    local headers = { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" }
+                    if res.status == 401 then headers["WWW-Authenticate"] = 'Bearer realm="setpiece"' end
+                    return kong.response.exit(res.status, refusal, headers)
                   end
 
                   local token = res.headers["x-chassis-internal-token"]
                   if not token then
                     kong.log.err("edge-auth answered 200 without x-chassis-internal-token")
-                    return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
-                      { ["Content-Type"] = "application/problem+json" })
+                    return unavailable()
                   end
 
                   kong.service.request.set_header("Authorization", "Bearer " .. token)
@@ -1520,3 +1832,18 @@ services:
             config:
               policy: local
               minute: 600
+routes:
+  - name: no-route-matched
+    paths:
+      - /
+    strip_path: false
+    plugins:
+      - name: rate-limiting
+        config:
+          policy: local
+          minute: 600
+      - name: request-termination
+        config:
+          status_code: 404
+          content_type: application/problem+json
+          body: '{"type":"https://outer-pale.github.io/set-piece-project/problems/not-found","title":"Not Found","status":404,"code":"not-found","retryable":false}'

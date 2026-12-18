@@ -3,6 +3,6 @@
   "private": true,
   "description": "Renovate for renovate.yml, installed from the committed package-lock.json with no install scripts (skeleton review M29)",
   "dependencies": {
-    "renovate": "45.17.0"
+    "renovate": "45.35.4"
   }
 }

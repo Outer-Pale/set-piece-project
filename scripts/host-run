@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# Run a script on harry-msi-server with what every host run there needs, then hand over to it unchanged:
+#   - Kong on 8443, because Tailscale holds 443: KONG_PUBLISH_PORT=8443 and PUBLIC_URL=https://localhost:<port>, each
+#     unless the shell or .env sets it (scripts/up still checks that the two agree);
+#   - the packages token (read:packages) from $SETPIECE_PACKAGES_TOKEN_FILE, default ~/.config/setpiece/packages-token,
+#     logged in to ghcr.io for the private setpiece-init image and passed on to scripts/build-local;
+#   - cosign on PATH, ~/.local/bin included, for scripts/deploy's signature checks.
+# Every guard stays in the script it runs.
+#   scripts/host-run scripts/up --dev
+#   scripts/host-run scripts/deploy v1.0.0-rc.3
+#   scripts/host-run scripts/exit-check-step9 v1.0.0-rc.3 v1.0.0-rc.4
+set -Eeuo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+die() { echo "scripts/host-run: $*" >&2; exit 2; }
+[ "$#" -gt 0 ] || { echo "Usage: scripts/host-run <command> [args...]   for example scripts/host-run scripts/up --dev" >&2; exit 2; }
+
+token=${SETPIECE_PACKAGES_TOKEN_FILE:-$HOME/.config/setpiece/packages-token}
+[ -s "$token" ] || die "no packages token at $token (a GitHub token with read:packages)"
+export SETPIECE_PACKAGES_TOKEN_FILE=$token
+
+[ -d "$HOME/.local/bin" ] && PATH=$HOME/.local/bin:$PATH
+command -v cosign > /dev/null || die "cosign is not installed (https://docs.sigstore.dev/cosign/system_config/installation/)"
+
+# .env read as scripts/up reads it: the last KEY=value, without an export prefix, quotes or a CR.
+env_val() {
+  if [ -f .env ]; then
+    awk -v k="$1" '{ sub(/\r$/, ""); sub(/^export[ \t]+/, "") } index($0, k "=") == 1 { v = substr($0, length(k) + 2) } END { print v }' .env |
+      sed -E "s/^\"(.*)\"$/\\1/; s/^'(.*)'$/\\1/"
+  fi
+}
+port=${KONG_PUBLISH_PORT:-$(env_val KONG_PUBLISH_PORT)}
+[ -n "$port" ] || export KONG_PUBLISH_PORT=8443
+[ -n "${PUBLIC_URL:-$(env_val PUBLIC_URL)}" ] || export PUBLIC_URL=https://localhost:${port:-8443}
+
+docker login ghcr.io --username setpiece --password-stdin < "$token" > /dev/null || die "docker login ghcr.io failed (does the token have read:packages?)"
+
+exec "$@"

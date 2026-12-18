@@ -27,22 +27,31 @@ local res, err = httpc:request_uri("http://edge-auth:8080/v1/authorize", {
   headers = { ["Content-Type"] = "application/json" },
 })
 
-if not res then
-  kong.log.err("edge-auth call failed: ", err)
-  return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
+-- One shape for every refusal (ADR 0023; skeleton review L4): a chassis Problem naming the path the client asked for.
+local instance = '"instance":' .. jstr(kong.request.get_path())
+local function unavailable()
+  return kong.response.exit(503, '{"type":"https://outer-pale.github.io/set-piece-project/problems/unavailable",'
+    .. '"title":"Service Unavailable","status":503,"code":"unavailable","retryable":true,' .. instance .. '}',
     { ["Content-Type"] = "application/problem+json" })
 end
 
+if not res then
+  kong.log.err("edge-auth call failed: ", err)
+  return unavailable()
+end
+
 if res.status ~= 200 then
-  return kong.response.exit(res.status, res.body,
-    { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" })
+  -- edge-auth's Problem names its own route; the client asked for another path.
+  local refusal = string.gsub(res.body or "", '"instance":"[^"]*"', function() return instance end, 1)
+  local headers = { ["Content-Type"] = res.headers["Content-Type"] or "application/problem+json" }
+  if res.status == 401 then headers["WWW-Authenticate"] = 'Bearer realm="setpiece"' end
+  return kong.response.exit(res.status, refusal, headers)
 end
 
 local token = res.headers["x-chassis-internal-token"]
 if not token then
   kong.log.err("edge-auth answered 200 without x-chassis-internal-token")
-  return kong.response.exit(503, '{"type":"about:blank","title":"Service Unavailable","status":503}',
-    { ["Content-Type"] = "application/problem+json" })
+  return unavailable()
 end
 
 kong.service.request.set_header("Authorization", "Bearer " .. token)

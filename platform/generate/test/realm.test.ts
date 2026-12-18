@@ -30,6 +30,7 @@ describe('REQ-5.2 realm.json', () => {
     ['organization attributes', (r: any) => scopes(r).organization.protocolMappers[0].config.addOrganizationAttributes, 'true'],
     ['at+jwt header type', (r: any) => r.clients[0].attributes['access.token.header.type.rfc9068'], 'true'],
     ['client_id claim', (r: any) => r.clients[0].protocolMappers.find((m: any) => m.config['claim.name'] === 'client_id').config['claim.value'], 'setpiece-edge'],
+    ['a browser redirect URI on the deployment\'s own origin (OP-409)', (r: any) => [r.clients[0].redirectUris, r.clients[0].webOrigins], [['$(env:PUBLIC_URL)/*'], ['$(env:PUBLIC_URL)']]],
   ])('has %s', (_n, pick, expected) => {
     expect(pick(realm)).toEqual(expected);
   });
