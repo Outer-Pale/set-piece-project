@@ -192,6 +192,87 @@
       "webOrigins": [
         "$(env:PUBLIC_URL)"
       ]
+    },
+    {
+      "attributes": {
+        "access.token.header.type.rfc9068": "true",
+        "access.token.lifespan": "60",
+        "access.token.signed.response.alg": "RS256",
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "$(env:ALPHA_WEB_ORIGIN)/*"
+      },
+      "clientAuthenticatorType": "client-secret",
+      "clientId": "setpiece-alpha-web",
+      "defaultClientScopes": [
+        "basic",
+        "organization",
+        "setpiece-edge-claims"
+      ],
+      "directAccessGrantsEnabled": false,
+      "enabled": true,
+      "name": "setpiece-alpha-web",
+      "protocol": "openid-connect",
+      "protocolMappers": [
+        {
+          "config": {
+            "access.token.claim": "true",
+            "claim.name": "client_id",
+            "claim.value": "setpiece-alpha-web",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true",
+            "jsonType.label": "String"
+          },
+          "name": "client-id-claim",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-hardcoded-claim-mapper"
+        },
+        {
+          "config": {
+            "access.token.claim": "false",
+            "id.token.claim": "true",
+            "userinfo.token.claim": "true"
+          },
+          "name": "name",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-full-name-mapper"
+        },
+        {
+          "config": {
+            "access.token.claim": "false",
+            "claim.name": "preferred_username",
+            "id.token.claim": "true",
+            "jsonType.label": "String",
+            "user.attribute": "username",
+            "userinfo.token.claim": "true"
+          },
+          "name": "preferred_username",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper"
+        },
+        {
+          "config": {
+            "access.token.claim": "false",
+            "claim.name": "email",
+            "id.token.claim": "true",
+            "jsonType.label": "String",
+            "user.attribute": "email",
+            "userinfo.token.claim": "true"
+          },
+          "name": "email",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-usermodel-attribute-mapper"
+        }
+      ],
+      "publicClient": false,
+      "redirectUris": [
+        "$(env:ALPHA_WEB_ORIGIN)/auth/callback"
+      ],
+      "secret": "$(file:UTF-8:/run/secrets/keycloak-alpha-web-secret)",
+      "serviceAccountsEnabled": false,
+      "standardFlowEnabled": true,
+      "webOrigins": [
+        "$(env:ALPHA_WEB_ORIGIN)"
+      ]
     }
   ],
   "defaultSignatureAlgorithm": "RS256",
@@ -283,8 +364,8 @@
       "email": "test-dev@example.test",
       "emailVerified": true,
       "enabled": true,
-      "firstName": "Test",
-      "lastName": "test-dev",
+      "firstName": "Alice",
+      "lastName": "Example",
       "username": "test-dev"
     },
     {
@@ -298,8 +379,8 @@
       "email": "test-dev-2@example.test",
       "emailVerified": true,
       "enabled": true,
-      "firstName": "Test",
-      "lastName": "test-dev-2",
+      "firstName": "Bob",
+      "lastName": "Example",
       "username": "test-dev-2"
     },
     {
