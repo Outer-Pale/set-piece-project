@@ -13,6 +13,9 @@ const Id = Type.String({ pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 const Example = Type.Object({ id: Type.String(), name: Type.String(), version: Type.Number() });
 const Name = Type.Object({ name: Type.String({ minLength: 1, maxLength: 200 }) });
 const Deleted = Type.Object({ id: Type.String(), version: Type.Number() });
+/** What the caller may do with the example (B5): the model's `can_change` and `can_share`. Reads carry it; writes do not. */
+const Access = Type.Object({ change: Type.Boolean(), share: Type.Boolean() });
+const ReadExample = Type.Object({ id: Type.String(), name: Type.String(), version: Type.Number(), access: Access });
 
 /** Row-level security keeps every query to the caller's tenant; no query here names the tenant to read. */
 const show = (row: { id: string; name: string; version: string | number | bigint }) => ({
@@ -22,31 +25,46 @@ const show = (row: { id: string; name: string; version: string | number | bigint
 });
 
 /**
- * `GET /v1/examples/{id}`: one example with its version as the strong ETag. Another tenant's row is a 404; a row the caller
- * may not read (`can_read`) is a 403, audited once a minute per person and example.
+ * `GET /v1/examples/{id}`: one example with its version as the strong ETag and what the caller may do with it (`access`).
+ * Another tenant's row is a 404; a row the caller may not read (`can_read`) is a 403, audited once a minute per person and
+ * example.
  */
+/**
+ * `can_change` and `can_share` for the rows just read: one batch check per relation (two OpenFGA calls for up to 50 rows),
+ * made after the transaction so no pool connection is held. A check that cannot be made throws (503, retryable); it is
+ * never read as "not allowed".
+ */
+async function withAccess<T extends { id: string }>(request: { caller?: { tenant?: string } }, rows: readonly T[]) {
+  if (rows.length === 0) return [];
+  const tenant = request.caller?.tenant ?? "";
+  const objects = rows.map((r) => ({ type: EXAMPLE_TYPE, id: r.id, tenant }));
+  const [change, share] = await Promise.all([access().allowed(request, "can_change", objects), access().allowed(request, "can_share", objects)]);
+  return rows.map((r) => ({ ...r, access: { change: change.get(r.id) === true, share: share.get(r.id) === true } }));
+}
+
 export const readExample: RouteDeclaration = {
   method: "GET",
   path: "/v1/examples/{id}",
   auth: "internal",
   callers: "person",
   idempotent: "optional",
-  schema: { params: Type.Object({ id: Id }), response: { 200: Example } },
+  schema: { params: Type.Object({ id: Id }), response: { 200: ReadExample } },
   handler: async (request, reply) => {
     const { id } = request.params as { id: string };
     // The check runs before the transaction, so no pool connection is held while OpenFGA answers (chassis ADR 0008 R1).
     await access().requireStored(request, "can_read", { aggregate: examples, id });
-    return db().tx(request, async (trx) => {
+    const example = await db().tx(request, async (trx) => {
       const row = await trx.selectFrom("examples").select(["id", "name", "version"]).where("id", "=", id).executeTakeFirst();
       if (row === undefined) throw new NotFoundError("example", id);
       setEtag(reply, row.version);
       return show(row);
     });
+    return (await withAccess(request, [example]))[0];
   },
 };
 
 /**
- * `GET /v1/examples`: the latest 50 examples the caller may read, newest first. OpenFGA lists the ids first (`which`,
+ * `GET /v1/examples`: the latest 50 examples the caller may read, newest first, each with `access`. OpenFGA lists the ids first (`which`,
  * capped by OpenFGA's list limit), then one short transaction reads those rows, so no check holds a pool connection.
  * OpenFGA returns ids in no set order and may cut the list short, so once a person can read more than that limit the
  * 50 rows come from a subset and the newest can be missing. A service that expects that many replaces this route.
@@ -57,14 +75,15 @@ export const listExamples: RouteDeclaration = {
   auth: "internal",
   callers: "person",
   idempotent: "optional",
-  schema: { response: { 200: Type.Array(Example) } },
+  schema: { response: { 200: Type.Array(ReadExample) } },
   handler: async (request) => {
     const readable = await access().which(request, "can_read", EXAMPLE_TYPE);
     if (readable.length === 0) return [];
-    return db().tx(request, async (trx) => {
-      const rows = await trx.selectFrom("examples").select(["id", "name", "version"]).where("id", "in", readable).orderBy("id", "desc").limit(50).execute();
-      return rows.map(show);
+    const rows = await db().tx(request, async (trx) => {
+      const found = await trx.selectFrom("examples").select(["id", "name", "version"]).where("id", "in", readable).orderBy("id", "desc").limit(50).execute();
+      return found.map(show);
     });
+    return withAccess(request, rows);
   },
 };
 

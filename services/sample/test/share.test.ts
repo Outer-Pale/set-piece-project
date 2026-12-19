@@ -4,7 +4,7 @@ import { createChassisLogger, createLifecycle } from "@outer-pale/chassis-core";
 import { createIdempotencyStore, migrate, type Db } from "@outer-pale/chassis-db";
 import { http } from "@outer-pale/chassis-http";
 import { mintInternalToken, readOutbox, startTestJwks, startTestPostgres, TEST_ISSUER, type TestJwks, type TestPostgres } from "@outer-pale/chassis-testing";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { EXAMPLE_TYPE } from "../src/authz.ts";
 import type { DB } from "../src/db-types.ts";
 import { openDb } from "../src/db.ts";
@@ -165,5 +165,45 @@ describe("share", () => {
     expect(res.json()).toMatchObject({ id, version: 3 });
     const read = await app.inject({ method: "GET", url: `/v1/examples/${id}`, headers: await as(VIEWER) });
     expect(read.statusCode).toBe(403);
+  });
+
+  // B5 (OP-416): each read carries what the caller may do, so the web app can hide Rename, Delete and Share from a viewer.
+  it("access-owner-viewer: reads show the owner change and share, and the viewer neither", async () => {
+    const { id } = await shared();
+    const read = async (sub: string) => app.inject({ method: "GET", url: `/v1/examples/${id}`, headers: await as(sub) });
+    expect((await read(OWNER)).json()).toEqual({ id, name: "shared", version: 2, access: { change: true, share: true } });
+    expect((await read(VIEWER)).json()).toEqual({ id, name: "shared", version: 2, access: { change: false, share: false } });
+    const list = async (sub: string) => {
+      const res = await app.inject({ method: "GET", url: "/v1/examples", headers: await as(sub) });
+      expect(res.statusCode).toBe(200);
+      return res.json() as { id: string; access: { change: boolean; share: boolean } }[];
+    };
+    const owners = await list(OWNER);
+    for (const item of owners) expect(item.access).toEqual({ change: true, share: true });
+    expect(owners.find((i) => i.id === id)).toBeDefined();
+    const viewers = await list(VIEWER);
+    expect(viewers.length).toBeGreaterThan(0);
+    for (const item of viewers) expect(item.access).toEqual({ change: false, share: false });
+    expect(viewers.find((i) => i.id === id)).toBeDefined();
+  });
+
+  // Last in the file: the failures it queues on the fake, and any breaker they open, reach no later test.
+  it("access-fails-closed: when the access check cannot be made the read is a retryable 503, never false", async () => {
+    const { id } = await shared();
+    const original = rig.authz.allowed.bind(rig.authz);
+    const spy = vi.spyOn(rig.authz, "allowed").mockImplementation((ctx, relation, objects) => {
+      rig.fake.failNext(50, "503");
+      return original(ctx, relation, objects);
+    });
+    try {
+      for (const url of [`/v1/examples/${id}`, "/v1/examples"]) {
+        const res = await app.inject({ method: "GET", url, headers: await as(OWNER) });
+        expect(res.statusCode).toBe(503);
+        expect(res.json()).toMatchObject({ code: "authz-unavailable", retryable: true });
+      }
+      expect(spy).toHaveBeenCalled();
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

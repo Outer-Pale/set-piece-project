@@ -19,7 +19,13 @@ describe("authz: the creator owns", () => {
     const created = await s.create(anne);
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const { id } = created.body as { id: string };
-    expect((await s.read(anne, id)).status).toBe(200);
+    const read = await s.read(anne, id);
+    expect(read.status).toBe(200);
+    // B5 (OP-416): the owner's reads say she may change and share it, on the one example and in the list.
+    expect(read.body).toMatchObject({ id, access: { change: true, share: true } });
+    const list = await s.call(anne, "GET", "/v1/examples", "/v1/examples");
+    expect(list.status).toBe(200);
+    expect((list.body as { id: string }[]).find((e) => e.id === id)).toMatchObject({ access: { change: true, share: true } });
     expect((await s.read(bob, id)).status).toBe(403);
   });
 });
