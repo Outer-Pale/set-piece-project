@@ -38,6 +38,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/secrets"
           printf '%s' "$(openssl rand -hex 16)" > "$RUNNER_TEMP/secrets/keycloak-admin-password"
           printf '%s' "$(openssl rand -hex 16)" > "$RUNNER_TEMP/secrets/keycloak-test-password"
+          printf '%s' "$(openssl rand -hex 16)" > "$RUNNER_TEMP/secrets/keycloak-alpha-web-secret"
           echo "SECRETS=$RUNNER_TEMP/secrets" >> "$GITHUB_ENV"
 
       - name: Start Keycloak
@@ -63,9 +64,11 @@ jobs:
             -e IMPORT_FILES_LOCATIONS=/config/realm.test.json \
             -e IMPORT_VARSUBSTITUTION_ENABLED=true \
             -e PUBLIC_URL="$KEYCLOAK_URL" \
+            -e ALPHA_WEB_ORIGIN=http://localhost:4000 \
             -e LOGGING_LEVEL_KEYCLOAKCONFIGCLI=debug \
             -v "$PWD/keycloak/realm.test.json:/config/realm.test.json:ro" \
             -v "$SECRETS/keycloak-test-password:/run/secrets/keycloak-test-password:ro" \
+            -v "$SECRETS/keycloak-alpha-web-secret:/run/secrets/keycloak-alpha-web-secret:ro" \
             "$CONFIG_CLI_IMAGE"
 
       - name: Every tenants.yaml organization exists with its tenant_id
@@ -78,6 +81,11 @@ jobs:
           bash keycloak/init/token-shape.sh \
             "$KEYCLOAK_URL/realms/setpiece/protocol/openid-connect/token" \
             setpiece-test test-dev "$SECRETS/keycloak-test-password"
+
+      - name: The alpha helper's client signs Alice in by code flow, with the edge token shape and her name in the ID token (OP-415)
+        run: |
+          bash keycloak/init/code-flow-check.sh "$KEYCLOAK_URL/realms/setpiece" http://localhost:4000 \
+            test-dev "$SECRETS/keycloak-test-password" "$SECRETS/keycloak-alpha-web-secret" "Alice Example"
 
       - name: The realm locks out repeated wrong passwords, and admin-cli refuses the password grant (skeleton review M2)
         run: |

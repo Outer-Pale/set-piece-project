@@ -53,7 +53,7 @@ describe('REQ-5.2 realm.test.json', () => {
   });
 
   it('adds the test clients and the negative organizations', () => {
-    expect(testRealm.clients.map((c: any) => c.clientId)).toEqual(['setpiece-edge', 'admin-cli', 'setpiece-test', 'setpiece-other']);
+    expect(testRealm.clients.map((c: any) => c.clientId)).toEqual(['setpiece-edge', 'admin-cli', 'setpiece-test', 'setpiece-other', 'setpiece-alpha-web']);
     const test = testRealm.clients[2];
     expect(test.directAccessGrantsEnabled).toBe(true);
     expect(test.attributes['access.token.lifespan']).toBe('30');
@@ -70,6 +70,40 @@ describe('REQ-5.2 realm.test.json', () => {
     expect(memberOf('test-two-orgs')).toBe(2);
     expect(memberOf('test-dev')).toBe(1);
     expect(memberOf('test-dev-2')).toBe(1);
+  });
+
+  // OP-415: the alpha session helper's client (spike R1, setpiece-alpha-web research/R1-session-helper.md R1.2).
+  it('adds the alpha helper as a confidential client on its own origin, with the edge audience and a 60 s access token', () => {
+    const alpha = testRealm.clients.find((c: any) => c.clientId === 'setpiece-alpha-web');
+    expect(alpha).toMatchObject({
+      publicClient: false,
+      clientAuthenticatorType: 'client-secret',
+      secret: '$(file:UTF-8:/run/secrets/keycloak-alpha-web-secret)',
+      standardFlowEnabled: true,
+      directAccessGrantsEnabled: false,
+      redirectUris: ['$(env:ALPHA_WEB_ORIGIN)/auth/callback'],
+      webOrigins: ['$(env:ALPHA_WEB_ORIGIN)'],
+    });
+    expect(alpha.defaultClientScopes).toContain('setpiece-edge-claims');
+    expect(alpha.attributes).toMatchObject({
+      'pkce.code.challenge.method': 'S256',
+      'access.token.header.type.rfc9068': 'true',
+      'access.token.lifespan': '60',
+      'post.logout.redirect.uris': '$(env:ALPHA_WEB_ORIGIN)/*',
+    });
+  });
+
+  it('puts name, preferred_username and email in the alpha client\'s ID token only, never the access token', () => {
+    const alpha = testRealm.clients.find((c: any) => c.clientId === 'setpiece-alpha-web');
+    const claims = alpha.protocolMappers.filter((m: any) => m.name !== 'client-id-claim');
+    expect(claims.map((m: any) => m.name).sort()).toEqual(['email', 'name', 'preferred_username']);
+    for (const m of claims) expect([m.config['id.token.claim'], m.config['access.token.claim']]).toEqual(['true', 'false']);
+  });
+
+  it('names the two dev-tenant people Alice and Bob (test-dev and test-dev-2)', () => {
+    const user = (u: string) => testRealm.users.find((x: any) => x.username === u);
+    expect([user('test-dev').firstName, user('test-dev').lastName]).toEqual(['Alice', 'Example']);
+    expect([user('test-dev-2').firstName, user('test-dev-2').lastName]).toEqual(['Bob', 'Example']);
   });
 
   it('writes no literal password into either realm file', () => {

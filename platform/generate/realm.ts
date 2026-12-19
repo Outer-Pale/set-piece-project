@@ -142,6 +142,12 @@ export const OTHER_CLIENT_ID = 'setpiece-other';
  * variable substitution; it is never written into the file. The exact syntax and secret name are
  * confirmed by plan 02-05's realm job. */
 export const TEST_PASSWORD_SUBSTITUTION = '$(file:UTF-8:/run/secrets/keycloak-test-password)';
+/** OP-415: the alpha session helper's client (spike R1: a confidential client, RFC 10017 6.1.3.1). Its secret is a
+ * secrets-init file the helper mounts too; its origin comes from keycloak-init's ALPHA_WEB_ORIGIN. Test realm only:
+ * the alpha is not deployed. */
+export const ALPHA_WEB_CLIENT_ID = 'setpiece-alpha-web';
+export const ALPHA_WEB_SECRET_SUBSTITUTION = '$(file:UTF-8:/run/secrets/keycloak-alpha-web-secret)';
+export const ALPHA_WEB_ORIGIN_SUBSTITUTION = '$(env:ALPHA_WEB_ORIGIN)';
 
 const NIL_TENANT_ID = '00000000-0000-0000-0000-000000000000';
 
@@ -175,6 +181,39 @@ export function buildTestRealm(tenants: Tenants): Record<string, unknown> {
     defaultClientScopes: [BASIC_SCOPE_NAME, ORGANIZATION_SCOPE_NAME],
   };
 
+  // ID token (and userinfo) only, so the access token Kong and edge-auth see is the same as setpiece-edge's (R1 note).
+  const idTokenClaim = (name: string, protocolMapper: string, config: Record<string, string>) => ({
+    name,
+    protocol: 'openid-connect',
+    protocolMapper,
+    config: { 'id.token.claim': 'true', 'access.token.claim': 'false', 'userinfo.token.claim': 'true', ...config },
+  });
+  const userAttribute = (claim: string, attribute: string) =>
+    idTokenClaim(claim, 'oidc-usermodel-attribute-mapper', { 'user.attribute': attribute, 'claim.name': claim, 'jsonType.label': 'String' });
+  const alphaWebClient = {
+    ...baseClient,
+    clientId: ALPHA_WEB_CLIENT_ID,
+    name: ALPHA_WEB_CLIENT_ID,
+    publicClient: false,
+    clientAuthenticatorType: 'client-secret',
+    secret: ALPHA_WEB_SECRET_SUBSTITUTION,
+    redirectUris: [`${ALPHA_WEB_ORIGIN_SUBSTITUTION}/auth/callback`],
+    webOrigins: [ALPHA_WEB_ORIGIN_SUBSTITUTION],
+    protocolMappers: [
+      clientIdMapper(ALPHA_WEB_CLIENT_ID),
+      idTokenClaim('name', 'oidc-full-name-mapper', {}),
+      userAttribute('preferred_username', 'username'),
+      userAttribute('email', 'email'),
+    ],
+    // 60 s so every e2e run exercises the helper's refresh; the post-logout URI is kept for a front-channel logout,
+    // though the helper logs out on the back channel (R1.3).
+    attributes: {
+      ...baseClient.attributes,
+      'access.token.lifespan': '60',
+      'post.logout.redirect.uris': `${ALPHA_WEB_ORIGIN_SUBSTITUTION}/*`,
+    },
+  };
+
   const negativeOrgs = [
     { alias: 'unknown-tenant', name: 'Not in tenants.yaml', enabled: true, attributes: { tenant_id: ['1b2c3d4e-5f60-4718-8293-a4b5c6d7e8f9'] } },
     { alias: 'nil-tenant', name: 'Nil tenant id', enabled: true, attributes: { tenant_id: [NIL_TENANT_ID] } },
@@ -198,16 +237,18 @@ export function buildTestRealm(tenants: Tenants): Record<string, unknown> {
   }));
 
   const userNames = ['test-dev', 'test-dev-2', 'test-unknown', 'test-nil', 'test-two-ids', 'test-no-org', 'test-two-orgs'];
+  // OP-415: the alpha's two people, shown by name in the front end; usernames stay as every check expects.
+  const names: Record<string, [string, string]> = { 'test-dev': ['Alice', 'Example'], 'test-dev-2': ['Bob', 'Example'] };
   const users = userNames.map((username) => ({
     username,
     enabled: true,
     emailVerified: true,
     // Keycloak's user profile requires these; without them login fails with "Account is not fully set up".
-    firstName: 'Test',
-    lastName: username,
+    firstName: names[username]?.[0] ?? 'Test',
+    lastName: names[username]?.[1] ?? username,
     email: `${username}@example.test`,
     credentials: [{ type: 'password', value: TEST_PASSWORD_SUBSTITUTION, temporary: false }],
   }));
 
-  return { ...realm, clients: [...realm.clients, testClient, otherClient], organizations, users };
+  return { ...realm, clients: [...realm.clients, testClient, otherClient, alphaWebClient], organizations, users };
 }
