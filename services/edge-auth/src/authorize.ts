@@ -30,7 +30,7 @@ const BEARER = /^Bearer ([^\s]+)$/i;
 export async function authorize(input: AuthorizeInput, deps: Deps): Promise<AuthorizeResult> {
   const route = Object.hasOwn(deps.clients.routes, input.route) ? deps.clients.routes[input.route] : undefined;
   if (route === undefined) return refuse(403, "forbidden", "route");
-  if (input.route.split(" ")[0] !== input.method) return refuse(400, "bad_request", "method");
+  if (input.route.split(" ")[0] !== input.method) return refuse(400, "bad-request", "method");
 
   const match = input.authorization === undefined ? null : BEARER.exec(input.authorization);
   if (match === null) return refuse(401, "unauthenticated", "bearer");

@@ -69,6 +69,7 @@ describe("service-token-route", () => {
       for (let i = 0; i < 5; i++) expect((await go("bad")).status).toBe(401);
       const res = await go(SECRET);
       expect(res.status).toBe(429);
+      expect(await res.json()).toMatchObject({ status: 429, code: "too-many-requests" });
       expect(Number(res.headers.get("retry-after"))).toBeGreaterThan(0);
     } finally {
       await slow.close();
