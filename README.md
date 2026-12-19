@@ -30,5 +30,5 @@ networks:
 ```
 
 - Join `setpiece_edge` to reach Kong at `https://kong:8443`. Kong routes Keycloak's token, logout and JWKS paths, so a client that only talks to Keycloak through Kong needs no other network. Join `setpiece_idp` only if it must reach Keycloak directly.
-- Trust `secrets/kong_tls.crt` as the CA. The certificate `scripts/secrets-init` writes names `localhost`, `kong` and `127.0.0.1`, so the name `kong` verifies. `scripts/secrets-init` never rewrites an existing certificate: in a checkout whose certificate predates `kong` (before 19 Dec 2026), delete `secrets/kong_tls.crt` and `secrets/kong_tls.key` and rerun `scripts/up`.
+- Trust `secrets/kong_tls.crt` as the CA. The certificate `scripts/secrets-init` writes names `localhost`, `kong` and `127.0.0.1`, so the name `kong` verifies. `scripts/secrets-init` never rewrites an existing certificate: in a checkout whose certificate predates `kong` (before 19 Dec 2026), run `scripts/down`, delete `secrets/kong_tls.crt` and `secrets/kong_tls.key`, and run `scripts/up`. Without `scripts/down`, a running Kong isn't recreated and keeps serving the old certificate.
 - Stop the outside project first. `scripts/down` cannot remove a network while another project's container is still attached to it.
