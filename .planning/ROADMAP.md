@@ -2,7 +2,7 @@
 
 ## Milestones
 
-- **v1.0 Walking skeleton** (in progress): Phases 1 to 7
+- **v1.0 Walking skeleton** (complete, closed 19 Dec 2026; hand-off in `v1.0-HANDOFF.md`): Phases 1 to 7
 
 ## Overview
 
@@ -454,13 +454,13 @@ Plans:
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. The platform stack as code | 11/12 | Complete with a gap (host run passed and gate G1 go, 15 Dec 2026; 01-11 stays partial: per-container `docker stats` were never committed, only the 3.6 GiB of 14 GiB total in `07-SUMMARY.md`) | 2026-12-15 |
+| 1. The platform stack as code | 11/12 | Complete with a gap (host run passed and gate G1 go, 15 Dec 2026; 01-11's per-container `docker stats` were never committed, only the 3.6 GiB of 14 GiB total in `07-SUMMARY.md`; Harry waived that record on 19 Dec 2026) | 2026-12-15 |
 | 2. A person reaches a chassis service through the edge | 31/31 | Complete (gate G2 passed 8 Dec 2026) | 2026-12-08 |
 | 3. Tenant-scoped data | 21/22 | Complete (merged in PR 23, 8 Dec 2026) | 2026-12-08 |
 | 4. Events through the outbox | 37/37 | Complete (gate G3 passed 8 Dec 2026) | 2026-12-08 |
 | 5. Permissions | 33/33 | Complete (merged in PR 25, 10 Dec 2026; 05-34 to 05-37 canceled) | 2026-12-10 |
 | 6. Failure behaviour and alerts | 17/17 | Complete (breaker values and thresholds kept, 9 Dec 2026) | 2026-12-09 |
-| 7. Release, deploy and upgrade | 19/19 | Complete with a gap (gate G4 go, 16 Dec 2026). On the fresh host, S1, S2 and the Keycloak restore were skipped (no seeded people) and one hand sign-in stood in for them; they pass on the CI stack. Record in `phases/07-release-deploy-and-upgrade/07-SUMMARY.md` | 2026-12-16 |
+| 7. Release, deploy and upgrade | 19/19 | Complete with a gap (gate G4 go, 16 Dec 2026). On the fresh host, S1, S2 and the Keycloak restore were skipped (no seeded people) and one hand sign-in stood in for them; they pass on the CI stack. Harry waived them for v1.0 and deferred a seeded fresh-host run (Linear OP-451) on 19 Dec 2026. Record in `phases/07-release-deploy-and-upgrade/07-SUMMARY.md` | 2026-12-16 |
 
 ## After the skeleton (not in this milestone)
 
