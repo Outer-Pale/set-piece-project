@@ -52,7 +52,7 @@ function parseBasic(header: string | undefined): { name: string; secret: string 
 export async function serviceToken(input: ServiceTokenInput, deps: ServiceTokenDeps): Promise<ServiceTokenResult> {
   const now = deps.clock();
   const wait = deps.throttle.retryAfter(input.remote, now);
-  if (wait > 0) return { ...refuse(429, "rate_limited", "too many failed attempts", true), retryAfterS: wait };
+  if (wait > 0) return { ...refuse(429, "too-many-requests", "too many failed attempts", true), retryAfterS: wait };
 
   const unauthenticated = (): ServiceTokenResult => {
     deps.throttle.fail(input.remote, now);

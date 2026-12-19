@@ -93,6 +93,7 @@ describe("service-token", () => {
     expect(blocked.ok).toBe(false);
     if (!blocked.ok) {
       expect(blocked.status).toBe(429);
+      expect(blocked.problem.code).toBe("too-many-requests");
       expect(blocked.retryAfterS).toBeGreaterThan(0);
     }
     // another address is not slowed, and the window passes

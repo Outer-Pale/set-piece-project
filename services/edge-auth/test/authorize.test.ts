@@ -172,7 +172,9 @@ describe("authorize: 403, the person is known but may not pass", () => {
 
 describe("authorize: other refusals", () => {
   it("400 when the method differs from the route's method", async () => {
-    expectRefused(await authorize(input(await keycloakToken(w.keycloak), { method: "DELETE" }), w.deps), 400);
+    const result = await authorize(input(await keycloakToken(w.keycloak), { method: "DELETE" }), w.deps);
+    expectRefused(result, 400);
+    expect(!result.ok && result.problem.code).toBe("bad-request");
   });
 
   it("503 with retryable when Keycloak's key set is unreachable", async () => {
