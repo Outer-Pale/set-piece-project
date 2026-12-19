@@ -187,9 +187,22 @@ describe("share", () => {
     expect(viewers.find((i) => i.id === id)).toBeDefined();
   });
 
-  // Last in the file: the failures it queues on the fake, and any breaker they open, reach no later test.
+  // Last in the file: any breaker the failures open reaches no later test. Each URL gets its own failure queue, armed only
+  // when `allowed` is called, so the failure lands on the access check and not on the read check before it.
   it("access-fails-closed: when the access check cannot be made the read is a retryable 503, never false", async () => {
     const { id } = await shared();
+    // The fake fails its next calls of any kind: answer calls until one succeeds, so no failure is left for the next URL.
+    const drain = async () => {
+      for (let i = 0; i < 200; i++) {
+        const res = await fetch(`${rig.fake.url}/stores/store-test/check`, {
+          method: "POST",
+          headers: { authorization: "Bearer test-openfga-key", "content-type": "application/json" },
+          body: JSON.stringify({ authorization_model_id: "model-test", tuple_key: { user: `user:${OWNER}`, relation: "can_read", object: `${EXAMPLE_TYPE}:${id}` } }),
+        });
+        if (res.ok) return;
+      }
+      throw new Error("the fake never stopped failing");
+    };
     const original = rig.authz.allowed.bind(rig.authz);
     const spy = vi.spyOn(rig.authz, "allowed").mockImplementation((ctx, relation, objects) => {
       rig.fake.failNext(50, "503");
@@ -197,11 +210,13 @@ describe("share", () => {
     });
     try {
       for (const url of [`/v1/examples/${id}`, "/v1/examples"]) {
+        spy.mockClear();
         const res = await app.inject({ method: "GET", url, headers: await as(OWNER) });
-        expect(res.statusCode).toBe(503);
+        expect(spy, url).toHaveBeenCalled();
+        expect(res.statusCode, url).toBe(503);
         expect(res.json()).toMatchObject({ code: "authz-unavailable", retryable: true });
+        await drain();
       }
-      expect(spy).toHaveBeenCalled();
     } finally {
       spy.mockRestore();
     }
