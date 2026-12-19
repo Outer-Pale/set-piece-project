@@ -259,7 +259,7 @@ jobs:
       fail-fast: false
       matrix:
         service: ${{ fromJSON(needs.changed.outputs.services) }}
-    uses: Outer-Pale/chassis/.github/workflows/release.yml@v0.12.1 # v0.12.1: release-only contract gate (OUT-377) and anonymous Docker Hub pulls (OP-409)
+    uses: Outer-Pale/chassis/.github/workflows/release.yml@v0.12.2 # v0.12.2: release-only contract gate (OUT-377), anonymous Docker Hub pulls (OP-409) and the attestation push's ghcr login (OP-450)
     with:
       context: .
       dockerfile: services/${{ matrix.service }}/Dockerfile
@@ -282,7 +282,7 @@ jobs:
       fail-fast: false
       matrix:
         service: ${{ fromJSON(needs.changed.outputs.services) }}
-    uses: Outer-Pale/chassis/.github/workflows/release.yml@v0.12.1
+    uses: Outer-Pale/chassis/.github/workflows/release.yml@v0.12.2
     with:
       context: .
       dockerfile: services/${{ matrix.service }}/Dockerfile
