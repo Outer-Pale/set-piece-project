@@ -218,8 +218,8 @@ catalogs:
       specifier: ^6.2.16
       version: 6.3.1
     kysely:
-      specifier: 0.29.9
-      version: 0.29.9
+      specifier: 0.29.10
+      version: 0.29.10
     kysely-codegen:
       specifier: 0.20.0
       version: 0.20.0
@@ -323,7 +323,7 @@ importers:
         version: 0.12.1(@outer-pale/chassis-db@0.12.1(supports-color@7.2.0))(supports-color@7.2.0)
       kysely:
         specifier: 'catalog:'
-        version: 0.29.9
+        version: 0.29.10
       typebox:
         specifier: 'catalog:'
         version: 1.4.9
@@ -345,7 +345,7 @@ importers:
         version: 10.17.0(jiti@2.7.0)(supports-color@7.2.0)
       kysely-codegen:
         specifier: 'catalog:'
-        version: 0.20.0(kysely@0.29.9)(pg@8.23.1)(typescript@5.9.3)
+        version: 0.20.0(kysely@0.29.10)(pg@8.23.1)(typescript@5.9.3)
       pg:
         specifier: 'catalog:'
         version: 8.23.1
@@ -378,7 +378,7 @@ importers:
         version: link:../../contracts/sample-sink
       kysely:
         specifier: 'catalog:'
-        version: 0.29.9
+        version: 0.29.10
       typebox:
         specifier: 'catalog:'
         version: 1.4.9
@@ -400,7 +400,7 @@ importers:
         version: 10.17.0(jiti@2.7.0)(supports-color@7.2.0)
       kysely-codegen:
         specifier: 'catalog:'
-        version: 0.20.0(kysely@0.29.9)(pg@8.23.1)(typescript@5.9.3)
+        version: 0.20.0(kysely@0.29.10)(pg@8.23.1)(typescript@5.9.3)
       pg:
         specifier: 'catalog:'
         version: 8.23.1
@@ -427,7 +427,7 @@ importers:
         version: 0.12.1(@outer-pale/chassis-db@0.12.1(supports-color@7.2.0))(supports-color@7.2.0)
       kysely:
         specifier: 'catalog:'
-        version: 0.29.9
+        version: 0.29.10
       typebox:
         specifier: 'catalog:'
         version: 1.4.9
@@ -449,7 +449,7 @@ importers:
         version: 10.17.0(jiti@2.7.0)(supports-color@7.2.0)
       kysely-codegen:
         specifier: 'catalog:'
-        version: 0.20.0(kysely@0.29.9)(pg@8.23.1)(typescript@5.9.3)
+        version: 0.20.0(kysely@0.29.10)(pg@8.23.1)(typescript@5.9.3)
       pg:
         specifier: 'catalog:'
         version: 8.23.1
@@ -1855,6 +1855,10 @@ packages:
         optional: true
       tedious:
         optional: true
+
+  kysely@0.29.10:
+    resolution: {integrity: sha512-iA90P/U8gpUd2LNn3rm4Y+aZnOdBkN+AWzHHgBPe8tVNC3BtOvmMY1uYngwFSK/bZ71a9b6EXY8hoEwAt2rgNA==}
+    engines: {node: '>=22.0.0'}
 
   kysely@0.29.9:
     resolution: {integrity: sha512-K48ErswC3MlIcBqR0pYIIEl+n9rIgwxgzaM1FxKHMXn7egxr1NHj7bCeF98mXl9A3/QoL5I7mo5S/mLXgeDgGA==}
@@ -4023,14 +4027,14 @@ snapshots:
     dependencies:
       '@keyv/serialize': 1.1.1
 
-  kysely-codegen@0.20.0(kysely@0.29.9)(pg@8.23.1)(typescript@5.9.3):
+  kysely-codegen@0.20.0(kysely@0.29.10)(pg@8.23.1)(typescript@5.9.3):
     dependencies:
       chalk: 4.1.2
       cosmiconfig: 9.0.2(typescript@5.9.3)
       diff: 8.0.4
       dotenv: 17.4.2
       dotenv-expand: 12.0.3
-      kysely: 0.29.9
+      kysely: 0.29.10
       micromatch: 4.0.8
       minimist: 1.2.8
       pluralize: 8.0.0
@@ -4039,6 +4043,8 @@ snapshots:
       pg: 8.23.1
     transitivePeerDependencies:
       - typescript
+
+  kysely@0.29.10: {}
 
   kysely@0.29.9: {}
 
