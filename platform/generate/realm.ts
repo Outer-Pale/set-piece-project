@@ -126,7 +126,7 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
     bruteForceProtected: true,
     passwordPolicy: 'length(12) and notUsername',
     clientScopes: [basicScope, edgeScope, organizationScope],
-    clients: [edgeClient, { clientId: 'admin-cli', publicClient: true, directAccessGrantsEnabled: false }],
+    clients: [edgeClient, { clientId: 'admin-cli', publicClient: true, directAccessGrantsEnabled: false }, alphaWebClient(edgeClient)],
     organizations: tenants.tenants.map((t) => ({
       alias: t.alias,
       name: t.name,
@@ -143,8 +143,8 @@ export const OTHER_CLIENT_ID = 'setpiece-other';
  * confirmed by plan 02-05's realm job. */
 export const TEST_PASSWORD_SUBSTITUTION = '$(file:UTF-8:/run/secrets/keycloak-test-password)';
 /** OP-415: the alpha session helper's client (spike R1: a confidential client, RFC 10017 6.1.3.1). Its secret is a
- * secrets-init file the helper mounts too; its origin comes from keycloak-init's ALPHA_WEB_ORIGIN. Test realm only:
- * the alpha is not deployed. */
+ * secrets-init file the helper mounts too; its origin comes from keycloak-init's ALPHA_WEB_ORIGIN. In both realms since
+ * OP-463, so a deployed platform can sign people in to the alpha. */
 export const ALPHA_WEB_CLIENT_ID = 'setpiece-alpha-web';
 export const ALPHA_WEB_SECRET_SUBSTITUTION = '$(file:UTF-8:/run/secrets/keycloak-alpha-web-secret)';
 export const ALPHA_WEB_ORIGIN_SUBSTITUTION = '$(env:ALPHA_WEB_ORIGIN)';
@@ -152,6 +152,42 @@ export const ALPHA_WEB_ORIGIN_SUBSTITUTION = '$(env:ALPHA_WEB_ORIGIN)';
 const NIL_TENANT_ID = '00000000-0000-0000-0000-000000000000';
 
 type Json = Record<string, any>;
+
+/** The alpha session helper's client (OP-415), in both realms since OP-463: the alpha is deployed (Harry, 24 Dec 2026). */
+function alphaWebClient(baseClient: Json): Json {
+  // ID token (and userinfo) only, so the access token Kong and edge-auth see is the same as setpiece-edge's (R1 note).
+  const idTokenClaim = (name: string, protocolMapper: string, config: Record<string, string>) => ({
+    name,
+    protocol: 'openid-connect',
+    protocolMapper,
+    config: { 'id.token.claim': 'true', 'access.token.claim': 'false', 'userinfo.token.claim': 'true', ...config },
+  });
+  const userAttribute = (claim: string, attribute: string) =>
+    idTokenClaim(claim, 'oidc-usermodel-attribute-mapper', { 'user.attribute': attribute, 'claim.name': claim, 'jsonType.label': 'String' });
+  return {
+    ...baseClient,
+    clientId: ALPHA_WEB_CLIENT_ID,
+    name: ALPHA_WEB_CLIENT_ID,
+    publicClient: false,
+    clientAuthenticatorType: 'client-secret',
+    secret: ALPHA_WEB_SECRET_SUBSTITUTION,
+    redirectUris: [`${ALPHA_WEB_ORIGIN_SUBSTITUTION}/auth/callback`],
+    webOrigins: [ALPHA_WEB_ORIGIN_SUBSTITUTION],
+    protocolMappers: [
+      clientIdMapper(ALPHA_WEB_CLIENT_ID),
+      idTokenClaim('name', 'oidc-full-name-mapper', {}),
+      userAttribute('preferred_username', 'username'),
+      userAttribute('email', 'email'),
+    ],
+    // 60 s so every e2e run exercises the helper's refresh; the post-logout URI is kept for a front-channel logout,
+    // though the helper logs out on the back channel (R1.3).
+    attributes: {
+      ...baseClient.attributes,
+      'access.token.lifespan': '60',
+      'post.logout.redirect.uris': `${ALPHA_WEB_ORIGIN_SUBSTITUTION}/*`,
+    },
+  };
+}
 
 /**
  * The test realm: one full realm, everything in buildRealm plus test clients, the negative-case
@@ -179,39 +215,6 @@ export function buildTestRealm(tenants: Tenants): Record<string, unknown> {
     protocolMappers: [clientIdMapper(OTHER_CLIENT_ID)],
     directAccessGrantsEnabled: true,
     defaultClientScopes: [BASIC_SCOPE_NAME, ORGANIZATION_SCOPE_NAME],
-  };
-
-  // ID token (and userinfo) only, so the access token Kong and edge-auth see is the same as setpiece-edge's (R1 note).
-  const idTokenClaim = (name: string, protocolMapper: string, config: Record<string, string>) => ({
-    name,
-    protocol: 'openid-connect',
-    protocolMapper,
-    config: { 'id.token.claim': 'true', 'access.token.claim': 'false', 'userinfo.token.claim': 'true', ...config },
-  });
-  const userAttribute = (claim: string, attribute: string) =>
-    idTokenClaim(claim, 'oidc-usermodel-attribute-mapper', { 'user.attribute': attribute, 'claim.name': claim, 'jsonType.label': 'String' });
-  const alphaWebClient = {
-    ...baseClient,
-    clientId: ALPHA_WEB_CLIENT_ID,
-    name: ALPHA_WEB_CLIENT_ID,
-    publicClient: false,
-    clientAuthenticatorType: 'client-secret',
-    secret: ALPHA_WEB_SECRET_SUBSTITUTION,
-    redirectUris: [`${ALPHA_WEB_ORIGIN_SUBSTITUTION}/auth/callback`],
-    webOrigins: [ALPHA_WEB_ORIGIN_SUBSTITUTION],
-    protocolMappers: [
-      clientIdMapper(ALPHA_WEB_CLIENT_ID),
-      idTokenClaim('name', 'oidc-full-name-mapper', {}),
-      userAttribute('preferred_username', 'username'),
-      userAttribute('email', 'email'),
-    ],
-    // 60 s so every e2e run exercises the helper's refresh; the post-logout URI is kept for a front-channel logout,
-    // though the helper logs out on the back channel (R1.3).
-    attributes: {
-      ...baseClient.attributes,
-      'access.token.lifespan': '60',
-      'post.logout.redirect.uris': `${ALPHA_WEB_ORIGIN_SUBSTITUTION}/*`,
-    },
   };
 
   const negativeOrgs = [
@@ -250,5 +253,5 @@ export function buildTestRealm(tenants: Tenants): Record<string, unknown> {
     credentials: [{ type: 'password', value: TEST_PASSWORD_SUBSTITUTION, temporary: false }],
   }));
 
-  return { ...realm, clients: [...realm.clients, testClient, otherClient, alphaWebClient], organizations, users };
+  return { ...realm, clients: [...realm.clients, testClient, otherClient], organizations, users };
 }

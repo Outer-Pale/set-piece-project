@@ -35,9 +35,10 @@ describe('REQ-5.2 realm.json', () => {
     expect(pick(realm)).toEqual(expected);
   });
 
-  it('has no users and only the edge client, with Keycloak\'s admin-cli kept off the password grant', () => {
+  it('has no users and only the edge and alpha clients, with Keycloak\'s admin-cli kept off the password grant', () => {
     expect(realm.users).toBeUndefined();
-    expect(realm.clients.map((c: any) => c.clientId)).toEqual(['setpiece-edge', 'admin-cli']);
+    // OP-463: the alpha's client is in the deployed realm too, so a deployed platform can sign people in to it.
+    expect(realm.clients.map((c: any) => c.clientId)).toEqual(['setpiece-edge', 'admin-cli', 'setpiece-alpha-web']);
     expect(realm.clients[1]).toEqual({ clientId: 'admin-cli', publicClient: true, directAccessGrantsEnabled: false });
   });
 
@@ -53,12 +54,12 @@ describe('REQ-5.2 realm.test.json', () => {
   });
 
   it('adds the test clients and the negative organizations', () => {
-    expect(testRealm.clients.map((c: any) => c.clientId)).toEqual(['setpiece-edge', 'admin-cli', 'setpiece-test', 'setpiece-other', 'setpiece-alpha-web']);
-    const test = testRealm.clients[2];
+    expect(testRealm.clients.map((c: any) => c.clientId)).toEqual(['setpiece-edge', 'admin-cli', 'setpiece-alpha-web', 'setpiece-test', 'setpiece-other']);
+    const test = testRealm.clients[3];
     expect(test.directAccessGrantsEnabled).toBe(true);
     expect(test.attributes['access.token.lifespan']).toBe('30');
     expect(test.defaultClientScopes).toContain('setpiece-edge-claims');
-    expect(testRealm.clients[3].defaultClientScopes).not.toContain('setpiece-edge-claims');
+    expect(testRealm.clients[4].defaultClientScopes).not.toContain('setpiece-edge-claims');
     const orgs = Object.fromEntries(testRealm.organizations.map((o: any) => [o.alias, o]));
     expect(orgs['unknown-tenant']).toBeDefined();
     expect(orgs['nil-tenant'].attributes.tenant_id).toEqual(['00000000-0000-0000-0000-000000000000']);
