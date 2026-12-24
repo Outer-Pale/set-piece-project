@@ -379,7 +379,7 @@ services:
       SEED_TEST_USERS: ${SEED_TEST_USERS:-false}
       # The realm's browser redirect URI and web origin for setpiece-edge (OP-409), as for KC_HOSTNAME.
       PUBLIC_URL: ${PUBLIC_URL:-https://localhost}
-      # The alpha session helper's origin, for its client in the test realm (OP-415); published as 127.0.0.1:4000.
+      # The alpha session helper's origin, for its client in both realms (OP-415, OP-463); 127.0.0.1:4000 locally.
       ALPHA_WEB_ORIGIN: ${ALPHA_WEB_ORIGIN:-http://localhost:4000}
     volumes:
       - ./keycloak:/config/keycloak:ro
