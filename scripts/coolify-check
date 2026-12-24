@@ -80,6 +80,8 @@ if [ "$net" = "$p" ]; then
   done
   others=$(docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' "$p")
   for n in $others; do
+    # Coolify's proxy is on it too, and belongs to another project.
+    [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$n")" = "$p" ] || continue
     case $(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$n") in kong | session) ;; *) fail "$n is on Coolify's network" ;; esac
   done
   pass "only Kong and the helper are on Coolify's network"

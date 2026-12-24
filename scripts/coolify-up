@@ -46,3 +46,15 @@ mapfile -t names < <(grep -Fxf <("${c[@]}" config --services) <(grep -Ev '^[[:sp
 "${c[@]}" up --no-start "${names[@]}" session
 isolate
 "${c[@]}" up -d --wait --wait-timeout 600 "${names[@]}" session
+
+# Any later up or run recreates a running container on every network its service names, so check none came back.
+# (Coolify's proxy is on the network too; it is not this project's.)
+[ -n "$coolify_net" ] || exit 0
+docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' "$p" | tr ' ' '\n' | grep . |
+  while read -r n; do
+    [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project"}}' "$n")" = "$p" ] || continue
+    case $(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$n") in
+      kong | session) ;;
+      *) echo "coolify-up: $n is still on Coolify's network $p" >&2; exit 1 ;;
+    esac
+  done

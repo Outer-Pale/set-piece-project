@@ -51,13 +51,18 @@ jobs:
           dir="$RUNNER_TEMP/coolify-resource"
           mkdir -p "$dir"
           git ls-files -z | xargs -0 cp --parents -t "$dir"
-          printf 'PUBLIC_URL=https://auth.example.test\nALPHA_WEB_ORIGIN=https://alpha.example.test\n' > "$dir/.env"
+          # The keys Coolify itself writes for the file's variables, so the shell's exports must win over them.
+          printf '%s\n' PUBLIC_URL=https://auth.example.test ALPHA_WEB_ORIGIN=https://alpha.example.test \
+            KONG_TRUSTED_IPS=127.0.0.1/32 AUTHZ__STORE_ID= AUTHZ__MODEL_ID= > "$dir/.env"
           echo "RESOURCE=$dir" >> "$GITHUB_ENV"
       - name: Coolify's rewrites of the Compose file, and its network
         run: |
           cd "$RESOURCE"
           python3 .github/coolify-sim.py compose.coolify.yaml coolify-resource
           docker network create coolify-resource
+          # Coolify joins its proxy to the resource's network on every deploy.
+          docker run -d --name coolify-proxy --network coolify-resource --label com.docker.compose.project=coolify \
+            --label com.docker.compose.service=coolify-proxy busybox:1.37 sleep infinity
       - name: scripts/coolify-up
         run: cd "$RESOURCE" && scripts/coolify-up
       # setup writes secrets/ as root, mode 0700, as on a Coolify server; the runner's user reads it with sudo.
@@ -83,4 +88,4 @@ jobs:
           done
       - name: Down
         if: always()
-        run: cd "$RESOURCE" && docker compose -p coolify-resource -f compose.coolify.yaml --env-file .env --profile setup --profile fga down -v; docker network rm coolify-resource || true
+        run: cd "$RESOURCE" && docker compose -p coolify-resource -f compose.coolify.yaml --env-file .env --profile setup --profile fga down -v; docker rm -f coolify-proxy || true; docker network rm coolify-resource || true

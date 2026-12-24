@@ -42,8 +42,8 @@ The `coolify` workflow runs it as Coolify does on every change: `scripts/coolify
 
 A deployed realm has no people. The alpha's README, "Deploy on Coolify", step 2, shows how to add one with
 `kcadm.sh`. Here the admin password is in `secrets/keycloak_admin_password` in the resource's directory
-(`/data/coolify/applications/<uuid>/`; the folder is root's, so read it with `sudo`), and the Keycloak container is
-`keycloak-<uuid>`.
+(`/data/coolify/applications/<uuid>/`; the folder is root's, so read it with `sudo`). Find the Keycloak container
+with `docker ps -qf label=com.docker.compose.service=keycloak`.
 
 ## What to know
 
@@ -53,6 +53,11 @@ A deployed realm has no people. The alpha's README, "Deploy on Coolify", step 2,
   pinned by digest, but Coolify doesn't verify signatures.
 - **Rate limits:** Kong rate-limits by the address in `X-Forwarded-For`, which Coolify's proxy sets. Every alpha
   user's `/api` calls come from the helper's one address, so they share one limit.
+- **Redeploy from Coolify only.** Don't run `docker compose up` or `run` against the project by hand: Compose then
+  recreates containers on Coolify's network, undoing the isolation. `scripts/coolify-up` fails a deploy if that has
+  happened. `KONG_TRUSTED_IPS` is set by the script from Coolify's network; a value set in Coolify is ignored.
+- **Storages tab:** the `setup` service's mount of the resource's directory shows there. Don't delete it: Coolify would
+  delete the directory, `secrets/` included.
 - **Log drain:** Coolify's own log drain (Fluent Bit) also wants host port 24224, which the platform's Collector takes
   for container logs. Leave the drain off for this server, or set `FLUENT_PORT` to another port.
 - **Status:** Coolify may show the resource as degraded, because the one-shot containers (migrations, realm import,
