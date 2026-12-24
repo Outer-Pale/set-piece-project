@@ -1,18 +1,48 @@
 #!/usr/bin/env bash
 # Coolify's start command for compose.coolify.yaml (OP-465), run from the resource's directory on the server with
-# "Preserve Repository During Deployment" on. Compose reads secret files and generated/fga.env when it creates each
-# container, so this runs what scripts/up runs, in its order:
+# "Preserve Repository During Deployment" on. Compose reads secret files when it creates each container, so this
+# runs what scripts/up runs, in its order:
 #   1. setup writes secrets/ (write-once) and generated/;
-#   2. fga-init writes the OpenFGA store and model ids into generated/fga.env (it brings up Postgres and OpenFGA);
+#   2. fga-init writes the OpenFGA store and model ids into generated/fga.env (it brings up Postgres and OpenFGA),
+#      which are exported here: Coolify drops an env_file that is not committed;
 #   3. every long-running service in platform/services.txt, and the alpha helper, up and healthy.
-# Coolify runs Compose with the resource's uuid as project name, which is also this directory's name.
+# Each step creates its containers first, so isolate() can take Coolify's network from them before they start.
+# Coolify runs Compose with the resource's uuid as project name, which is also this directory's name, and adds its
+# own network of that name to every service, so the proxy can reach them. That network would join every container
+# across design-checkpoint §4.12's networks, so isolate() takes it from all but Kong and the helper, and Kong trusts
+# X-Forwarded-For only from it.
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-c=(docker compose -p "${COMPOSE_PROJECT_NAME:-$(basename "$PWD")}" -f compose.coolify.yaml)
+p=${COMPOSE_PROJECT_NAME:-$(basename "$PWD")}
+c=(docker compose -p "$p" -f compose.coolify.yaml)
 [ -f .env ] && c+=(--env-file .env)
+coolify_net=$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' "$p" 2>/dev/null || true)
+[ -z "$coolify_net" ] || export KONG_TRUSTED_IPS=$coolify_net
+
+# Takes Coolify's network from every created container but Kong and the helper. It runs on containers before they
+# start: taking it from a running one cuts its open connections (Keycloak's cluster hangs). A disconnect lasts across
+# restarts, and a deploy recreates every container, so each deploy does it again.
+isolate() {
+  [ -n "$coolify_net" ] || return 0
+  docker ps -a --filter "label=com.docker.compose.project=$p" --filter "network=$p" \
+    --format '{{.ID}} {{.Label "com.docker.compose.service"}}' |
+    while read -r id svc; do
+      case $svc in kong | session) ;; *) docker network disconnect "$p" "$id" ;; esac
+    done
+}
 
 "${c[@]}" run --rm setup
+# fga-init's dependencies, created and isolated, then started by run.
+"${c[@]}" --profile fga up --no-start fga-init
+isolate
 "${c[@]}" run --rm fga-init
+"${c[@]}" --profile fga rm -f fga-init
+set -a
+# shellcheck source=/dev/null
+. generated/fga.env
+set +a
 mapfile -t names < <(grep -Fxf <("${c[@]}" config --services) <(grep -Ev '^[[:space:]]*(#|$)' platform/services.txt))
+"${c[@]}" up --no-start "${names[@]}" session
+isolate
 "${c[@]}" up -d --wait --wait-timeout 600 "${names[@]}" session

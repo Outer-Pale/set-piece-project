@@ -52,14 +52,15 @@ describe('compose.coolify.yaml (OP-465)', () => {
     expect(kong.ports).toBeUndefined();
     expect(kong.environment!.KONG_PROXY_LISTEN).toBe('0.0.0.0:8443 ssl, 0.0.0.0:8000');
     expect(kong.environment!.KONG_REAL_IP_HEADER).toBe('X-Forwarded-For');
-    expect(kong.environment!.KONG_TRUSTED_IPS).toBe('10.0.0.0/8,172.16.0.0/12,192.168.0.0/16');
+    expect(kong.environment!.KONG_TRUSTED_IPS).toBe('${KONG_TRUSTED_IPS:-127.0.0.1/32}');
   });
 
   it('writes the secrets in a setup one-shot that only scripts/coolify-up starts', () => {
     const setup = doc.services.setup!;
     expect(setup.profiles).toEqual(['setup']);
     expect(setup.entrypoint).toEqual(['bash', 'scripts/secrets-init']);
-    expect(setup.volumes).toEqual(['.:/repo']);
+    // Coolify reads a source that does not start with ./, /, ~ or .. as a named volume.
+    expect(setup.volumes).toEqual(['./:/repo']);
     expect(doc.secrets['kong_tls.crt']!.file).toBe('./secrets/kong_tls.crt');
   });
 
@@ -70,6 +71,13 @@ describe('compose.coolify.yaml (OP-465)', () => {
       { source: 'keycloak_alpha_web_secret', target: '/run/secrets/chassis/keycloak_alpha_web_secret' },
       { source: 'kong_tls.crt', target: '/run/secrets/chassis/kong_tls.crt' },
     ]);
+  });
+
+  it('has no env_file, which Coolify drops unless committed: the OpenFGA ids come in as variables', () => {
+    expect(text).not.toContain('env_file');
+    for (const name of ['sample', 'permissions']) {
+      expect(doc.services[name]!.environment).toMatchObject({ AUTHZ__STORE_ID: '${AUTHZ__STORE_ID:-}', AUTHZ__MODEL_ID: '${AUTHZ__MODEL_ID:-}' });
+    }
   });
 
   it('fails without a pin for an image', () => {

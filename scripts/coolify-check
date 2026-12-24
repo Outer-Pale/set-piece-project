@@ -10,7 +10,12 @@ p=${1:?usage: scripts/coolify-check <compose project>}
 val() { sed -n "s/^$1=//p" .env | tail -n1; }
 public=$(val PUBLIC_URL); alpha=$(val ALPHA_WEB_ORIGIN)
 auth_host=${public#https://}; alpha_host=${alpha#https://}
-addr() { docker inspect -f "{{(index .NetworkSettings.Networks \"${p}_edge\").IPAddress}}" "$p-$1-1"; }
+# By label: Coolify names containers <service>-<uuid>, plain Compose <project>-<service>-1.
+cid() { docker ps -aq --filter "label=com.docker.compose.project=$p" --filter "label=com.docker.compose.service=$1" | head -n1; }
+# Coolify's network, named after the project, is where its proxy reaches Kong and the helper. Without it (a plain
+# Compose run), the edge network, and Kong then trusts no forwarded address.
+if docker network inspect "$p" > /dev/null 2>&1; then net=$p; else net=${p}_edge; fi
+addr() { docker inspect -f "{{(index .NetworkSettings.Networks \"$net\").IPAddress}}" "$(cid "$1")"; }
 kong=$(addr kong); session=$(addr session)
 d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
 fail() { echo "FAIL $*" >&2; exit 1; }
@@ -18,7 +23,7 @@ pass() { echo "PASS $*"; }
 
 # A person in the deploy realm's organisation, as the alpha README's steps make one.
 user=coolify-check-$RANDOM; pw=$(openssl rand -hex 16)
-docker exec -i -e A="$(cat secrets/keycloak_admin_password)" -e U="$user" -e PW="$pw" "$p-keycloak-1" bash -s > /dev/null <<'SH'
+docker exec -i -e A="$(cat secrets/keycloak_admin_password)" -e U="$user" -e PW="$pw" "$(cid keycloak)" bash -s > /dev/null <<'SH'
 set -e
 k=/opt/keycloak/bin/kcadm.sh
 $k config credentials --server http://localhost:8080 --realm master --user admin --password "$A" > /dev/null
@@ -31,7 +36,9 @@ SH
 pass "person $user made"
 
 # Kong behind the proxy: the public host on the plain listener, HTTPS as forwarded, the client address from XFF.
-kc() { curl -sS -b "$d/kc" -c "$d/kc" --connect-to "$auth_host:80:$kong:8000" -H 'X-Forwarded-Proto: https' -H 'X-Forwarded-For: 203.0.113.7' "$@"; }
+# A new client address each run, so a redeploy's check cannot pass on an earlier run's log line.
+xff=203.0.113.$((RANDOM % 254 + 1))
+kc() { curl -sS -b "$d/kc" -c "$d/kc" --connect-to "$auth_host:80:$kong:8000" -H 'X-Forwarded-Proto: https' -H "X-Forwarded-For: $xff" "$@"; }
 action() { grep -o 'action="[^"]*"' | head -n1 | sed 's/^action="https:\/\///; s/"$//; s/&amp;/\&/g'; }
 cookies() { sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\).*/\1/p' | tr -d '\r' | grep -v '=$' | paste -sd ';' | sed 's/;/; /g'; }
 
@@ -46,9 +53,11 @@ cb=$(kc -D - -o /dev/null --data-urlencode "password=$pw" "http://$a2" | sed -n 
 [[ $cb == "$alpha/auth/callback?"* ]] || fail "sign-in went to ${cb:-nowhere}"
 pass "signed in through Kong's plain listener"
 # Into a file first: grep -q stops reading early, and pipefail would fail on docker logs' broken pipe.
-docker logs "$p-kong-1" > "$d/kong.log" 2>&1
-grep -q '^203\.0\.113\.7 ' "$d/kong.log" || fail "Kong logged no request from the forwarded client address"
-pass "Kong took the client address from X-Forwarded-For"
+if [ "$net" = "$p" ]; then
+  docker logs "$(cid kong)" > "$d/kong.log" 2>&1
+  grep -q "^${xff//./\\.} " "$d/kong.log" || fail "Kong logged no request from the forwarded client address"
+  pass "Kong took the client address from X-Forwarded-For"
+fi
 
 h=$(curl -sS -D - -o /dev/null -H "Cookie: $c1" "http://$session:8080${cb#"$alpha"}")
 c2=$(cookies <<< "$h"); [ -n "$c2" ] || fail "callback set no session cookie"
@@ -58,4 +67,21 @@ pass "/auth/me names the person and organisation"
 code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Cookie: $c2" -H 'x-setpiece-csrf: 1' "http://$session:8080/api/v1/examples")
 [ "$code" = 200 ] || fail "/api/v1/examples answered $code"
 pass "/api reaches sample through Kong"
+# Coolify adds its network, named after the project, to every service; scripts/coolify-up leaves only Kong and the
+# helper on it. From a container on that network (where the proxy sits), Kong answers and nothing behind it does.
+if [ "$net" = "$p" ]; then
+  img=$(docker inspect -f '{{.Config.Image}}' "$(cid keycloak-init-check)")
+  probe() { docker run --rm --network "$p" --entrypoint node "$img" -e '
+    const s = require("net").connect({ host: process.argv[1], port: +process.argv[2], timeout: 3000 });
+    s.on("connect", () => process.exit(0)); s.on("error", () => process.exit(1)); s.on("timeout", () => process.exit(1));' "$1" "$2"; }
+  probe kong 8000 || fail "Kong is not reachable on Coolify's network"
+  for t in connect:8083 keycloak:8080 keycloak:9000 postgres:5432 kafka:9093 edge-auth:8080 sample:8080; do
+    ! probe "${t%:*}" "${t#*:}" || fail "$t is reachable from Coolify's network"
+  done
+  others=$(docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' "$p")
+  for n in $others; do
+    case $(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$n") in kong | session) ;; *) fail "$n is on Coolify's network" ;; esac
+  done
+  pass "only Kong and the helper are on Coolify's network"
+fi
 echo "all checks passed (alpha host $alpha_host)"

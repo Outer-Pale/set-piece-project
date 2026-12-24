@@ -1,5 +1,5 @@
-# compose.coolify.yaml run as Coolify runs it (OP-465): the resource's directory holds the checkout and a .env, and
-# scripts/coolify-up is the start command. scripts/coolify-check then signs a person in through Kong's plain
+# compose.coolify.yaml run as Coolify runs it (OP-465): the resource's directory holds the checkout and a .env,
+# .github/coolify-sim.py makes Coolify's rewrites of the file, and scripts/coolify-up is the start command. scripts/coolify-check then signs a person in through Kong's plain
 # listener, as Coolify's proxy reaches it, and through the alpha helper.
 name: coolify
 
@@ -13,6 +13,8 @@ on:
       - scripts/coolify-up
       - scripts/coolify-check
       - scripts/secrets-init
+      - scripts/*-secrets.mjs
+      - .github/coolify-sim.py
       - platform/**
       - kong/**
       - keycloak/**
@@ -36,18 +38,13 @@ jobs:
   coolify:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    # No registry login: a Coolify server pulls every image anonymously.
     permissions:
       contents: read
-      packages: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Log in to GHCR for the signed init image
-        env:
-          TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ACTOR: ${{ github.actor }}
-        run: printf '%s' "$TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
       # Coolify names the project after the resource's uuid, which is also its directory's name.
       - name: The resource's directory, as Coolify lays it out
         run: |
@@ -56,16 +53,23 @@ jobs:
           git ls-files -z | xargs -0 cp --parents -t "$dir"
           printf 'PUBLIC_URL=https://auth.example.test\nALPHA_WEB_ORIGIN=https://alpha.example.test\n' > "$dir/.env"
           echo "RESOURCE=$dir" >> "$GITHUB_ENV"
+      - name: Coolify's rewrites of the Compose file, and its network
+        run: |
+          cd "$RESOURCE"
+          python3 .github/coolify-sim.py compose.coolify.yaml coolify-resource
+          docker network create coolify-resource
       - name: scripts/coolify-up
         run: cd "$RESOURCE" && scripts/coolify-up
       # setup writes secrets/ as root, mode 0700, as on a Coolify server; the runner's user reads it with sudo.
       - name: scripts/coolify-check
         run: cd "$RESOURCE" && sudo scripts/coolify-check coolify-resource
+      # Coolify removes every container before the start command, so each deploy reruns every one-shot on the volumes.
       - name: A redeploy keeps every secret and comes back healthy
         run: |
           cd "$RESOURCE"
           sums() { sudo sh -c 'sha256sum secrets/*' | sha256sum; }
           before=$(sums)
+          docker compose -p coolify-resource -f compose.coolify.yaml --env-file .env --profile setup --profile fga down
           scripts/coolify-up
           [ "$(sums)" = "$before" ] || { echo "a secret changed on redeploy"; exit 1; }
           sudo scripts/coolify-check coolify-resource
@@ -73,10 +77,10 @@ jobs:
         if: failure()
         run: |
           cd "$RESOURCE"
-          docker compose -p coolify-resource -f compose.coolify.yaml ps -a
+          docker compose -p coolify-resource -f compose.coolify.yaml --env-file .env ps -a
           for c in $(docker ps -a --filter label=com.docker.compose.project=coolify-resource --format '{{.Names}}'); do
             echo "== $c"; docker logs --tail 40 "$c" 2>&1
           done
       - name: Down
         if: always()
-        run: cd "$RESOURCE" && docker compose -p coolify-resource -f compose.coolify.yaml --profile setup --profile fga down -v
+        run: cd "$RESOURCE" && docker compose -p coolify-resource -f compose.coolify.yaml --env-file .env --profile setup --profile fga down -v; docker network rm coolify-resource || true
