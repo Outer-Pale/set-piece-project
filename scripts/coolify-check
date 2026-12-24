@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# Checks a stack that scripts/coolify-up started from compose.coolify.yaml (OP-465), the way people reach it on
+# Coolify: through Kong's plain listener with the headers Coolify's proxy adds, and through the alpha helper.
+#   scripts/coolify-check <project>   with .env's PUBLIC_URL and ALPHA_WEB_ORIGIN, run from the resource's directory.
+# Makes a person in the realm (from secrets/keycloak_admin_password), signs in through the helper, reads /api.
+# Reaches containers by address, so it runs on the Docker host (Linux).
+set -Eeuo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+p=${1:?usage: scripts/coolify-check <compose project>}
+val() { sed -n "s/^$1=//p" .env | tail -n1; }
+public=$(val PUBLIC_URL); alpha=$(val ALPHA_WEB_ORIGIN)
+auth_host=${public#https://}; alpha_host=${alpha#https://}
+addr() { docker inspect -f "{{(index .NetworkSettings.Networks \"${p}_edge\").IPAddress}}" "$p-$1-1"; }
+kong=$(addr kong); session=$(addr session)
+d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+fail() { echo "FAIL $*" >&2; exit 1; }
+pass() { echo "PASS $*"; }
+
+# A person in the deploy realm's organisation, as the alpha README's steps make one.
+user=coolify-check-$RANDOM; pw=$(openssl rand -hex 16)
+docker exec -i -e A="$(cat secrets/keycloak_admin_password)" -e U="$user" -e PW="$pw" "$p-keycloak-1" bash -s > /dev/null <<'SH'
+set -e
+k=/opt/keycloak/bin/kcadm.sh
+$k config credentials --server http://localhost:8080 --realm master --user admin --password "$A" > /dev/null
+$k create users -r setpiece -s "username=$U" -s enabled=true -s "email=$U@example.test" -s firstName=Coolify -s lastName=Check -s emailVerified=true
+$k set-password -r setpiece --username "$U" --new-password "$PW"
+u=$($k get users -r setpiece -q "username=$U" -q exact=true --fields id --format csv --noquotes)
+o=$($k get organizations -r setpiece -q search=Development -q exact=true --fields id --format csv --noquotes)
+$k create organizations/"$o"/members -r setpiece -b "\"$u\""
+SH
+pass "person $user made"
+
+# Kong behind the proxy: the public host on the plain listener, HTTPS as forwarded, the client address from XFF.
+kc() { curl -sS -b "$d/kc" -c "$d/kc" --connect-to "$auth_host:80:$kong:8000" -H 'X-Forwarded-Proto: https' -H 'X-Forwarded-For: 203.0.113.7' "$@"; }
+action() { grep -o 'action="[^"]*"' | head -n1 | sed 's/^action="https:\/\///; s/"$//; s/&amp;/\&/g'; }
+cookies() { sed -n 's/^[Ss]et-[Cc]ookie: \([^;]*\).*/\1/p' | tr -d '\r' | grep -v '=$' | paste -sd ';' | sed 's/;/; /g'; }
+
+h=$(curl -sS -D - -o /dev/null "http://$session:8080/auth/login")
+loc=$(sed -n 's/^[Ll]ocation: //p' <<< "$h" | tr -d '\r')
+[[ $loc == "$public/realms/setpiece/protocol/openid-connect/auth?"* ]] || fail "helper /auth/login went to $loc"
+pass "helper sends sign-in to $public"
+c1=$(cookies <<< "$h")
+a1=$(kc "http://${loc#https://}" | action); [ -n "$a1" ] || fail "no sign-in form through Kong's plain listener"
+a2=$(kc --data-urlencode "username=$user" "http://$a1" | action); [ -n "$a2" ] || fail "no password form"
+cb=$(kc -D - -o /dev/null --data-urlencode "password=$pw" "http://$a2" | sed -n 's/^[Ll]ocation: //p' | tr -d '\r')
+[[ $cb == "$alpha/auth/callback?"* ]] || fail "sign-in went to ${cb:-nowhere}"
+pass "signed in through Kong's plain listener"
+# Into a file first: grep -q stops reading early, and pipefail would fail on docker logs' broken pipe.
+docker logs "$p-kong-1" > "$d/kong.log" 2>&1
+grep -q '^203\.0\.113\.7 ' "$d/kong.log" || fail "Kong logged no request from the forwarded client address"
+pass "Kong took the client address from X-Forwarded-For"
+
+h=$(curl -sS -D - -o /dev/null -H "Cookie: $c1" "http://$session:8080${cb#"$alpha"}")
+c2=$(cookies <<< "$h"); [ -n "$c2" ] || fail "callback set no session cookie"
+me=$(curl -sS -H "Cookie: $c2" -H 'x-setpiece-csrf: 1' "http://$session:8080/auth/me")
+grep -q '"organisation":"Development"' <<< "$me" || fail "/auth/me said $me"
+pass "/auth/me names the person and organisation"
+code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Cookie: $c2" -H 'x-setpiece-csrf: 1' "http://$session:8080/api/v1/examples")
+[ "$code" = 200 ] || fail "/api/v1/examples answered $code"
+pass "/api reaches sample through Kong"
+echo "all checks passed (alpha host $alpha_host)"

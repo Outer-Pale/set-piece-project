@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Coolify's start command for compose.coolify.yaml (OP-465), run from the resource's directory on the server with
+# "Preserve Repository During Deployment" on. Compose reads secret files and generated/fga.env when it creates each
+# container, so this runs what scripts/up runs, in its order:
+#   1. setup writes secrets/ (write-once) and generated/;
+#   2. fga-init writes the OpenFGA store and model ids into generated/fga.env (it brings up Postgres and OpenFGA);
+#   3. every long-running service in platform/services.txt, and the alpha helper, up and healthy.
+# Coolify runs Compose with the resource's uuid as project name, which is also this directory's name.
+set -Eeuo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+c=(docker compose -p "${COMPOSE_PROJECT_NAME:-$(basename "$PWD")}" -f compose.coolify.yaml)
+[ -f .env ] && c+=(--env-file .env)
+
+"${c[@]}" run --rm setup
+"${c[@]}" run --rm fga-init
+mapfile -t names < <(grep -Fxf <("${c[@]}" config --services) <(grep -Ev '^[[:space:]]*(#|$)' platform/services.txt))
+"${c[@]}" up -d --wait --wait-timeout 600 "${names[@]}" session
