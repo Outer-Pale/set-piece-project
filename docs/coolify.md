@@ -1,0 +1,64 @@
+# Deploy the platform and the alpha on Coolify
+
+The whole Setpiece platform and the alpha front end run as one Coolify resource, from `compose.coolify.yaml`
+(OP-465). `pnpm platform:generate` generates that file from `compose.base.yaml` and `compose.services.yaml`.
+The `coolify` workflow runs it as Coolify does on every change: `scripts/coolify-up`, then `scripts/coolify-check`.
+
+## Before the first deploy
+
+- **Two domains** pointing at the server: one for sign-in through Kong (`auth.example.com` below) and one for the
+  alpha (`alpha.example.com`).
+- **Images:** every image is public on GHCR, so the server needs no registry login. By default the stack runs release
+  v1.0.0-rc.5's signed images (`deploy/coolify-images.env`).
+- **Memory:** the stack uses about 4 GiB.
+
+## Create the resource
+
+1. In Coolify, go to **New resource**, choose **Docker Compose**, and pick the repository `Outer-Pale/set-piece-project`
+   on branch `main`. Set **Docker Compose Location** to `/compose.coolify.yaml`.
+2. In the resource's **General** settings, turn on **Preserve Repository During Deployment**. The stack mounts config
+   files from the checkout, and `scripts/coolify-up` runs from it. Leave **Connect to Predefined Network** off: it
+   would join every container to Coolify's shared network.
+3. Set **Custom Start Command** to `bash scripts/coolify-up`. Compose reads secret files when it creates the
+   containers, so the stack starts in steps: first the secrets, then the OpenFGA store, then everything else. A plain
+   `docker compose up` can't do that. Coolify also adds its own network to every container so its proxy can reach
+   them. The script then takes that network away from every container except Kong and the alpha helper, so the
+   platform's separate networks hold, and Kong trusts `X-Forwarded-For` only from that network.
+4. Set the domains:
+   - **kong:** `https://auth.example.com:8000`. Coolify's proxy ends HTTPS and forwards to Kong's plain listener.
+   - **session:** `https://alpha.example.com:8080`.
+5. Set the environment variables:
+
+   | Variable | Value |
+   | --- | --- |
+   | `PUBLIC_URL` | `https://auth.example.com`: where browsers reach Keycloak, and every token's issuer |
+   | `ALPHA_WEB_ORIGIN` | `https://alpha.example.com`: the alpha's origin and its sign-in redirect |
+   | `IMAGE_EDGE_AUTH`, `IMAGE_PERMISSIONS`, `IMAGE_SAMPLE`, `IMAGE_SAMPLE_SINK` | optional: the images to run. They default to `deploy/coolify-images.env`. To deploy a signed release, set them from its `release.json` |
+   | `ALPHA_IMAGE_TAG` | optional: `main` by default, or `sha-<commit>` |
+
+6. Deploy. The first deploy takes about five minutes.
+
+## People
+
+A deployed realm has no people. The alpha's README, "Deploy on Coolify", step 2, shows how to add one with
+`kcadm.sh`. Here the admin password is in `secrets/keycloak_admin_password` in the resource's directory
+(`/data/coolify/applications/<uuid>/`; the folder is root's, so read it with `sudo`). Find the Keycloak container
+with `docker ps -qf label=com.docker.compose.service=keycloak`.
+
+## What to know
+
+- **Secrets:** they are written once into `secrets/` in the resource's directory and kept across redeploys. Back that
+  folder up, because the databases' passwords are in it.
+- **What this deploy leaves out:** it doesn't run `scripts/deploy`'s cosign checks of a signed release. Images are
+  pinned by digest, but Coolify doesn't verify signatures.
+- **Rate limits:** Kong rate-limits by the address in `X-Forwarded-For`, which Coolify's proxy sets. Every alpha
+  user's `/api` calls come from the helper's one address, so they share one limit.
+- **Redeploy from Coolify only.** Don't run `docker compose up` or `run` against the project by hand: Compose then
+  recreates containers on Coolify's network, undoing the isolation. `scripts/coolify-up` fails a deploy if that has
+  happened. `KONG_TRUSTED_IPS` is set by the script from Coolify's network; a value set in Coolify is ignored.
+- **Storages tab:** the `setup` service's mount of the resource's directory shows there. Don't delete it: Coolify would
+  delete the directory, `secrets/` included.
+- **Log drain:** Coolify's own log drain (Fluent Bit) also wants host port 24224, which the platform's Collector takes
+  for container logs. Leave the drain off for this server, or set `FLUENT_PORT` to another port.
+- **Status:** Coolify may show the resource as degraded, because the one-shot containers (migrations, realm import,
+  connectors) exit once they finish.

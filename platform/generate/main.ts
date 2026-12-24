@@ -5,6 +5,7 @@ import { emitJson } from './emit.ts';
 import { buildClients } from './clients.ts';
 import { buildCompose } from './compose.ts';
 import { buildConnector } from './connect.ts';
+import { buildCoolify, readEnvPins, COOLIFY_FILE, COOLIFY_IMAGES_FILE, INIT_PIN_FILE } from './coolify.ts';
 import { buildFga, moduleTypes, FGA_MOD_FILE, FGA_MODEL_FILE } from './fga.ts';
 import { buildKafkaInit, eventServices } from './kafka-init.ts';
 import { loadDeclarations, readDeclarationFiles, type DeclarationsFile } from './inputs.ts';
@@ -24,6 +25,8 @@ export type Inputs = {
   /** Reads a repository-relative file (the fga base module and each service's model module). */
   readFile?: (path: string) => string;
   baseYaml?: string;
+  /** The IMAGE_ defaults for compose.coolify.yaml; without them (or baseYaml), it is not generated. */
+  coolifyPins?: Record<string, string>;
 };
 
 /** Pure: inputs in, a map of repository-relative path to file content out. */
@@ -58,6 +61,9 @@ export function generate(inputs: Inputs): Map<string, string> {
   if (eventServices(declarations).length > 0) files.set('kafka/init.sh', buildKafkaInit(declarations));
   files.set('compose.services.yaml', buildCompose(declarations, readFile));
   if (inputs.baseYaml !== undefined) files.set('platform/services.txt', buildServicesTxt(inputs.baseYaml, files.get('compose.services.yaml')!));
+  if (inputs.baseYaml !== undefined && inputs.coolifyPins !== undefined) {
+    files.set(COOLIFY_FILE, buildCoolify(inputs.baseYaml, files.get('compose.services.yaml')!, inputs.coolifyPins));
+  }
   return files;
 }
 
@@ -82,6 +88,9 @@ export function readInputs(root: string): Inputs {
     maxConnections: readMaxConnections(root),
     readFile: (path) => readFileSync(join(root, path), 'utf8'),
     baseYaml: existsSync(join(root, 'compose.base.yaml')) ? readFileSync(join(root, 'compose.base.yaml'), 'utf8') : undefined,
+    coolifyPins: existsSync(join(root, COOLIFY_IMAGES_FILE))
+      ? { ...readEnvPins(readFileSync(join(root, INIT_PIN_FILE), 'utf8')), ...readEnvPins(readFileSync(join(root, COOLIFY_IMAGES_FILE), 'utf8')) }
+      : undefined,
   };
 }
 
