@@ -81,6 +81,18 @@ fi
 
 scripts/secrets-init
 
+# Compose doesn't see that a mounted file's content changed, so a container older than a supplied secret it mounts
+# (scripts/secret-set, OP-468) is removed here and made again below. Coolify makes every container again anyway.
+while read -r name; do
+  changed=$(date -d "$(stat -c %z "secrets/$name")" +%s%N)
+  for id in $(docker ps -aq --filter "volume=$PWD/secrets/$name"); do
+    [ "$(date -d "$(docker inspect -f '{{.Created}}' "$id")" +%s%N)" -lt "$changed" ] || continue
+    echo "scripts/up: $name changed; recreating the container that mounts it"
+    docker stop "$id" > /dev/null # lets a service drain, as Compose does
+    docker rm "$id" > /dev/null
+  done
+done < <(sed -nE 's/^  ([A-Za-z0-9_.-]+): *supplied *$/\1/p' platform/secrets.base.yaml)
+
 # Step 2: base only. pg-init and openfga-migrate come in as dependencies; no one-shot is waited on.
 docker compose -f compose.base.yaml up -d --wait --wait-timeout 300 postgres openfga
 

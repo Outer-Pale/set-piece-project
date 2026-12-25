@@ -9,6 +9,8 @@ on:
       - scripts/up
       - scripts/down
       - scripts/secrets-init
+      - scripts/secret-set
+      - .github/supplied-probe
       - scripts/spike-check
       - platform/**
       - spike/**
@@ -75,6 +77,23 @@ jobs:
         run: |
           set -o pipefail
           scripts/spike-check all 2>&1 | tee exit-evidence.txt
+      # OP-468, on a plain Docker host: scripts/up is healthy with no value, picks up a new one, and a run after that
+      # recreates nothing.
+      - name: A supplied secret, unset, set and changed
+        run: |
+          set -o pipefail
+          .github/supplied-probe add compose.base.yaml
+          scripts/up
+          .github/supplied-probe check setpiece ''
+          for _ in set changed; do
+            value=$(openssl rand -hex 24)
+            printf '%s\n' "$value" | scripts/secret-set supplied_probe
+            scripts/up 2>&1 | tee "$RUNNER_TEMP/up.log"
+            .github/supplied-probe check setpiece "$value" "$RUNNER_TEMP/up.log"
+          done
+          id=$(docker inspect -f '{{.Id}}' setpiece-supplied-probe-1)
+          scripts/up
+          [ "$(docker inspect -f '{{.Id}}' setpiece-supplied-probe-1)" = "$id" ]
       - name: Container state on failure
         if: failure()
         run: |

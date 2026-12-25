@@ -41,10 +41,11 @@ function host({ marked = true, release = {}, env: dotenv } = {}) {
   script(join(repo, 'scripts/build-local'), `echo "build-local" >> "${log}"`);
   writeFileSync(join(repo, 'platform/compose.version'), '2.0.0\n');
   writeFileSync(join(repo, 'platform/services.txt'), 'postgres\n');
+  writeFileSync(join(repo, 'platform/secrets.base.yaml'), 'secrets:\n  smtp_password: supplied\n  made: password\n');
   writeFileSync(join(repo, 'kong/kong.yaml'), '_format_version: "3.0"\n');
   writeFileSync(join(repo, 'compose.base.yaml'), 'services: {}\n');
   writeFileSync(join(repo, 'compose.services.yaml'), 'services: {}\n');
-  writeFileSync(join(repo, '.gitignore'), '/.env\n');
+  writeFileSync(join(repo, '.gitignore'), '/.env\n/secrets/\n');
   execFileSync('git', ['init', '-q', repo]);
   git(repo, 'add', '-A');
   git(repo, '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', 'commit', '-qm', 'release');
@@ -70,6 +71,9 @@ function host({ marked = true, release = {}, env: dotenv } = {}) {
     '  "inspect -f {{.State.StartedAt}} side") echo "${SIDE_STARTED:-2026-01-01T00:00:01Z}" ;;',
     '  "inspect -f {{.State.StartedAt}} coll") echo 2026-01-01T00:00:00.5Z ;;',
     '  "wait "*) echo 0 ;;',
+    '  "ps -aq --filter volume="*"/secrets/smtp_password") echo mailer ;;',
+    '  "ps -aq --filter volume="*) echo other ;;',
+    '  "inspect -f {{.Created}} "*) echo "${CREATED:-2099-01-01T00:00:00.5Z}" ;;',
     'esac',
     'exit 0',
   ].join('\n'));
@@ -205,4 +209,21 @@ test('a Collector health sidecar started before its Collector is restarted, so i
   assert.deepEqual(restarts(stale), ['docker restart side'], stale.calls.join('\n'));
   const last = (r, p) => r.calls.findLastIndex((c) => p.test(c));
   assert.ok(last(stale, /^docker restart/) < last(stale, / up -d --wait --wait-timeout 600/), stale.calls.join('\n'));
+});
+
+test('a container that mounts a supplied secret changed since it was created is removed, so it comes back with the new value', () => {
+  const removed = (env) => {
+    const h = host({ marked: false });
+    mkdirSync(join(h.repo, 'secrets'));
+    writeFileSync(join(h.repo, 'secrets/smtp_password'), 'hunter2');
+    writeFileSync(join(h.repo, 'secrets/made'), 'x');
+    const r = up(h, [], env);
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(!`${r.stdout}${r.stderr}`.includes('hunter2'));
+    const rm = r.calls.filter((c) => c.startsWith('docker rm'));
+    if (rm.length) assert.ok(r.calls.indexOf(rm[0]) < r.calls.findIndex((c) => / up /.test(c)), r.calls.join('\n'));
+    return rm;
+  };
+  assert.deepEqual(removed({}), []);
+  assert.deepEqual(removed({ CREATED: '2020-01-01T00:00:00.5Z' }), ['docker rm mailer']);
 });

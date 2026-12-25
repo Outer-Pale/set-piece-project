@@ -20,6 +20,7 @@ Run from the repo root with Node 26 and pnpm via corepack (`package.json` pins b
 - `node --test platform/images/init/test/ scripts/test/`: the script and init-image tests. They need no Docker and no chassis packages, so they run in the cloud session. Tests that need the `yaml` package skip when it isn't installed, because `repo-checks` runs them with no install.
 - `pnpm --dir platform/generate test`: the generator tests (vitest).
 - `scripts/chain-check`: Phase 4's chain tests against a running stack (`scripts/up --dev` first, `.env.dev` sourced). It runs in the `stack-chain` workflow and refuses a deployed host.
+- `scripts/secret-set <name>`: supplies or changes a secret marked `supplied` in `platform/secrets.base.yaml`; the next `scripts/up` or Coolify redeploy picks it up. The container that mounts it must treat an empty file as not set.
 - `scripts/slot-recovery <svc>`: the replication-slot recovery runbook. Stack only; its test-only override is outside `scripts/up`.
 - `scripts/authz-check` (host only, on `harry-msi-server`): the Phase 5 host check. `--list` shows the host tests and the skips with reasons; `--dry-run` touches nothing.
 - The chain stand-in in `platform/chain/ci/` stays for the fast `chain` job; the Compose proof is the `stack-chain` workflow on Phase 1's stack.

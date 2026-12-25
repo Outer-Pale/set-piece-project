@@ -38,6 +38,28 @@ The `coolify` workflow runs it as Coolify does on every change: `scripts/coolify
 
 6. Deploy. The first deploy takes about five minutes.
 
+## Secrets you supply
+
+Most secrets are generated on the first deploy. The ones only you can know, such as an email password, are marked
+`supplied` in `platform/secrets.base.yaml`. Until you set one it is empty, and the stack runs without the feature that
+needs it.
+
+Don't put a secret in Coolify's environment variables: Coolify passes every variable to every container. Set it on the
+server instead, after the first deploy:
+
+1. Open a terminal on the server (Coolify's **Terminal** page works) and run this, with the resource's uuid, then paste
+   the value when asked. It isn't shown.
+
+   ```sh
+   sudo bash /data/coolify/applications/<uuid>/scripts/secret-set <name>
+   ```
+
+   For a value of several lines, add `< <file>` to the command, then delete the file.
+2. Redeploy from Coolify.
+
+To change a secret, do the same again. To clear it, press Enter at the prompt. A wrong name lists the right ones. On a
+plain Docker host, run `scripts/secret-set <name>` in the checkout, then `scripts/up`.
+
 ## People
 
 A deployed realm has no people. The alpha's README, "Deploy on Coolify", step 2, shows how to add one with
@@ -47,7 +69,7 @@ with `docker ps -qf label=com.docker.compose.service=keycloak`.
 
 ## What to know
 
-- **Secrets:** they are written once into `secrets/` in the resource's directory and kept across redeploys. Back that
+- **Secrets:** generated ones are written once into `secrets/` in the resource's directory and kept across redeploys. Back that
   folder up, because the databases' passwords are in it.
 - **What this deploy leaves out:** it doesn't run `scripts/deploy`'s cosign checks of a signed release. Images are
   pinned by digest, but Coolify doesn't verify signatures.
