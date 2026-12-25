@@ -112,6 +112,11 @@ jobs:
           echo "own origin: $ok, other origin: $bad"
           test "$ok" = 200 && test "$bad" = 400
 
+      - name: Importing a changed realm keeps people in their organization (OP-466)
+        run: |
+          bash keycloak/init/members-survive-check.sh "$KEYCLOAK_URL" \
+            "$SECRETS/keycloak-admin-password" "$SECRETS/keycloak-alpha-web-secret"
+
       - name: A missing organization fails the check
         run: |
           export KEYCLOAK_ADMIN_PASSWORD_FILE="$SECRETS/keycloak-admin-password"
