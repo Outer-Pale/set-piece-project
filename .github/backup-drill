@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# The restore drill (people and access plan 1.3), run by the coolify workflow on a stack from scripts/coolify-up, in
+# the resource's directory and as root, whose secrets/ is. The bucket is rclone's own S3 server, on the host.
+#   .github/backup-drill settings                  prints the .env lines for the backup, and makes the key
+#   .github/backup-drill run <project> <person>    backs up with an event held back, wipes every volume and secrets/,
+#                                                  restores, and shows the platform came back whole
+#   .github/backup-drill alert <project>           stops the bucket and waits for the alert
+# DRILL_DIR holds the private key and the bucket, outside the resource's directory.
+set -Eeuo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+d=${DRILL_DIR:?}
+fail() { echo "FAIL $*" >&2; exit 1; }
+pass() { echo "PASS $*"; }
+image() { sed -n 's/^IMAGE_INIT=//p' platform/images/init/pin.env .env 2> /dev/null | tail -n1; }
+
+if [ "$1" = settings ]; then
+  mkdir -p "$d/bucket/drill"
+  docker run --rm --entrypoint age-keygen "$(image)" 2> /dev/null > "$d/age.key"
+  cat <<ENV
+BACKUP_S3_ENDPOINT=http://$(docker network inspect bridge -f '{{(index .IPAM.Config 0).Gateway}}'):9000
+BACKUP_S3_BUCKET=drill
+BACKUP_AGE_RECIPIENT=$(sed -n 's/^# public key: //p' "$d/age.key")
+ENV
+  exit 0
+fi
+
+p=$2
+cid() { docker ps -aq --filter "label=com.docker.compose.project=$p" --filter "label=com.docker.compose.service=$1" | head -n1; }
+until_true() { # <seconds> <command...>
+  local end=$((SECONDS + $1)); shift
+  until "$@"; do [ "$SECONDS" -lt "$end" ] || return 1; sleep 3; done
+}
+
+if [ "$1" = alert ]; then
+  docker rm -f backup-store > /dev/null
+  docker restart -t 1 "$(cid backup)" > /dev/null
+  # shellcheck disable=SC2317,SC2329 # run through until_true
+  firing() {
+    printf 'user = "admin:%s"\n' "$(cat secrets/grafana_admin_password)" |
+      curl -fsS -K - "127.0.0.1:${GRAFANA_PORT:-3000}/api/prometheus/grafana/api/v1/rules" |
+      jq -e '[.data.groups[].rules[] | select(.name == "Backup failed or missing" and .state == "firing")] | length == 1' > /dev/null
+  }
+  until_true 420 firing || fail "the alert did not fire with the bucket down"
+  pass "Backup failed or missing fires with the bucket down"
+  exit 0
+fi
+
+person=$3
+example() { tail -n1 "$person"; }
+# sample handled its own event about the example: the event left its outbox through Debezium and Kafka, and came back.
+arrived() {
+  [ "$(docker exec -u postgres "$(cid postgres)" psql -At -d sample -v ON_ERROR_STOP=1 -c "select count(*) from chassis_outbox o
+    join chassis_inbox i on i.id = o.id::text where o.kind = 'event' and o.aggregateid = '$1'" 2> /dev/null)" = 1 ]
+}
+stored() { find "$d/bucket/drill" -name 'setpiece-*.tar.age' | wc -l; }
+
+key_id=drill key=$(openssl rand -hex 16)
+docker rm -f backup-store > /dev/null 2>&1 || true
+docker run -d --name backup-store -p 9000:9000 --user 0 -v "$d/bucket:/bucket" --entrypoint rclone "$(image)" \
+  serve s3 /bucket --addr :9000 --auth-key "$key_id,$key" > /dev/null
+printf %s "$key_id" | bash scripts/secret-set backup_s3_access_key_id
+printf %s "$key" | bash scripts/secret-set backup_s3_secret_access_key
+
+scripts/coolify-check "$p" "$person"
+until_true 60 arrived "$(example)" || fail "the first example's event did not arrive"
+# The second example's event cannot leave the outbox before the backup.
+docker stop "$(cid connect)" > /dev/null
+scripts/coolify-check "$p" "$person"
+held=$(example)
+before=$(stored)
+docker exec "$(cid backup)" backup.sh now
+! arrived "$held" || fail "the held event arrived before the backup"
+file=$(find "$d/bucket/drill" -name 'setpiece-*.tar.age' | sort | tail -n1)
+[ "$(stored)" -gt "$before" ] || fail "no new backup in the bucket"
+[ "$(head -c 21 "$file")" = age-encryption.org/v1 ] || fail "$file is not encrypted"
+pass "a backup is in the bucket, encrypted, with example $held's event not yet delivered"
+
+sums() { (cd secrets && sha256sum -- * | sha256sum); }
+secrets=$(sums)
+docker ps -aq --filter "label=com.docker.compose.project=$p" | xargs docker rm -f > /dev/null
+docker volume ls -q --filter "label=com.docker.compose.project=$p" | xargs docker volume rm > /dev/null
+rm -rf secrets generated
+# A new server: its first deploy would write new secrets, and the operator then sets the bucket's key.
+mkdir secrets && echo new-server > secrets/postgres_password
+printf %s "$key_id" > secrets/backup_s3_access_key_id
+printf %s "$key" > secrets/backup_s3_secret_access_key
+pass "every volume and secrets/ wiped"
+
+if docker run --rm --entrypoint age-keygen "$(image)" 2> /dev/null | grep '^AGE-' | scripts/backup-restore "$p" latest; then fail "another key restored the backup"; fi
+[ "$(cat secrets/postgres_password)" = new-server ] || fail "a refused restore changed secrets/"
+pass "another key is refused, and changes nothing"
+grep '^AGE-' "$d/age.key" | scripts/backup-restore "$p" latest
+[ "$(sums)" = "$secrets" ] || fail "secrets/ is not what was backed up"
+pass "secrets/ is what was backed up"
+
+scripts/coolify-up
+until_true 120 arrived "$held" || fail "the event held back at the backup did not arrive after the restore"
+pass "the event held back at the backup arrived after the restore"
+scripts/coolify-check "$p" "$person"
+until_true 60 arrived "$(example)" || fail "a new example's event did not arrive after the restore"
+pass "a new event arrives after the restore"

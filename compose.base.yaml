@@ -44,6 +44,8 @@ secrets:
     file: ./secrets/openfga_db_password
   monitor_db_password:
     file: ./secrets/monitor_db_password
+  backup_db_password:
+    file: ./secrets/backup_db_password
   openfga_config:
     file: ./secrets/openfga_config
   openfga_preshared_key:
@@ -173,7 +175,7 @@ services:
     entrypoint: ["/pg/pg-init.sh"]
     volumes:
       - ./pg:/pg:ro
-    secrets: [postgres_password, keycloak_db_password, openfga_db_password, monitor_db_password]
+    secrets: [postgres_password, keycloak_db_password, openfga_db_password, monitor_db_password, backup_db_password]
     depends_on:
       postgres:
         condition: service_healthy

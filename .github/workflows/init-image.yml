@@ -22,7 +22,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: .node-version
-      - run: shellcheck platform/images/init/connector-up.sh platform/images/init/fga-init.sh
+      - run: shellcheck platform/images/init/connector-up.sh platform/images/init/fga-init.sh platform/images/init/backup.sh
       - run: node --test platform/images/init/test/ scripts/test/env-dev-init-image.test.mjs
 
   image:

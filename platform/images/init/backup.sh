@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# The `backup` container of compose.coolify.yaml (people and access plan 1.3; docs/runbooks/backup-restore.md): each
+# night one consistent copy of every database (pg_basebackup) and the secrets/ folder, encrypted to a key whose
+# private half is not on the server, copied to a storage bucket. Kafka is not copied: after a restore each connector
+# publishes its service's outbox again, and the consumers' inboxes drop what they have already handled.
+#   backup.sh             the container's loop: a backup when the newest one is older than the last 02:00 UTC, so a
+#                         missed night is made up; a failed one is tried again after 30 minutes
+#   backup.sh now         one backup now
+#   backup.sh newest      the newest backup's time in seconds since 1970, 0 when there is none
+#   backup.sh restore <latest | file name in the bucket | /path>
+#                         run by scripts/backup-restore, with the private key on stdin: checks the whole backup, then
+#                         replaces the Postgres volume (/pgvol) and secrets/, and empties the Kafka volume (/kafka)
+# It never prints a secret, and names what failed.
+set -Eeuo pipefail
+
+secrets=${SECRETS_DIR:-/secrets}
+metrics=${METRICS_URL:-http://otel-collector:4318/v1/metrics}
+poll_s=${BACKUP_POLL_S:-60}
+
+say() { echo "backup: $*"; }
+die() { echo "backup: FAIL $*" >&2; exit 1; }
+secret() { [ ! -s "$secrets/$1" ] || cat "$secrets/$1"; }
+
+# storage: the bucket as rclone's remote `off:`. Fails, naming what is missing, unless every setting is there.
+storage() {
+  local missing=() id key
+  id=$(secret backup_s3_access_key_id)
+  key=$(secret backup_s3_secret_access_key)
+  [ -n "${BACKUP_S3_ENDPOINT:-}" ] || missing+=(BACKUP_S3_ENDPOINT)
+  [ -n "${BACKUP_S3_BUCKET:-}" ] || missing+=(BACKUP_S3_BUCKET)
+  [ -n "$id" ] || missing+=("secret backup_s3_access_key_id")
+  [ -n "$key" ] || missing+=("secret backup_s3_secret_access_key")
+  [ "${#missing[@]}" -eq 0 ] || die "not set: $(IFS=,; echo "${missing[*]}")"
+  export RCLONE_CONFIG=/dev/null RCLONE_CONFIG_OFF_TYPE=s3 RCLONE_CONFIG_OFF_PROVIDER=Other \
+    RCLONE_CONFIG_OFF_ENDPOINT="$BACKUP_S3_ENDPOINT" RCLONE_CONFIG_OFF_REGION="${BACKUP_S3_REGION:-us-east-1}" \
+    RCLONE_CONFIG_OFF_ACCESS_KEY_ID="$id" RCLONE_CONFIG_OFF_SECRET_ACCESS_KEY="$key" \
+    RCLONE_S3_NO_CHECK_BUCKET=true RCLONE_RETRIES=2
+  bucket=off:$BACKUP_S3_BUCKET
+}
+# The names carry the time and sort by it. A name appears in the bucket only once its upload is complete.
+newest_name() { rclone lsf --files-only --include 'setpiece-*.tar.age' "$bucket" | LC_ALL=C sort | tail -n1; }
+newest() {
+  local name
+  name=$(newest_name)
+  if [ -z "$name" ]; then echo 0; return; fi
+  jq -rn --arg n "$name" '$n | strptime("setpiece-%Y%m%dT%H%M%SZ.tar.age") | mktime'
+}
+
+now() {
+  storage
+  [ -n "${BACKUP_AGE_RECIPIENT:-}" ] || die "not set: BACKUP_AGE_RECIPIENT"
+  exec 9> /tmp/backup.lock
+  flock 9
+  work=$(mktemp -d)
+  trap 'rm -rf "$work"' EXIT
+  local name
+  name=setpiece-$(date -u +%Y%m%dT%H%M%SZ).tar.age
+  # All databases at one moment, with the WAL to bring them there. Replication slots are not in it.
+  PGPASSWORD=$(secret backup_db_password) pg_basebackup -h postgres -U backup --no-password --checkpoint=fast \
+    --wal-method=stream --format=tar --gzip -D "$work/pg" || die "pg_basebackup"
+  mkdir "$work/secrets"
+  cp -a "$secrets/." "$work/secrets/" || die "copying secrets/"
+  # To a file first: a pipe into the upload would leave a cut-short backup in the bucket if tar or age failed.
+  tar -C "$work" -cf - pg secrets | age -r "$BACKUP_AGE_RECIPIENT" -o "$work/$name" || die "encrypting (is BACKUP_AGE_RECIPIENT an age public key?)"
+  rm -rf "$work/pg" "$work/secrets"
+  rclone copyto "$work/$name" "$bucket/$name" || die "upload"
+  say "PASS $name uploaded ($(stat -c %s "$work/$name") bytes)"
+}
+
+# report <last success, 0 for none> <failed 0|1>: the gauges the "Backup failed or missing" alert reads.
+report() {
+  jq -cn --arg t "$(date +%s)000000000" --arg last "$1" --arg failed "$2" '
+    def gauge($n; $u; $v): {name: $n, unit: $u, gauge: {dataPoints: [{timeUnixNano: $t, asInt: $v}]}};
+    {resourceMetrics: [{resource: {attributes: [{key: "service.name", value: {stringValue: "backup"}}]},
+      scopeMetrics: [{metrics: ([gauge("setpiece.backup.failed"; ""; $failed)]
+        + if $last == "0" then [] else [gauge("setpiece.backup.last_success"; "s"; $last)] end)}]}]}' |
+    curl -fsS --max-time 10 -o /dev/null -H 'Content-Type: application/json' --data-binary @- "$metrics" ||
+    say "the Collector did not take the metrics"
+}
+
+loop() {
+  if [ -z "${BACKUP_S3_ENDPOINT:-}${BACKUP_S3_BUCKET:-}${BACKUP_AGE_RECIPIENT:-}" ]; then
+    say "not set up, so NO BACKUPS ARE MADE (docs/runbooks/backup-restore.md)"
+    exec sleep infinity
+  fi
+  local last=0 failed=0 next_try=0 t due seen
+  while :; do
+    t=$(date +%s)
+    due=$(((t - 7200) / 86400 * 86400 + 7200)) # the last 02:00 UTC
+    if [ "$last" -lt "$due" ] && [ "$t" -ge "$next_try" ]; then
+      # Each its own process: `set -e` does not hold inside a condition.
+      if seen=$("$0" newest) && last=$seen && { [ "$last" -ge "$due" ] || { "$0" now && last=$("$0" newest); }; }; then
+        failed=0
+      else
+        failed=1
+        next_try=$((t + 1800))
+        say "failed; next try in 30 minutes"
+      fi
+    fi
+    report "${last:-0}" "$failed"
+    sleep "$poll_s"
+  done
+}
+
+restore() {
+  local from=$1 key name version uid
+  work=/pgvol/.restore
+  umask 077
+  IFS= read -r key || [ -n "$key" ] || die "no private key on stdin"
+  rm -rf "$work"
+  mkdir "$work"
+  trap 'rm -rf "$work"' EXIT
+  if [[ $from == /* ]]; then
+    ln -s "$from" "$work/backup"
+  else
+    storage
+    name=$from
+    [ "$name" != latest ] || name=$(newest_name)
+    [ -n "$name" ] || die "no backup in the bucket"
+    say "fetching $name"
+    rclone copyto "$bucket/$name" "$work/backup" || die "download"
+    [ -s "$work/backup" ] || die "no backup $name in the bucket"
+  fi
+  # Everything is decrypted, unpacked and checked before anything is replaced.
+  printf '%s\n' "$key" | age -d -i - -o "$work/backup.tar" "$work/backup" || die "decrypting; nothing was changed"
+  rm "$work/backup"
+  tar -C "$work" -xf "$work/backup.tar" || die "unpacking; nothing was changed"
+  rm "$work/backup.tar"
+  mkdir "$work/data"
+  tar -C "$work/data" -xzf "$work/pg/base.tar.gz" || die "unpacking the databases; nothing was changed"
+  tar -C "$work/data/pg_wal" -xzf "$work/pg/pg_wal.tar.gz" || die "unpacking the WAL; nothing was changed"
+  # -n: pg_waldump is not in the client package; Postgres reads the WAL itself when it starts.
+  pg_verifybackup -n -m "$work/pg/backup_manifest" "$work/data" || die "the databases do not match their manifest; nothing was changed"
+  [ -s "$work/secrets/postgres_password" ] || die "no secrets in the backup; nothing was changed"
+
+  # The Postgres image keeps its data in <major version>/docker on the volume.
+  version=$(cat "$work/data/PG_VERSION")
+  uid=$(stat -c %u:%g "$work/data/PG_VERSION")
+  find /pgvol -mindepth 1 -maxdepth 1 ! -path "$work" -exec rm -rf {} +
+  install -d -m 0755 -o "${uid%:*}" -g "${uid#*:}" "/pgvol/$version"
+  chown "$uid" "$work/data"
+  mv "$work/data" "/pgvol/$version/docker"
+  # Kafka's records, consumer offsets and Connect's offsets belong to the old databases: with none, each connector
+  # takes a new slot and publishes its whole outbox.
+  find /kafka -mindepth 1 -delete
+  find "$secrets" -mindepth 1 -delete
+  cp -a "$work/secrets/." "$secrets/"
+  say "PASS restored; redeploy to start the platform on it"
+}
+
+case "${1:-loop}" in
+  loop) loop ;;
+  now) now ;;
+  newest) storage; newest ;;
+  restore) [ $# -eq 2 ] || die "usage: backup.sh restore <latest | name | /path>"; restore "$2" ;;
+  *) die "usage: backup.sh [now | newest | restore <latest | name | /path>]" ;;
+esac

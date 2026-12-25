@@ -134,8 +134,32 @@ export function buildCoolify(baseYaml: string, servicesYaml: string, pins: Recor
     depends_on: { kong: { condition: 'service_healthy' } },
   };
 
+  // The nightly backup (docs/runbooks/backup-restore.md). It holds the most of any container, every database and the
+  // whole secrets/ folder, so it sits on a network of its own with a way out, which only Postgres and the Collector
+  // share. Root, with no capability, because secrets/ is root's on a Coolify server.
+  services.backup = {
+    image: services['fga-init']!.image,
+    restart: 'unless-stopped',
+    init: true,
+    user: '0',
+    entrypoint: ['/usr/local/bin/backup.sh'],
+    cap_drop: ['ALL'],
+    security_opt: ['no-new-privileges:true'],
+    networks: ['backup'],
+    environment: {
+      BACKUP_S3_ENDPOINT: '${BACKUP_S3_ENDPOINT:-}',
+      BACKUP_S3_BUCKET: '${BACKUP_S3_BUCKET:-}',
+      BACKUP_S3_REGION: '${BACKUP_S3_REGION:-us-east-1}',
+      BACKUP_AGE_RECIPIENT: '${BACKUP_AGE_RECIPIENT:-}',
+    },
+    volumes: ['./secrets:/secrets:ro'],
+    logging: keycloakCheck.logging,
+    depends_on: { postgres: { condition: 'service_healthy' }, 'pg-init': { condition: 'service_completed_successfully' } },
+  };
+  for (const name of ['postgres', 'otel-collector']) services[name]!.networks = [...(services[name]!.networks as string[]), 'backup'];
+
   // A deploy names its own addresses: no localhost defaults.
-  let out: Compose = { services, networks: base.networks, volumes: base.volumes, secrets: { ...(base.secrets as object), ...(generated.secrets as object) } };
+  let out: Compose = { services, networks: { ...(base.networks as object), backup: {} }, volumes: base.volumes, secrets: { ...(base.secrets as object), ...(generated.secrets as object) } };
   out = requireVar(out, 'PUBLIC_URL') as Compose;
   out = requireVar(out, 'ALPHA_WEB_ORIGIN') as Compose;
   return HEADER + stringify(out, { aliasDuplicateObjects: false, lineWidth: 0 });

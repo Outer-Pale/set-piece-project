@@ -73,3 +73,11 @@ Fires when an input the Collector reported in the last hour, the Postgres replic
 1. `scripts/compose ps`: is Postgres or Kafka down, and is `otel-collector` running?
 2. The Collector's logs name the receiver that fails (`sqlquery` for Postgres, `kafkametrics` for Kafka).
 3. The alert resolves within a minute of the input reporting again.
+
+## Backup failed or missing
+
+Fires when the last nightly backup failed, or when the newest one in the bucket is over 26 hours old, for 2 minutes. A stack with no backup set up doesn't fire it, and neither does a plain Docker host, which has none.
+
+1. The `backup` container's log names the step that failed: a setting that is missing, the copy from Postgres, the encryption or the upload.
+2. It tries again every 30 minutes. After a fix, redeploy to try at once, or run `backup.sh now` in the container (`docs/runbooks/backup-restore.md`).
+3. The alert resolves after the next good backup.
