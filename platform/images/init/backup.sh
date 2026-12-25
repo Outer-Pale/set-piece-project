@@ -89,7 +89,7 @@ loop() {
     due=$(((t - 7200) / 86400 * 86400 + 7200)) # the last 02:00 UTC
     if [ "$last" -lt "$due" ] && [ "$t" -ge "$next_try" ]; then
       # Each its own process: `set -e` does not hold inside a condition.
-      if seen=$("$0" newest) && last=$seen && { [ "$last" -ge "$due" ] || { "$0" now && last=$("$0" newest); }; }; then
+      if seen=$("$0" newest) && last=$seen && { [ "$last" -ge "$due" ] || { "$0" now && seen=$("$0" newest) && last=$seen; }; }; then
         failed=0
       else
         failed=1
@@ -97,7 +97,7 @@ loop() {
         say "failed; next try in 30 minutes"
       fi
     fi
-    report "${last:-0}" "$failed"
+    report "$last" "$failed"
     sleep "$poll_s"
   done
 }
