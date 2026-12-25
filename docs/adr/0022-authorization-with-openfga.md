@@ -53,3 +53,12 @@ Carried through from the rulings of 18 and 19 Nov:
 ### Note, 12 December 2026
 
 AUTHZ-05, the §4.5b gate that racing grants and revokes never leave a revoke undone, was waived by Harry on 7 December 2026 for the walking skeleton (`.planning/REQUIREMENTS.md`; `.planning/phases/05-permissions/HARRY-ACTIONS.md`, Rulings). OUT-5 is archived, so this record's "Still open" list has no live owner. Until the §4.5b lock is built, a grant and a revoke of one relationship can race. Each still carries a version, and at an equal version a grant now replaces a stored revoke (Harry, 12 December 2026), so a revoke whose change never committed cannot block the next grant. The tie rule relies on the revoking request changing its row from the version in its `If-Match`, as `trx.change` does when given it. This note records the waiver and the tie rule. It does not change the decision.
+
+### Note, 25 December 2026
+
+Harry ruled on two questions about sharing:
+
+- **May people who can only view an item see who else has access?** No. Only owners can, to start.
+- **Who takes over a leaver's items?** An organisation admin can transfer them to someone else.
+
+To transfer items, an admin has to see what another person owns. The plan Harry approved the same day allows that as a list of each item's name and type, for an organisation admin only. An admin still can't open an item unless it is shared with them. The list is read from the permissions service's own records. It is not a permission check made on behalf of someone else, so the rule that "a service cannot ask on behalf of someone it names" stands. How the admin role is stored in OpenFGA is not settled here. This note does not change the decision.

@@ -60,3 +60,7 @@ The alerts that exist from the first day, because other records already depend o
 
 - Alerts are noisy or arrive in floods. Move to a dedicated alerting service.
 - More than one person needs to be notified.
+
+### Note, 25 December 2026
+
+The build plan Harry approved on this date answers the first item under "Still open". Grafana sends its alerts to Harry by email. The outside check is a hosted uptime checker that requests the sign-in address. The product and the thresholds are still to be chosen. This note does not change the decision.
