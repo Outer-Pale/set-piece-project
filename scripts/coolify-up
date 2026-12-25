@@ -33,19 +33,22 @@ isolate() {
 }
 
 "${c[@]}" run --rm setup
-# fga-init's dependencies, created and isolated, then started by run.
-"${c[@]}" --profile fga up --no-start fga-init
+# --no-recreate on every later up: Compose (5.8.1, not yet the runners' version) takes a container that isolate() took
+# off a network for an outdated one and recreates it, on Coolify's network again. Coolify removes the old deploy's
+# containers before it runs this, so nothing outdated is kept.
+# fga-init's dependencies, created and isolated, then started. run would recreate them, so it gets --no-deps.
+"${c[@]}" up --no-start openfga
 isolate
-"${c[@]}" run --rm fga-init
-"${c[@]}" --profile fga rm -f fga-init
+"${c[@]}" up -d --no-recreate --wait --wait-timeout 300 openfga
+"${c[@]}" run --rm --no-deps fga-init
 set -a
 # shellcheck source=/dev/null
 . generated/fga.env
 set +a
 mapfile -t names < <(grep -Fxf <("${c[@]}" config --services) <(grep -Ev '^[[:space:]]*(#|$)' platform/services.txt))
-"${c[@]}" up --no-start "${names[@]}" session
+"${c[@]}" up --no-start --no-recreate "${names[@]}" session
 isolate
-"${c[@]}" up -d --wait --wait-timeout 600 "${names[@]}" session
+"${c[@]}" up -d --no-recreate --wait --wait-timeout 600 "${names[@]}" session
 
 # Any later up or run recreates a running container on every network its service names, so check none came back.
 # (Coolify's proxy is on the network too; it is not this project's.)
