@@ -7,7 +7,7 @@ On Coolify, the `backup` container copies the whole platform to a storage bucket
 | Kept | Not kept |
 | --- | --- |
 | Every database, copied at one moment: people and passwords (Keycloak), permissions (OpenFGA) and each service's data | Kafka |
-| The `secrets/` folder | Metrics, logs and traces |
+| The `secrets/` folder | Metrics, logs and traces, and anything made by hand in Grafana |
 | | The settings in Coolify's **Environment Variables**: keep your own copy |
 
 **Kafka's undelivered events are not lost.** Every event is first a row in its service's outbox table, which is in the backup. After a restore Kafka is empty, so each connector publishes its whole outbox again, and the consumers' inboxes drop what they have already handled. This holds only while outbox rows are never pruned. Nothing prunes them today; if that changes, this answer has to change with it.
@@ -59,7 +59,7 @@ You need the private key.
    sudo bash /data/coolify/applications/<uuid>/scripts/backup-restore <uuid> latest
    ```
 
-   It asks you to confirm, then for the private key. In place of `latest` you can give the name of a backup in the bucket, or a file on the server. It decrypts and checks the whole backup first. Only then does it replace the databases and `secrets/` and empty Kafka. It needs free disk space of about twice the databases' size.
+   It asks you to confirm, then for the private key. In place of `latest` you can give the name of a backup in the bucket, or a file on the server. It decrypts and checks the whole backup first. Only then does it replace the databases and `secrets/` and empty Kafka. If the backup has another admin password for Grafana, Grafana starts again with that one, and with only the dashboards and alerts that come from files. It needs free disk space of about twice the databases' size.
 4. **Deploy** from Coolify, at the same release as the backup or a newer one.
 5. Sign in, and open something you made before the backup.
 6. If the old server still exists, keep it stopped, and take its access key to the bucket away. It has the same number as the new one, so its old data could become the latest backup.
