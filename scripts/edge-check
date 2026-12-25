@@ -197,7 +197,8 @@ cmd_refusals() {
   expect_refused unknown-tenant 403 -H "Authorization: Bearer $(access_for "$test_client" test-unknown)" "$url"
   expect_refused nil-tenant 403 -H "Authorization: Bearer $(access_for "$test_client" test-nil)" "$url"
   expect_refused no-organization 403 -H "Authorization: Bearer $(access_for "$test_client" test-no-org)" "$url"
-  # The app shows "Your account isn't set up" for this code, and only for this one.
+  # The app shows "Your account isn't set up" for this code. Keycloak leaves the claim out for a person in two
+  # organisations as well (keycloak/init/token-shape.sh), so test-two-orgs below gets the same code.
   if jq -e '.code == "no-organization"' "$tmp/body" >/dev/null 2>&1; then
     pass no-organization-code
   else
