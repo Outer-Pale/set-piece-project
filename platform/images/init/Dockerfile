@@ -4,9 +4,9 @@
 # alpine 3.22, index digest resolved from Docker Hub on 2026-12-01.
 FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
 
-# age, rclone, the Postgres 18 client, GNU tar and coreutils are for backup.sh: its `timeout` has to stop the whole
+# age, rclone, the Postgres 18 client, GNU tar, flock and coreutils are for backup.sh: its `timeout` has to stop the whole
 # attempt, and BusyBox's stops only the first process.
-RUN apk add --no-cache bash curl jq age rclone postgresql18-client tar coreutils
+RUN apk add --no-cache bash curl jq age rclone postgresql18-client tar flock coreutils
 
 # The OpenFGA CLI v0.9.0 (sha256 from the release's checksums.txt, 05-RESEARCH): checked by the build, only `fga` kept.
 ADD --checksum=sha256:c09b7e843d7015200b91d6a072c2667d04baa8b1792720700ab7c3f99e23a1e9 \

@@ -66,7 +66,7 @@ now() {
   ours
   [ -n "${BACKUP_AGE_RECIPIENT:-}" ] || die "not set: BACKUP_AGE_RECIPIENT"
   exec 9> "$tmp.lock"
-  flock -n 9 || die "another backup is running"
+  flock -w 900 9 || die "another backup is still running"
   # Cleared first too: a killed backup leaves its unencrypted copies.
   rm -rf "$tmp"
   mkdir -m 0700 "$tmp"

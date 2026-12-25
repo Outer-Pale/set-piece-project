@@ -32,9 +32,6 @@ until_true() { # <seconds> <command...>
 }
 
 if [ "$1" = alert ]; then
-  until_true 420 not_firing || fail "the alert fires, or has no answer, with the bucket up"
-  docker rm -f backup-store > /dev/null
-  docker restart -t 1 "$(cid backup)" > /dev/null
   # shellcheck disable=SC2317,SC2329 # run through until_true
   rule_is() { # <a jq test of the rule's state>
     printf 'user = "admin:%s"\n' "$(cat secrets/grafana_admin_password)" |
@@ -45,6 +42,9 @@ if [ "$1" = alert ]; then
   firing() { rule_is '. == "firing"'; }
   # shellcheck disable=SC2317,SC2329
   not_firing() { rule_is '. == "inactive"'; }
+  until_true 420 not_firing || fail "the alert fires, or has no answer, with the bucket up"
+  docker rm -f backup-store > /dev/null
+  docker restart -t 1 "$(cid backup)" > /dev/null
   until_true 420 firing || fail "the alert did not fire with the bucket down"
   pass "Backup failed or missing fires with the bucket down"
   exit 0
@@ -60,7 +60,7 @@ arrived() {
 stored() { find "$d/bucket/drill" -name 'setpiece-*.tar.age' | wc -l; }
 
 # A hung attempt must not outlive its time limit in this image: it would hold the lock.
-docker run --rm --entrypoint bash "$(image)" -c 'timeout 1 bash -c "sleep 97; :"; ! pgrep -x sleep' ||
+docker run --rm --entrypoint bash "$(image)" -c 'timeout 1 bash -c "sleep 97; :"; sleep 1; ! pgrep -x sleep' ||
   fail "timeout leaves what an attempt started running"
 
 key_id=drill key=$(openssl rand -hex 16)
