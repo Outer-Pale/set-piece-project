@@ -32,7 +32,7 @@ person=members-survive
 import http://before.example.test
 api users -d "{\"username\":\"$person\",\"enabled\":true}"
 user=$(api "users?username=$person&exact=true" | jq -er '.[0].id')
-org=$(api organizations | jq -er '.[0].id')
+org=$(api organizations | jq -er '.[] | select(.alias == "dev").id')
 api "organizations/$org/members" -d "\"$user\""
 api "organizations/$org/members" | jq -e --arg p "$person" 'any(.[]; .username == $p)' >/dev/null
 
