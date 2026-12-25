@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# The stack and coolify workflows' check of a secret the operator supplies (OP-468), in a throwaway checkout.
+#   .github/supplied-probe add <compose file>                    adds a supplied secret and the one container that mounts it
+#   .github/supplied-probe check <project> <value> [<log>...]    that container reads the value; no other container, log
+#                                                                or committed file has it
+set -Eeuo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+if [ "$1" = add ]; then
+  image=$(sed -nE 's/^ *image: "?(node@sha256:[0-9a-f]+).*/\1/p' "$2" | head -n1)
+  echo '  supplied_probe: supplied' >> platform/secrets.base.yaml
+  echo supplied-probe >> platform/services.txt
+  sed -i -e "/^secrets:/a\\  supplied_probe:\n    file: ./secrets/supplied_probe" \
+    -e "/^services:/a\\  supplied-probe:\n    image: $image\n    user: \"65532:65532\"\n    network_mode: none\n    command: [sleep, infinity]\n    stop_signal: SIGKILL\n    secrets: [supplied_probe]" "$2"
+  exit 0
+fi
+
+p=$2 value=$3
+shift 3
+fail() { echo "FAIL $*" >&2; exit 1; }
+file=$PWD/secrets/supplied_probe
+probe=$(docker ps -q --filter "label=com.docker.compose.project=$p" --filter label=com.docker.compose.service=supplied-probe)
+[ -n "$probe" ] || fail "supplied-probe is not running"
+[ "$(docker exec "$probe" cat /run/secrets/supplied_probe)" = "$value" ] || fail "supplied-probe does not read the supplied value"
+if [ -n "$value" ]; then echo "PASS supplied-probe reads the supplied value"; else echo "PASS supplied-probe reads an empty file"; fi
+n=0
+for id in $(docker ps -aq --filter "label=com.docker.compose.project=$p"); do
+  name=$(docker inspect -f '{{.Name}}' "$id")
+  # A mount of the file, or of any folder above it.
+  if [ "$id" != "$probe" ]; then
+    while read -r src; do
+      case $file/ in "${src%/}"/*) fail "$name mounts $src, which holds the secret" ;; esac
+    done < <(docker inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{println .Source}}{{end}}{{end}}' "$id" | grep .)
+  fi
+  if [ -n "$value" ]; then
+    # Counted, not grep -q, which stops reading early and fails the pipe.
+    [ "$(docker inspect "$id" | grep -cF -- "$value")" = 0 ] || fail "$name has the value in its configuration"
+    [ "$(docker logs "$id" 2>&1 | grep -cF -- "$value")" = 0 ] || fail "$name logged the value"
+  fi
+  n=$((n + 1))
+done
+echo "PASS none of the other $((n - 1)) containers mounts it"
+[ -n "$value" ] || exit 0
+for log in "$@"; do ! grep -qF -- "$value" "$log" || fail "the value is in $log"; done
+! grep -rlF --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=secrets -- "$value" . || fail "the value is in a file outside secrets/"
+echo "PASS the value is in no container's configuration, no log and no file outside secrets/"

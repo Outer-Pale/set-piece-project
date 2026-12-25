@@ -13,8 +13,10 @@ on:
       - scripts/coolify-up
       - scripts/coolify-check
       - scripts/secrets-init
+      - scripts/secret-set
       - scripts/*-secrets.mjs
       - .github/coolify-sim.py
+      - .github/supplied-probe
       - platform/**
       - kong/**
       - keycloak/**
@@ -55,6 +57,9 @@ jobs:
           printf '%s\n' PUBLIC_URL=https://auth.example.test ALPHA_WEB_ORIGIN=https://alpha.example.test \
             KONG_TRUSTED_IPS=127.0.0.1/32 AUTHZ__STORE_ID= AUTHZ__MODEL_ID= > "$dir/.env"
           echo "RESOURCE=$dir" >> "$GITHUB_ENV"
+      # OP-468: a supplied secret with no value yet, and a container that mounts it, in this copy only.
+      - name: A supplied secret and its container
+        run: cd "$RESOURCE" && .github/supplied-probe add compose.coolify.yaml
       - name: Coolify's rewrites of the Compose file, and its network
         run: |
           cd "$RESOURCE"
@@ -67,17 +72,20 @@ jobs:
         run: cd "$RESOURCE" && scripts/coolify-up
       # setup writes secrets/ as root, mode 0700, as on a Coolify server; the runner's user reads it with sudo.
       - name: scripts/coolify-check
-        run: cd "$RESOURCE" && sudo scripts/coolify-check coolify-resource
+        run: cd "$RESOURCE" && sudo scripts/coolify-check coolify-resource && sudo .github/supplied-probe check coolify-resource ''
       # Coolify removes every container before the start command, so each deploy reruns every one-shot on the volumes.
-      - name: A redeploy keeps every secret and comes back healthy
+      - name: A redeploy keeps every generated secret, picks up a supplied one and comes back healthy
         run: |
           cd "$RESOURCE"
-          sums() { sudo sh -c 'sha256sum secrets/*' | sha256sum; }
+          sums() { sudo sh -c 'sha256sum secrets/*' | grep -v supplied_probe | sha256sum; }
           before=$(sums)
+          value=$(openssl rand -hex 24)
+          printf '%s\n' "$value" | sudo bash scripts/secret-set supplied_probe
           docker compose -p coolify-resource -f compose.coolify.yaml --env-file .env --profile setup --profile fga down
-          scripts/coolify-up
-          [ "$(sums)" = "$before" ] || { echo "a secret changed on redeploy"; exit 1; }
+          scripts/coolify-up 2>&1 | tee "$RUNNER_TEMP/redeploy.log"
+          [ "$(sums)" = "$before" ] || { echo "a generated secret changed on redeploy"; exit 1; }
           sudo scripts/coolify-check coolify-resource
+          sudo .github/supplied-probe check coolify-resource "$value" "$RUNNER_TEMP/redeploy.log"
       - name: Container state on failure
         if: failure()
         run: |
