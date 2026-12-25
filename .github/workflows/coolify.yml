@@ -76,6 +76,7 @@ jobs:
       # Coolify removes every container before the start command, so each deploy reruns every one-shot on the volumes.
       - name: A redeploy keeps every generated secret, picks up a supplied one and comes back healthy
         run: |
+          set -o pipefail
           cd "$RESOURCE"
           sums() { sudo sh -c 'sha256sum secrets/*' | grep -v supplied_probe | sha256sum; }
           before=$(sums)

@@ -225,5 +225,5 @@ test('a container that mounts a supplied secret changed since it was created is 
     return rm;
   };
   assert.deepEqual(removed({}), []);
-  assert.deepEqual(removed({ CREATED: '2020-01-01T00:00:00.5Z' }), ['docker rm -f mailer']);
+  assert.deepEqual(removed({ CREATED: '2020-01-01T00:00:00.5Z' }), ['docker rm mailer']);
 });
