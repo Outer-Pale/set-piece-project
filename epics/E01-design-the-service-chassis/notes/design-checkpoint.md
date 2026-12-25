@@ -85,7 +85,7 @@ This is what the first build builds against. "Effective" means the master record
 | R-11 | How a release reaches the host, and how migrations are ordered (M0027) | See 4.10 | 9 |
 | R-12 | A refusal's audit record "carrying a count" (C0025 N-1) | Write one audit record on the **first** refusal in each one-minute window. Repeats in the window are counted in a metric, not in the trail. Carrying the count in the trail would mean updating an outbox row, which Debezium ignores | 8 |
 
-**Note on R-5, 25 Dec 2026.** Harry allowed one people service to talk to Keycloak, with a Keycloak client of its own (note of the same date on M0014). It is the only exception to "Keycloak then serves people only". The people service still proves itself to `edge-auth` with a client secret file, as every service does.
+**Note on R-5, 25 Dec 2026.** Harry allowed one people service to talk to Keycloak, with a Keycloak client of its own (note of the same date on M0014). It is the only exception to "Keycloak then serves people only". If the people service calls other services, it proves itself to `edge-auth` with a client secret file, as this ruling says.
 
 These stay open and block nothing in the skeleton: personal data and retention, backup scheduling, retention and off-host storage (the Keycloak dump format is fixed by R-15), the browser session, the exception tracker, the audit service's policies, gRPC, GrowthBook, the alert channel and the outside check, and the TLS certificate source (Kong serves a mounted certificate; where it comes from is open).
 
