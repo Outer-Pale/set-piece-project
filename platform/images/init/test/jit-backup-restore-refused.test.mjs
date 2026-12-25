@@ -34,6 +34,7 @@ function server(t, spoil = '') {
   // What the server has now.
   write(join(dir, 'now'), {
     'pgvol/18/docker/PG_VERSION': '18\n', 'pgvol/18/docker/base/old': 'old rows',
+    'lgtm/grafana/data/grafana.db': 'old admin', 'lgtm/loki/logs': 'kept', 'secrets/grafana_admin_password': 'old',
     'kafka/topic-0/log': 'old records', 'kafka/.lock': '',
     'secrets/postgres_password': 'old', 'secrets/only_now': 'old', 'secrets/.hidden': 'old',
     'secrets/backup_s3_access_key_id': 'id', 'secrets/backup_s3_secret_access_key': 'BUCKET_KEY',
@@ -42,6 +43,7 @@ function server(t, spoil = '') {
   write(join(dir, 'made'), {
     'data/PG_VERSION': '18\n', 'data/base/new': 'new rows', 'wal/000000010000000000000001': 'wal',
     'out/pg/backup_manifest': '{}', 'out/secrets/postgres_password': 'new', 'out/secrets/kong_tls.key': 'new key',
+    'out/secrets/grafana_admin_password': 'new',
   });
   mkdirSync(join(dir, 'made/data/pg_wal'));
   sh(`tar -C data -czf out/pg/base.tar.gz . ; tar -C wal -czf out/pg/pg_wal.tar.gz . ; ${spoil || ':'}
@@ -62,8 +64,8 @@ while [ $# -gt 0 ]; do [ "$1" != -o ] || out=$2; in=$1; shift; done; cat "$in" >
   }
   // The container's fixed mount points, as folders of this test.
   const copy = join(dir, 'backup.sh');
-  writeFileSync(copy, readFileSync(script, 'utf8').replaceAll('/pgvol', join(dir, 'now/pgvol')).replaceAll('/kafka', join(dir, 'now/kafka')));
-  assert.doesNotMatch(readFileSync(copy, 'utf8'), /[\s"]\/(pgvol|kafka)\b/);
+  writeFileSync(copy, readFileSync(script, 'utf8').replaceAll('/pgvol', join(dir, 'now/pgvol')).replaceAll('/kafka', join(dir, 'now/kafka')).replaceAll('/lgtm', join(dir, 'now/lgtm')));
+  assert.doesNotMatch(readFileSync(copy, 'utf8'), /[\s"]\/(pgvol|kafka|lgtm)\b/);
   return {
     dir,
     restore: (from, key = `${KEY}\n`) => spawnSync('bash', [copy, 'restore', from], {
@@ -104,8 +106,8 @@ test('jit-restore-refused: a backup that fails any check changes no database, se
   assert.equal(r.status, 0, r.stderr);
   const state = s.state();
   assert.deepEqual(Object.keys(state).filter((f) => state[f] !== '<dir>'), [
-    'pgvol/18/docker/PG_VERSION', 'pgvol/18/docker/base/new', 'pgvol/18/docker/pg_wal/000000010000000000000001',
-    'secrets/kong_tls.key', 'secrets/postgres_password',
+    'lgtm/loki/logs', 'pgvol/18/docker/PG_VERSION', 'pgvol/18/docker/base/new', 'pgvol/18/docker/pg_wal/000000010000000000000001',
+    'secrets/grafana_admin_password', 'secrets/kong_tls.key', 'secrets/postgres_password',
   ].sort());
   assert.equal(state['secrets/postgres_password'], 'new');
   assert.ok(existsSync(join(s.dir, 'now/kafka')));

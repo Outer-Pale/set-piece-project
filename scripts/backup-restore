@@ -36,7 +36,7 @@ fi
 image=$(val IMAGE_INIT)
 [ -n "$image" ] || image=$(sed -n 's/^IMAGE_INIT=//p' platform/images/init/pin.env)
 # The volumes as Compose would make them, when this server has none yet.
-for v in pg-data kafka-data; do
+for v in pg-data kafka-data lgtm-data; do
   docker volume inspect "${p}_$v" > /dev/null 2>&1 ||
     docker volume create --label "com.docker.compose.project=$p" --label "com.docker.compose.volume=$v" "${p}_$v" > /dev/null
 done
@@ -45,7 +45,7 @@ BACKUP_S3_ENDPOINT=$(val BACKUP_S3_ENDPOINT) BACKUP_S3_BUCKET=$(val BACKUP_S3_BU
 export BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET BACKUP_S3_REGION
 docker run --rm -i --user 0:0 --entrypoint /usr/local/bin/backup.sh \
   -e BACKUP_S3_ENDPOINT -e BACKUP_S3_BUCKET -e BACKUP_S3_REGION \
-  -v "${p}_pg-data:/pgvol" -v "${p}_kafka-data:/kafka" -v "$PWD/secrets:/secrets" "${mounts[@]}" \
+  -v "${p}_pg-data:/pgvol" -v "${p}_kafka-data:/kafka" -v "${p}_lgtm-data:/lgtm" -v "$PWD/secrets:/secrets" "${mounts[@]}" \
   "$image" restore "$from" <<< "$key"
 # A stopped container would keep the old secret files.
 ids -a | xargs -r docker rm > /dev/null

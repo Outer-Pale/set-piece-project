@@ -9,7 +9,8 @@
 #   backup.sh now         one backup now
 #   backup.sh restore <latest | file name in the bucket | /path>
 #                         run by scripts/backup-restore, with the private key on stdin: checks the whole backup, then
-#                         replaces the Postgres volume (/pgvol) and secrets/, and empties the Kafka volume (/kafka)
+#                         replaces the Postgres volume (/pgvol) and secrets/, empties the Kafka volume (/kafka)
+#                         and has Grafana (/lgtm) take the backup's admin password
 # A backup's name carries its time and the databases' own identifier, which a restore keeps and a new server's databases
 # don't have. So a server that has lost its data, or has not been restored yet, can't add an empty platform to the
 # bucket as its "latest".
@@ -179,6 +180,9 @@ restore() {
   # Kafka's records, consumer offsets and Connect's offsets belong to the old databases: with none, each connector
   # takes a new slot and publishes its whole outbox.
   find /kafka -mindepth 1 -delete
+  # Grafana keeps the admin password it first started with. Without its database it takes the backup's; the dashboards
+  # and alerts come from files.
+  cmp -s "$work/secrets/grafana_admin_password" "$secrets/grafana_admin_password" || rm -f /lgtm/grafana/data/grafana.db*
   # The old files go last: the bucket's key is one of them, and a restore cut short here has to run again.
   cp -a "$work/secrets/." "$secrets/"
   find "$secrets" -mindepth 1 -maxdepth 1 | while IFS= read -r f; do

@@ -81,7 +81,7 @@ test('jit-restore-host-env: .env as Coolify and people write it, and a file give
   assert.deepEqual(c.env, { BACKUP_S3_ENDPOINT: 'https://s3.example.test/?a=b', BACKUP_S3_BUCKET: 'bucket/folder', BACKUP_S3_REGION: 'eu-central-1' });
   assert.deepEqual(c.args.slice(-3), [PIN, 'restore', 'latest'], 'an empty IMAGE_INIT means the pinned image');
   assert.equal(c.stdin.trimEnd(), KEY);
-  for (const m of ['app-uuid_pg-data:/pgvol', 'app-uuid_kafka-data:/kafka', `${h.repo}/secrets:/secrets`]) assert.ok(c.args.includes(m), `not mounted: ${m}`);
+  for (const m of ['app-uuid_pg-data:/pgvol', 'app-uuid_kafka-data:/kafka', 'app-uuid_lgtm-data:/lgtm', `${h.repo}/secrets:/secrets`]) assert.ok(c.args.includes(m), `not mounted: ${m}`);
   assert.ok(!h.calls().flat().some((a) => a.includes(KEY)), 'the private key is in a docker argument');
 
   // No .env, and a file in the person's own folder.
