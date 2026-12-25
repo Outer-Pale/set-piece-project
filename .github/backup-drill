@@ -32,14 +32,19 @@ until_true() { # <seconds> <command...>
 }
 
 if [ "$1" = alert ]; then
+  until_true 420 not_firing || fail "the alert fires, or has no answer, with the bucket up"
   docker rm -f backup-store > /dev/null
   docker restart -t 1 "$(cid backup)" > /dev/null
   # shellcheck disable=SC2317,SC2329 # run through until_true
-  firing() {
+  rule_is() { # <a jq test of the rule's state>
     printf 'user = "admin:%s"\n' "$(cat secrets/grafana_admin_password)" |
       curl -fsS -K - "127.0.0.1:${GRAFANA_PORT:-3000}/api/prometheus/grafana/api/v1/rules" |
-      jq -e '[.data.groups[].rules[] | select(.name == "Backup failed or missing" and .state == "firing")] | length == 1' > /dev/null
+      jq -e '[.data.groups[].rules[] | select(.name == "Backup failed or missing") | .state] | length == 1 and '"(.[0] | $1)" > /dev/null
   }
+  # shellcheck disable=SC2317,SC2329
+  firing() { rule_is '. == "firing"'; }
+  # shellcheck disable=SC2317,SC2329
+  not_firing() { rule_is '. == "inactive"'; }
   until_true 420 firing || fail "the alert did not fire with the bucket down"
   pass "Backup failed or missing fires with the bucket down"
   exit 0
@@ -53,6 +58,10 @@ arrived() {
     join chassis_inbox i on i.id = o.id::text where o.kind = 'event' and o.aggregateid = '$1'" 2> /dev/null)" = 1 ]
 }
 stored() { find "$d/bucket/drill" -name 'setpiece-*.tar.age' | wc -l; }
+
+# A hung attempt must not outlive its time limit in this image: it would hold the lock.
+docker run --rm --entrypoint bash "$(image)" -c 'timeout 1 bash -c "sleep 97; :"; ! pgrep -x sleep' ||
+  fail "timeout leaves what an attempt started running"
 
 key_id=drill key=$(openssl rand -hex 16)
 docker rm -f backup-store > /dev/null 2>&1 || true
@@ -89,7 +98,11 @@ printf %s "$key" | bash scripts/secret-set backup_s3_secret_access_key
 before=$(stored)
 if docker exec "$(cid backup)" backup.sh now; then fail "an empty platform was backed up over the real one"; fi
 [ "$(stored)" = "$before" ] || fail "an empty platform's backup is in the bucket"
-pass "a new server cannot add its empty platform to the bucket"
+docker restart -t 1 "$(cid backup)" > /dev/null
+# shellcheck disable=SC2317,SC2329 # run through until_true
+refused() { docker logs "$(cid backup)" 2>&1 | grep -A1 'the bucket holds the backups of other databases' | grep -q 'next try in 30 minutes'; }
+until_true 120 refused || fail "a new server takes the bucket's fresh backup for its own"
+pass "a new server cannot add its empty platform to the bucket, nor count the real one's backup as its own"
 if grep '^AGE-' "$d/age.key" | scripts/backup-restore "$p" latest; then fail "a running platform was restored over"; fi
 docker ps -q --filter "label=com.docker.compose.project=$p" | xargs docker stop > /dev/null
 

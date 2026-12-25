@@ -50,25 +50,32 @@ time_of() {
   jq -rn --arg t "${BASH_REMATCH[1]}" '$t | strptime("%Y%m%dT%H%M%SZ") | mktime'
 }
 
-now() {
+# ours: sets `id` to these databases' identifier and `name` to the bucket's newest backup. Fails when that is another
+# platform's: it must neither count as this one's backup nor be followed by one of this one's.
+ours() {
   storage
+  id=$(PGPASSWORD=$(secret backup_db_password) PGCONNECT_TIMEOUT=30 psql -XAtw -F ' ' "host=postgres user=backup replication=1" \
+    -c IDENTIFY_SYSTEM | cut -d ' ' -f 1) || die "asking Postgres for its identifier"
+  [[ $id =~ ^[0-9]+$ ]] || die "Postgres gave no identifier"
+  name=$(newest_name) || die "listing the bucket"
+  [ -z "$name" ] || [[ $name == *-"$id".tar.age ]] ||
+    die "the bucket holds the backups of other databases ($name): restore one, or give this platform another bucket or folder"
+}
+
+now() {
+  ours
   [ -n "${BACKUP_AGE_RECIPIENT:-}" ] || die "not set: BACKUP_AGE_RECIPIENT"
   exec 9> "$tmp.lock"
-  flock 9
+  flock -w 60 9 || die "another backup is running"
   # Cleared first too: a killed backup leaves its unencrypted copies.
   rm -rf "$tmp"
   mkdir -m 0700 "$tmp"
   trap 'rm -rf "$tmp"' EXIT
-  local time id newest # and `name`, which nightly reads
+  local time
   time=$(date -u +%Y%m%dT%H%M%SZ)
   # All databases at one moment, with the WAL to bring them there. Replication slots are not in it.
   PGPASSWORD=$(secret backup_db_password) pg_basebackup -h postgres -U backup --no-password --checkpoint=fast \
     --wal-method=stream --format=tar --gzip -D "$tmp/pg" || die "pg_basebackup"
-  id=$(sed -nE 's/.*"System-Identifier": *([0-9]+).*/\1/p' "$tmp/pg/backup_manifest")
-  [ -n "$id" ] || die "the copy names no database system"
-  newest=$(newest_name) || die "listing the bucket"
-  [ -z "$newest" ] || [[ $newest == *-"$id".tar.age ]] ||
-    die "the bucket holds the backups of other databases ($newest): restore one, or give this platform another bucket or folder"
   name=setpiece-$time-$id.tar.age
   mkdir "$tmp/secrets"
   cp -a "$secrets/." "$tmp/secrets/" || die "copying secrets/"
@@ -81,8 +88,7 @@ now() {
 
 # nightly <due>: a backup if the newest is older than <due>. Leaves the newest one's time in $tmp.last.
 nightly() {
-  storage
-  name=$(newest_name)
+  ours
   time_of "$name" > "$tmp.new"
   mv "$tmp.new" "$tmp.last"
   [ "$(cat "$tmp.last")" -lt "$1" ] || return 0
@@ -173,8 +179,11 @@ restore() {
   # Kafka's records, consumer offsets and Connect's offsets belong to the old databases: with none, each connector
   # takes a new slot and publishes its whole outbox.
   find /kafka -mindepth 1 -delete
-  find "$secrets" -mindepth 1 -delete
+  # The old files go last: the bucket's key is one of them, and a restore cut short here has to run again.
   cp -a "$work/secrets/." "$secrets/"
+  find "$secrets" -mindepth 1 -maxdepth 1 | while IFS= read -r f; do
+    [ -e "$work/secrets/${f##*/}" ] || rm -rf "$f"
+  done
   say "PASS restored; redeploy to start the platform on it"
 }
 

@@ -21,7 +21,8 @@ function setup({ stored = [], env = {}, stubs = {} } = {}) {
   writeFileSync(join(secrets, 'backup_s3_secret_access_key'), 'KEY_MARKER');
   const all = {
     rclone: `case $1 in lsf) ls "${bucket}" ;; copyto) cp "$2" "${bucket}/\${3##*/}" ;; esac`,
-    pg_basebackup: 'while [ $# -gt 0 ]; do [ "$1" != -D ] || { mkdir "$2"; echo \'"System-Identifier": 7,\' > "$2/backup_manifest"; }; shift; done',
+    psql: 'echo "7 1 0/0 "',
+    pg_basebackup: 'while [ $# -gt 0 ]; do [ "$1" != -D ] || mkdir "$2"; shift; done',
     age: 'cat > "$4"',
     curl: `cat >> "${dir}/metrics"; echo >> "${dir}/metrics"`,
     ...stubs,
@@ -129,6 +130,12 @@ test('not set up: it says so and reports nothing', () => {
   assert.equal(r.status, 0);
   assert.match(r.stdout, /NO BACKUPS ARE MADE/);
   assert.ok(!existsSync(join(s.dir, 'metrics')));
+});
+
+test('the loop does not take another platform\'s fresh backup for its own', async () => {
+  const s = setup({ stored: [stamp(Date.now()).replace('-7.', '-8.')] });
+  assert.deepEqual(await firstReport(s), { 'setpiece.backup.failed': 1 });
+  assert.equal(s.stored().length, 1);
 });
 
 test('the loop goes on reporting while an attempt hangs', async () => {

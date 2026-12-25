@@ -31,7 +31,8 @@ function days({ from, to, stored, lsf = '' }) {
     ls "${p('bucket')}" ;;
   copyto) cp "$2" "${p('bucket')}/\${3##*/}"; touch "${p('uploaded')}" ;;
 esac`,
-      pg_basebackup: 'while [ $# -gt 0 ]; do [ "$1" != -D ] || { mkdir "$2"; echo \'"System-Identifier": 7,\' > "$2/backup_manifest"; }; shift; done',
+      psql: 'echo "7 1 0/0 "',
+      pg_basebackup: 'while [ $# -gt 0 ]; do [ "$1" != -D ] || mkdir "$2"; shift; done',
       age: 'while [ $# -gt 0 ]; do [ "$1" != -o ] || out=$2; shift; done; cat > "$out"',
       curl: `cat >> "${p('reports')}"; echo >> "${p('reports')}"`,
     };
