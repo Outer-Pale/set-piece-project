@@ -70,7 +70,7 @@ Keycloak sends email once it has an account with a mail provider. Until then the
    | Variable | Value |
    | --- | --- |
    | `SMTP_HOST` | the provider's SMTP server. Without it, no email is sent |
-   | `SMTP_PORT` | `465` by default, which is encrypted from the start. On any other port Keycloak asks for encryption with STARTTLS, but sends in the clear if the server doesn't offer it, so use 465 if the provider has it |
+   | `SMTP_PORT` | `465` by default, which is encrypted from the start. On any other port, such as 587, Keycloak encrypts with STARTTLS and refuses to send if the server doesn't offer it |
    | `SMTP_USER` | the account's user name. Leave it out if the server needs no sign-in |
    | `SMTP_FROM` | the sender's address, which the provider must allow. A deploy with `SMTP_HOST` and no `SMTP_FROM` stops with an error |
 
