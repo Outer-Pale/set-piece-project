@@ -55,7 +55,7 @@ jobs:
           git ls-files -z | xargs -0 cp --parents -t "$dir"
           # The keys Coolify itself writes for the file's variables, so the shell's exports must win over them.
           printf '%s\n' PUBLIC_URL=https://auth.example.test ALPHA_WEB_ORIGIN=https://alpha.example.test \
-            KONG_TRUSTED_IPS=127.0.0.1/32 AUTHZ__STORE_ID= AUTHZ__MODEL_ID= > "$dir/.env"
+            KONG_TRUSTED_IPS=127.0.0.1/32 ALPHA_TRUSTED_PROXIES= AUTHZ__STORE_ID= AUTHZ__MODEL_ID= > "$dir/.env"
           echo "RESOURCE=$dir" >> "$GITHUB_ENV"
       # OP-468: a supplied secret with no value yet, and a container that mounts it, in this copy only.
       - name: A supplied secret and its container
