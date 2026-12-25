@@ -86,7 +86,7 @@ jobs:
           before=$(sums)
           value=$(openssl rand -hex 24)
           printf '%s\n' "$value" | sudo bash scripts/secret-set supplied_probe
-          sudo bash scripts/secret-set smtp_password < mail-probe/password
+          printf '%s\n' "$(cat mail-probe/password)" | sudo bash scripts/secret-set smtp_password
           .github/mail-probe env >> .env
           docker compose -p coolify-resource -f compose.coolify.yaml --env-file .env --profile setup --profile fga down
           scripts/coolify-up 2>&1 | tee "$RUNNER_TEMP/redeploy.log"
