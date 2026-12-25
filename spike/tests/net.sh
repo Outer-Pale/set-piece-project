@@ -12,7 +12,7 @@ net_members() {  # <net>: running members' service names, plus one-shots from th
 }
 net_j1() {
   local n got want bad=0
-  for n in edge idp services data ops; do
+  for n in edge idp services data ops mail; do
     got=$(net_members "$n" | tr '\n' ' ')
     want=$(jq -r --arg n "$n" '.[$n] | sort | join(" ")' spike/expected-networks.json)
     echo "$n: $got"
@@ -22,13 +22,13 @@ net_j1() {
 }
 net_internal() {
   local n i bad=0
-  for n in edge idp services data ops; do
+  for n in edge idp services data ops mail; do
     i=$(docker network inspect -f '{{.Internal}}' "setpiece_$n"); echo "$n internal=$i"
-    case "$n:$i" in idp:true|data:true|edge:false|services:false|ops:false) ;; *) bad=1 ;; esac
+    case "$n:$i" in idp:true|data:true|edge:false|services:false|ops:false|mail:false) ;; *) bad=1 ;; esac
   done
   return "$bad"
 }
 check J-1-members "every network holds exactly the §4.12 members" net_j1
-check J-1-internal "idp and data are internal, the other three are not" net_internal
+check J-1-internal "idp and data are internal, the other four are not" net_internal
 check J-1-connect "connect is on data only" \
   test "$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' setpiece-connect-1)" = "setpiece_data "

@@ -35,6 +35,7 @@ The `coolify` workflow runs it as Coolify does on every change: `scripts/coolify
    | `ALPHA_WEB_ORIGIN` | `https://alpha.example.com`: the alpha's origin and its sign-in redirect |
    | `IMAGE_EDGE_AUTH`, `IMAGE_PERMISSIONS`, `IMAGE_SAMPLE`, `IMAGE_SAMPLE_SINK` | optional: the images to run. They default to `deploy/coolify-images.env`. To deploy a signed release, set them from its `release.json` |
    | `ALPHA_IMAGE_TAG` | optional: `main` by default, or `sha-<commit>` |
+   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_FROM` | optional: the account Keycloak sends email from. See [Email](#email) |
 
 6. Deploy. The first deploy takes about five minutes.
 
@@ -59,6 +60,26 @@ server instead, after the first deploy:
 
 To change a secret, do the same again. To clear it, press Enter at the prompt. A wrong name lists the right ones. On a
 plain Docker host, run `scripts/secret-set <name>` in the checkout, then `scripts/up`.
+
+## Email
+
+Keycloak sends email once it has an account with a mail provider. Until then the stack runs without it.
+
+1. In Coolify, set these variables:
+
+   | Variable | Value |
+   | --- | --- |
+   | `SMTP_HOST` | the provider's SMTP server. Without it, no email is sent |
+   | `SMTP_PORT` | `465` by default, which is encrypted from the start. On any other port Keycloak asks for encryption with STARTTLS, but sends in the clear if the server doesn't offer it, so use 465 if the provider has it |
+   | `SMTP_USER` | the account's user name. Leave it out if the server needs no sign-in |
+   | `SMTP_FROM` | the sender's address, which the provider must allow. A deploy with `SMTP_HOST` and no `SMTP_FROM` stops with an error |
+
+2. Set the password with `scripts/secret-set smtp_password`, as in [Secrets you supply](#secrets-you-supply).
+3. Redeploy.
+
+Keycloak reads the password from its file, so it is in no database or backup of one. To send, Keycloak has a network of
+its own with a way out, `mail`, that no other container joins. On a plain Docker host, put the variables in `.env` and
+run `scripts/up`.
 
 ## People
 

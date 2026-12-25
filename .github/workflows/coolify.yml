@@ -17,6 +17,7 @@ on:
       - scripts/*-secrets.mjs
       - .github/coolify-sim.py
       - .github/supplied-probe
+      - .github/mail-probe
       - platform/**
       - kong/**
       - keycloak/**
@@ -60,6 +61,9 @@ jobs:
       # OP-468: a supplied secret with no value yet, and a container that mounts it, in this copy only.
       - name: A supplied secret and its container
         run: cd "$RESOURCE" && .github/supplied-probe add compose.coolify.yaml
+      # A mail server outside the stack. The first deploy has no email set, and must come up healthy without it.
+      - name: A mailbox on the host, not used yet
+        run: cd "$RESOURCE" && .github/mail-probe start compose.coolify.yaml
       - name: Coolify's rewrites of the Compose file, and its network
         run: |
           cd "$RESOURCE"
@@ -78,15 +82,19 @@ jobs:
         run: |
           set -o pipefail
           cd "$RESOURCE"
-          sums() { sudo sh -c 'sha256sum secrets/*' | grep -v supplied_probe | sha256sum; }
+          sums() { sudo sh -c 'sha256sum secrets/*' | grep -Ev 'supplied_probe|smtp_password' | sha256sum; }
           before=$(sums)
           value=$(openssl rand -hex 24)
           printf '%s\n' "$value" | sudo bash scripts/secret-set supplied_probe
+          sudo bash scripts/secret-set smtp_password < mail-probe/password
+          .github/mail-probe env >> .env
           docker compose -p coolify-resource -f compose.coolify.yaml --env-file .env --profile setup --profile fga down
           scripts/coolify-up 2>&1 | tee "$RUNNER_TEMP/redeploy.log"
           [ "$(sums)" = "$before" ] || { echo "a generated secret changed on redeploy"; exit 1; }
           sudo scripts/coolify-check coolify-resource
           sudo .github/supplied-probe check coolify-resource "$value" "$RUNNER_TEMP/redeploy.log"
+      - name: Keycloak sends an email through its own network
+        run: cd "$RESOURCE" && sudo .github/mail-probe check coolify-resource
       - name: Container state on failure
         if: failure()
         run: |
@@ -95,6 +103,7 @@ jobs:
           for c in $(docker ps -a --filter label=com.docker.compose.project=coolify-resource --format '{{.Names}}'); do
             echo "== $c"; docker logs --tail 40 "$c" 2>&1
           done
+          docker logs mail-probe
       - name: Down
         if: always()
-        run: cd "$RESOURCE" && docker compose -p coolify-resource -f compose.coolify.yaml --env-file .env --profile setup --profile fga down -v; docker rm -f coolify-proxy || true; docker network rm coolify-resource || true
+        run: cd "$RESOURCE" && docker compose -p coolify-resource -f compose.coolify.yaml --env-file .env --profile setup --profile fga down -v; docker rm -f coolify-proxy mail-probe || true; docker network rm coolify-resource || true

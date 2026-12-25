@@ -422,16 +422,21 @@ services:
         tag: "{{.Name}}"
     networks:
       - idp
+      - mail
     command:
       - --config-file=/run/secrets/keycloak.conf
       - start
     secrets:
       - source: keycloak_conf
         target: keycloak.conf
+      - source: smtp_password
+        target: /run/secrets/vault/setpiece_smtp-password
     environment:
       JAVA_OPTS_KC_HEAP: -Xms256m -Xmx768m
       KC_HOSTNAME: ${PUBLIC_URL:?}
       KC_DB_POOL_MAX_SIZE: "20"
+      KC_VAULT: file
+      KC_VAULT_DIR: /run/secrets/vault
     depends_on:
       postgres:
         condition: service_healthy
@@ -478,6 +483,10 @@ services:
       SEED_TEST_USERS: ${SEED_TEST_USERS:-false}
       PUBLIC_URL: ${PUBLIC_URL:?}
       ALPHA_WEB_ORIGIN: ${ALPHA_WEB_ORIGIN:?}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_FROM: ${SMTP_FROM:-}
     volumes:
       - ./keycloak:/config/keycloak:ro
     tmpfs:
@@ -1263,6 +1272,7 @@ networks:
   data:
     internal: true
   ops: {}
+  mail: {}
 volumes:
   pg-data: {}
   kafka-data: {}
@@ -1294,6 +1304,8 @@ secrets:
     file: ./secrets/keycloak_test_user_password
   keycloak_alpha_web_secret:
     file: ./secrets/keycloak_alpha_web_secret
+  smtp_password:
+    file: ./secrets/smtp_password
   grafana_admin_password:
     file: ./secrets/grafana_admin_password
   kafka_admin:
