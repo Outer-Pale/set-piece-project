@@ -35,3 +35,11 @@ People and clients sign in through OAuth 2 and OpenID Connect (ADR 0012). Someth
 ### Revisit when
 
 - The host cannot carry it. A lighter identity provider that speaks the same protocols would then be a contained change, because only the edge depends on it.
+
+### Note, 25 December 2026
+
+Harry was asked whether one new service may talk to Keycloak, and answered yes: one people service, and no other. It is an exception to "Services never talk to the identity provider" above. The edge still checks Keycloak's tokens and the web session helper still runs sign-in, as before.
+
+The plan Harry approved the same day adds the limits. The people service reads the people in an organisation and, later, invites and deactivates them. It uses its own Keycloak client, limited to what it needs, and never the master admin password. Keycloak stays the only store of names, email addresses and passwords, and other services keep only a person's id.
+
+The first customer has no Microsoft 365 or Google accounts (Harry, the same day), so the plan has Keycloak send the invitations and password resets. This note records the exception. It does not change the decision.
