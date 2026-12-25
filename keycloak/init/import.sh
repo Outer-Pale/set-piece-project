@@ -9,6 +9,9 @@ echo "keycloak-init: importing keycloak/$file"
 
 KEYCLOAK_PASSWORD=$(cat /run/secrets/keycloak_admin_password)
 export KEYCLOAK_PASSWORD IMPORT_FILES_LOCATIONS="/config/keycloak/$file" IMPORT_VARSUBSTITUTION_ENABLED=true
+# realm.json lists no members, and by default the import takes that as "remove everyone": a changed file or origin
+# would empty the organization of a deploy (OP-466). An organization dropped from tenants.yaml now also stays.
+export IMPORT_MANAGED_ORGANIZATION=no-delete
 # Same command as the image entrypoint; JAVA_OPTS is split on purpose.
 # shellcheck disable=SC2086
 exec java -Dpolyglot.engine.userResourceCache=/tmp/graalvm ${JAVA_OPTS:-} -jar /app/keycloak-config-cli.jar
