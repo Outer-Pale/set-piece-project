@@ -5,6 +5,8 @@
 - env_file: only files committed in the repository, then Coolify's .env (withRepositoryEnvFiles in
   ApplicationDeploymentJob.php); the resource directory here holds only committed files and the .env;
 - a short-syntax volume source that does not start with ./, /, ~ or .. becomes a named volume (sourceIsLocal).
+It also fails where Coolify refuses the file: an environment value that starts with $ is read as a variable
+reference, and what is in its braces must be a variable name (applicationParser, ValidationPatterns.php).
 """
 import os
 import re
@@ -33,6 +35,12 @@ doc = yaml.load(open(path), Loader=Loader)
 top_volumes = doc.setdefault("volumes", {}) or {}
 doc["volumes"] = top_volumes
 for name, svc in doc["services"].items():
+    env = svc.get("environment") or {}
+    pairs = env.items() if isinstance(env, dict) else (e.partition("=")[::2] for e in env)
+    for key, value in pairs:
+        m = re.match(r"\$[^{]*\{([^}]*)\}", str(value))
+        if m and not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", re.split(r":?[-?]", m[1], maxsplit=1)[0]):
+            sys.exit(f"Coolify refuses {key} of {name}: it reads {m[1]!r} as a variable name")
     if "network_mode" not in svc:
         nets = svc.get("networks", ["default"] if "networks" not in svc else [])
         if isinstance(nets, list):

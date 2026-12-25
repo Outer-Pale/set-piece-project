@@ -665,11 +665,11 @@ services:
       - ./grafana/dashboards/services.json:/otel-lgtm/setpiece-dashboards/services.json:ro
       - ./grafana/prometheus/prometheus.yaml:/otel-lgtm/prometheus.yaml:ro
       - ./grafana/prometheus/rules.yaml:/otel-lgtm/setpiece-rules.yaml:ro
+      - ./grafana/custom.ini:/otel-lgtm/grafana/conf/custom.ini:ro
     ports:
       - 127.0.0.1:${GRAFANA_PORT:-3000}:3000
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "false"
-      GF_SECURITY_ADMIN_PASSWORD: $$__file{/run/secrets/grafana_admin_password}
       PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=35d
       LOKI_EXTRA_ARGS: -store.retention=168h -compactor.retention-enabled=true -compactor.delete-request-store=filesystem
       TEMPO_EXTRA_ARGS: -backend-worker.compaction.block-retention=168h
