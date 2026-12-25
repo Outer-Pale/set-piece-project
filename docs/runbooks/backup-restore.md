@@ -34,6 +34,7 @@ Each backup is encrypted to a public key. The private key is never on the server
 
 4. **On the server**, set the access key (docs/coolify.md, "Secrets you supply"): `scripts/secret-set backup_s3_access_key_id`, then `scripts/secret-set backup_s3_secret_access_key`.
 5. **Redeploy.** The first backup starts at once. Check that a `setpiece-….tar.age` file is in the bucket.
+6. **Prove your key opens it.** Download that file to your own computer, save the key line in a file and run `age -d -i key.txt setpiece-….tar.age | tar -t`. It should list `pg/` and `secrets/` files. Then delete both files. Until you have done this, you don't know that you can restore.
 
 Until all of it is set there are no backups. With none of the variables set, the container only says so in its log. With some of them set, the alert fires.
 
@@ -41,6 +42,8 @@ Until all of it is set there are no backups. With none of the variables set, the
 
 - The alert **Backup failed or missing** fires when a backup failed or the newest one is over 26 hours old (docs/process/alerts.md).
 - To make a backup now, on the server: `docker exec "$(docker ps -qf label=com.docker.compose.service=backup)" backup.sh now`.
+- **Another platform's backups are safe.** A backup's name ends in the databases' own number, which a restore keeps. If the newest backup in the bucket is from other databases, the container refuses to add one and the alert fires. So a new server, or one that lost its data, can't put an empty platform in the bucket as the latest backup.
+- **Start again with an empty platform** (or after a Postgres major upgrade, which makes new databases): set `BACKUP_S3_BUCKET` to a new folder, such as `bucket/folder-2`, and redeploy.
 - The `coolify` workflow runs a full restore drill on every change to the stack (`.github/backup-drill`).
 
 ## Restore
@@ -52,12 +55,13 @@ You need the private key.
 3. On the server, with the resource's uuid:
 
    ```sh
-   cd /data/coolify/applications/<uuid>
-   sudo bash scripts/backup-restore <uuid> latest
+   sudo bash /data/coolify/applications/<uuid>/scripts/backup-restore <uuid> latest
    ```
 
    It asks you to confirm, then for the private key. In place of `latest` you can give the name of a backup in the bucket, or a file on the server. It decrypts and checks the whole backup first. Only then does it replace the databases and `secrets/` and empty Kafka. It needs free disk space of about twice the databases' size.
 4. **Deploy** from Coolify, at the same release as the backup or a newer one.
 5. Sign in, and open something you made before the backup.
+
+**A known limit.** A message that a consumer had given up on (parked) is remembered by its place in Kafka. Kafka starts again from the beginning after a restore, so in rare cases a new parked message could take an old one's place and be lost. Clear the parked messages after a restore if there are any.
 
 If it says nothing was changed, nothing was. If it stops after that point, run it again. The restored `secrets/` holds the bucket's access key from the time of the backup: if you have changed it since, set it again.

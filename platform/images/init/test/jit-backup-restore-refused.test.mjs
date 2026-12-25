@@ -52,8 +52,8 @@ function server(t, spoil = '') {
   const stubs = {
     age: `IFS= read -r k; [ "$k" = "${KEY}" ] || { echo "no identity matched" >&2; exit 1; }
 while [ $# -gt 0 ]; do [ "$1" != -o ] || out=$2; in=$1; shift; done; cat "$in" > "$out"`,
-    rclone: `case $1 in lsf) echo setpiece-20261225T020000Z.tar.age ;;
-  copyto) case $2 in */setpiece-20261225T020000Z.tar.age) cp "${dir}/backup.age" "$3" ;; *) echo "not found" >&2; exit 3 ;; esac ;; esac`,
+    rclone: `case $1 in lsf) echo setpiece-20261225T020000Z-7.tar.age ;;
+  copyto) case $2 in */setpiece-20261225T020000Z-7.tar.age) cp "${dir}/backup.age" "$3" ;; *) echo "not found" >&2; exit 3 ;; esac ;; esac`,
     pg_verifybackup: `[ ! -e "${dir}/mismatch" ]`,
   };
   for (const [n, body] of Object.entries(stubs)) {
@@ -78,7 +78,7 @@ test('jit-restore-refused: a backup that fails any check changes no database, se
   const cases = {
     'another key': { key: 'AGE-SECRET-KEY-1OTHER\n' },
     'no key': { key: '' },
-    'a name not in the bucket': { from: 'setpiece-20200101T000000Z.tar.age' },
+    'a name not in the bucket': { from: 'setpiece-20200101T000000Z-7.tar.age' },
     'a cut-short archive': { after: (s) => sh('head -c 700 backup.age > cut; mv cut backup.age', s.dir) },
     'damaged databases': { spoil: 'head -c 40 out/pg/base.tar.gz > x; mv x out/pg/base.tar.gz' },
     'no WAL': { spoil: 'rm out/pg/pg_wal.tar.gz' },

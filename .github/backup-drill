@@ -80,14 +80,23 @@ secrets=$(sums)
 docker ps -aq --filter "label=com.docker.compose.project=$p" | xargs docker rm -f > /dev/null
 docker volume ls -q --filter "label=com.docker.compose.project=$p" | xargs docker volume rm > /dev/null
 rm -rf secrets generated
-# A new server: its first deploy would write new secrets, and the operator then sets the bucket's key.
-mkdir secrets && echo new-server > secrets/postgres_password
-printf %s "$key_id" > secrets/backup_s3_access_key_id
-printf %s "$key" > secrets/backup_s3_secret_access_key
 pass "every volume and secrets/ wiped"
 
+# A new server: its first deploy writes new secrets and an empty platform, and the operator sets the bucket's key.
+scripts/coolify-up
+printf %s "$key_id" | bash scripts/secret-set backup_s3_access_key_id
+printf %s "$key" | bash scripts/secret-set backup_s3_secret_access_key
+before=$(stored)
+if docker exec "$(cid backup)" backup.sh now; then fail "an empty platform was backed up over the real one"; fi
+[ "$(stored)" = "$before" ] || fail "an empty platform's backup is in the bucket"
+pass "a new server cannot add its empty platform to the bucket"
+if grep '^AGE-' "$d/age.key" | scripts/backup-restore "$p" latest; then fail "a running platform was restored over"; fi
+docker ps -q --filter "label=com.docker.compose.project=$p" | xargs docker stop > /dev/null
+
+new=$(sums)
 if docker run --rm --entrypoint age-keygen "$(image)" 2> /dev/null | grep '^AGE-' | scripts/backup-restore "$p" latest; then fail "another key restored the backup"; fi
-[ "$(cat secrets/postgres_password)" = new-server ] || fail "a refused restore changed secrets/"
+[ "$(sums)" = "$new" ] || fail "a refused restore changed secrets/"
+[ -n "$(cid postgres)" ] || fail "a refused restore removed the containers"
 pass "another key is refused, and changes nothing"
 grep '^AGE-' "$d/age.key" | scripts/backup-restore "$p" latest
 [ "$(sums)" = "$secrets" ] || fail "secrets/ is not what was backed up"
@@ -99,3 +108,5 @@ pass "the event held back at the backup arrived after the restore"
 scripts/coolify-check "$p" "$person"
 until_true 60 arrived "$(example)" || fail "a new example's event did not arrive after the restore"
 pass "a new event arrives after the restore"
+docker exec "$(cid backup)" backup.sh now
+pass "the restored platform backs up to the same bucket"

@@ -43,7 +43,7 @@ env:
 jobs:
   coolify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 50
     # No registry login: a Coolify server pulls every image anonymously.
     permissions:
       contents: read

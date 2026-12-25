@@ -22,15 +22,16 @@ function days({ from, to, stored, lsf = '' }) {
     writeFileSync(p('secrets/backup_s3_access_key_id'), 'id');
     writeFileSync(p('secrets/backup_s3_secret_access_key'), 'key');
     const realDate = spawnSync('bash', ['-c', 'type -P date'], { encoding: 'utf8' }).stdout.trim();
+    const realSleep = spawnSync('bash', ['-c', 'type -P sleep'], { encoding: 'utf8' }).stdout.trim();
     const stubs = {
       date: `exec ${realDate} -d "@$(cat "${p('clock')}")" "$@"`,
-      sleep: `t=$(($(cat "${p('clock')}") + $1)); echo "$t" > "${p('clock')}"; [ "$t" -le ${at(to)} ] || kill -TERM "$PPID"`,
+      sleep: `while pgrep -P "$PPID" -x timeout > /dev/null; do ${realSleep} 0.02; done; t=$(($(cat "${p('clock')}") + $1)); echo "$t" > "${p('clock')}"; [ "$t" -le ${at(to)} ] || kill -TERM "$PPID"`,
       rclone: `case $1 in
   lsf) ${lsf.replaceAll('@DIR@', dir)}
     ls "${p('bucket')}" ;;
   copyto) cp "$2" "${p('bucket')}/\${3##*/}"; touch "${p('uploaded')}" ;;
 esac`,
-      pg_basebackup: 'while [ $# -gt 0 ]; do [ "$1" != -D ] || mkdir "$2"; shift; done',
+      pg_basebackup: 'while [ $# -gt 0 ]; do [ "$1" != -D ] || { mkdir "$2"; echo \'"System-Identifier": 7,\' > "$2/backup_manifest"; }; shift; done',
       age: 'while [ $# -gt 0 ]; do [ "$1" != -o ] || out=$2; shift; done; cat > "$out"',
       curl: `cat >> "${p('reports')}"; echo >> "${p('reports')}"`,
     };
@@ -42,7 +43,7 @@ esac`,
       encoding: 'utf8',
       timeout: 60_000,
       env: {
-        ...process.env, PATH: `${p('bin')}:${process.env.PATH}`, SECRETS_DIR: p('secrets'), BACKUP_POLL_S: '1800',
+        ...process.env, TMPDIR: dir, PATH: `${p('bin')}:${process.env.PATH}`, SECRETS_DIR: p('secrets'), BACKUP_POLL_S: '1800',
         BACKUP_S3_ENDPOINT: 'http://store', BACKUP_S3_BUCKET: 'b', BACKUP_AGE_RECIPIENT: 'age1x',
       },
     });
@@ -57,11 +58,11 @@ esac`,
 }
 
 test('jit-backup-nightly: one backup a night, at 02:00 UTC and not before', () => {
-  const r = days({ from: '2026-12-25T01:00:00Z', to: '2026-12-27T01:45:00Z', stored: 'setpiece-20261224T020003Z.tar.age' });
+  const r = days({ from: '2026-12-25T01:00:00Z', to: '2026-12-27T01:45:00Z', stored: 'setpiece-20261224T020003Z-7.tar.age' });
   assert.deepEqual(r.names, [
-    'setpiece-20261224T020003Z.tar.age',
-    'setpiece-20261225T020000Z.tar.age',
-    'setpiece-20261226T020000Z.tar.age',
+    'setpiece-20261224T020003Z-7.tar.age',
+    'setpiece-20261225T020000Z-7.tar.age',
+    'setpiece-20261226T020000Z-7.tar.age',
   ], r.out);
   assert.ok(r.reports.every((m) => m['setpiece.backup.failed'] === 0), r.out);
 });
@@ -70,7 +71,7 @@ test('jit-backup-listing-blip: the bucket failing one listing after an upload do
   const r = days({
     from: '2026-12-25T02:00:00Z',
     to: '2026-12-26T04:00:00Z',
-    stored: 'setpiece-20261223T020000Z.tar.age',
+    stored: 'setpiece-20261223T020000Z-7.tar.age',
     // The first listing after the first upload fails, once.
     lsf: 'if [ -e "@DIR@/uploaded" ] && [ ! -e "@DIR@/blipped" ]; then touch "@DIR@/blipped"; exit 1; fi',
   });

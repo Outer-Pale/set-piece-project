@@ -10,6 +10,8 @@ set -Eeuo pipefail
 p=$1 from=$2
 file=$(realpath -m -- "$from")
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# Coolify names the project after the resource's directory: another name would pair one platform's volumes with another's secrets/.
+[ "$p" = "$(basename "$PWD")" ] || { echo "scripts/backup-restore: this directory is $(basename "$PWD")'s, not $p's; run the copy in $p's own directory" >&2; exit 1; }
 
 val() { # the last KEY=value in .env, without quotes, unless the environment has it
   if [ -n "${!1:-}" ]; then echo "${!1}"; return; fi
@@ -39,11 +41,11 @@ for v in pg-data kafka-data; do
     docker volume create --label "com.docker.compose.project=$p" --label "com.docker.compose.volume=$v" "${p}_$v" > /dev/null
 done
 install -d -m 0700 secrets
-# A stopped container would keep the old secret files.
-ids -a | xargs -r docker rm > /dev/null
 BACKUP_S3_ENDPOINT=$(val BACKUP_S3_ENDPOINT) BACKUP_S3_BUCKET=$(val BACKUP_S3_BUCKET) BACKUP_S3_REGION=$(val BACKUP_S3_REGION)
 export BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET BACKUP_S3_REGION
 docker run --rm -i --user 0:0 --entrypoint /usr/local/bin/backup.sh \
   -e BACKUP_S3_ENDPOINT -e BACKUP_S3_BUCKET -e BACKUP_S3_REGION \
   -v "${p}_pg-data:/pgvol" -v "${p}_kafka-data:/kafka" -v "$PWD/secrets:/secrets" "${mounts[@]}" \
   "$image" restore "$from" <<< "$key"
+# A stopped container would keep the old secret files.
+ids -a | xargs -r docker rm > /dev/null

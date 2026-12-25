@@ -78,6 +78,6 @@ Fires when an input the Collector reported in the last hour, the Postgres replic
 
 Fires when the last nightly backup failed, or when the newest one in the bucket is over 26 hours old, for 2 minutes. A stack with no backup set up doesn't fire it, and neither does a plain Docker host, which has none.
 
-1. The `backup` container's log names the step that failed: a setting that is missing, the copy from Postgres, the encryption or the upload.
-2. It tries again every 30 minutes. After a fix, redeploy to try at once, or run `backup.sh now` in the container (`docs/runbooks/backup-restore.md`).
+1. The `backup` container's log names the step that failed: a setting that is missing, the copy from Postgres, the encryption or the upload. "The bucket holds the backups of other databases" means this platform is not the one in the bucket: a new server that hasn't been restored, or one that has lost its data. Restore it, or see "Start again with an empty platform" in the runbook.
+2. It tries again every 30 minutes, and gives up on an attempt after 2 hours. After a fix, redeploy to try at once, or run `backup.sh now` in the container (`docs/runbooks/backup-restore.md`).
 3. The alert resolves after the next good backup.

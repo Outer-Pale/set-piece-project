@@ -16,8 +16,8 @@ const noScript = spawnSync('script', ['--version']).status === 0 ? false : 'util
 function host(t, { dotenv, running = '' } = {}) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'jit-restore-host-')));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const repo = join(dir, 'app');
-  for (const d of ['app/scripts', 'app/platform/images/init', 'bin', 'elsewhere']) mkdirSync(join(dir, d), { recursive: true });
+  const repo = join(dir, 'app-uuid');
+  for (const d of ['app-uuid/scripts', 'app-uuid/platform/images/init', 'bin', 'elsewhere']) mkdirSync(join(dir, d), { recursive: true });
   copyFileSync(SOURCE, join(repo, 'scripts/backup-restore'));
   writeFileSync(join(repo, 'platform/images/init/pin.env'), `IMAGE_INIT=${PIN}\n`);
   if (dotenv !== undefined) writeFileSync(join(repo, '.env'), dotenv);
@@ -27,7 +27,7 @@ function host(t, { dotenv, running = '' } = {}) {
 case $1 in
   ps) case " $* " in *" -a "* | *" -aq "* | *" -qa "*) echo stopped1 ;; *) printf '%s' '${running}' ;; esac ;;
   volume) [ "$2" != inspect ] || exit 1 ;;
-  run) cat > "${dir}/stdin"; env > "${dir}/env" ;;
+  run) cat > "${dir}/stdin"; env > "${dir}/env"; [ ! -e "${dir}/refuse" ] || exit 1 ;;
 esac
 `);
   chmodSync(join(dir, 'bin/docker'), 0o755);
@@ -56,6 +56,7 @@ test('jit-restore-host-refusals: a running platform, a missing file, no key or w
     ['running', { running: 'abc123' }, ['app-uuid', 'latest'], undefined, /running/],
     ['missing file', {}, ['app-uuid', '/nowhere/setpiece.tar.age'], undefined, /\/nowhere\/setpiece\.tar\.age/],
     ['no key', {}, ['app-uuid', 'latest'], '', null],
+    ['another project', {}, ['other-uuid', 'latest'], undefined, /not other-uuid's/],
     ['no backup named', {}, ['app-uuid'], undefined, /usage/],
   ]) {
     const h = host(t, opts);
@@ -128,4 +129,13 @@ test('jit-restore-host-prompt: at a terminal, only the project name goes on, and
   assert.equal(r.code, 0, r.shown);
   assert.equal(h.container().stdin.trimEnd(), KEY);
   assert.ok(!r.shown.includes(KEY), 'the private key was shown');
+});
+
+test('restore-host-refused: the stopped containers stay when the container refuses the backup, and go when it is restored', (t) => {
+  for (const refuse of [true, false]) {
+    const h = host(t);
+    if (refuse) writeFileSync(join(h.dir, 'refuse'), '');
+    assert.equal(h.run(['app-uuid', 'latest']).status === 0, !refuse);
+    assert.equal(h.calls().some((c) => c[0] === 'rm'), !refuse);
+  }
 });

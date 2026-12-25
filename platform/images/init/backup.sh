@@ -4,18 +4,22 @@
 # private half is not on the server, copied to a storage bucket. Kafka is not copied: after a restore each connector
 # publishes its service's outbox again, and the consumers' inboxes drop what they have already handled.
 #   backup.sh             the container's loop: a backup when the newest one is older than the last 02:00 UTC, so a
-#                         missed night is made up; a failed one is tried again after 30 minutes
+#                         missed night is made up; a failed one is tried again after 30 minutes. It reports to the
+#                         Collector all the while, also when an attempt hangs
 #   backup.sh now         one backup now
-#   backup.sh newest      the newest backup's time in seconds since 1970, 0 when there is none
 #   backup.sh restore <latest | file name in the bucket | /path>
 #                         run by scripts/backup-restore, with the private key on stdin: checks the whole backup, then
 #                         replaces the Postgres volume (/pgvol) and secrets/, and empties the Kafka volume (/kafka)
+# A backup's name carries its time and the databases' own identifier, which a restore keeps and a new server's databases
+# don't have. So a server that has lost its data, or has not been restored yet, can't add an empty platform to the
+# bucket as its "latest".
 # It never prints a secret, and names what failed.
 set -Eeuo pipefail
 
 secrets=${SECRETS_DIR:-/secrets}
 metrics=${METRICS_URL:-http://otel-collector:4318/v1/metrics}
 poll_s=${BACKUP_POLL_S:-60}
+tmp=${TMPDIR:-/tmp}/backup
 
 say() { echo "backup: $*"; }
 die() { echo "backup: FAIL $*" >&2; exit 1; }
@@ -34,37 +38,57 @@ storage() {
   export RCLONE_CONFIG=/dev/null RCLONE_CONFIG_OFF_TYPE=s3 RCLONE_CONFIG_OFF_PROVIDER=Other \
     RCLONE_CONFIG_OFF_ENDPOINT="$BACKUP_S3_ENDPOINT" RCLONE_CONFIG_OFF_REGION="${BACKUP_S3_REGION:-us-east-1}" \
     RCLONE_CONFIG_OFF_ACCESS_KEY_ID="$id" RCLONE_CONFIG_OFF_SECRET_ACCESS_KEY="$key" \
-    RCLONE_S3_NO_CHECK_BUCKET=true RCLONE_RETRIES=2
+    RCLONE_S3_NO_CHECK_BUCKET=true RCLONE_RETRIES=2 RCLONE_LOW_LEVEL_RETRIES=3 RCLONE_CONTIMEOUT=15s RCLONE_TIMEOUT=2m
   bucket=off:$BACKUP_S3_BUCKET
 }
 # The names carry the time and sort by it. A name appears in the bucket only once its upload is complete.
 newest_name() { rclone lsf --files-only --include 'setpiece-*.tar.age' "$bucket" | LC_ALL=C sort | tail -n1; }
-newest() {
-  local name
-  name=$(newest_name)
-  if [ -z "$name" ]; then echo 0; return; fi
-  jq -rn --arg n "$name" '$n | strptime("setpiece-%Y%m%dT%H%M%SZ.tar.age") | mktime'
+# time_of <name>: its time in seconds since 1970, 0 for no name.
+time_of() {
+  if [ -z "$1" ]; then echo 0; return; fi
+  [[ $1 =~ ^setpiece-([0-9]{8}T[0-9]{6}Z)-[0-9]+\.tar\.age$ ]] || die "the bucket's last backup has a name this did not write: $1"
+  jq -rn --arg t "${BASH_REMATCH[1]}" '$t | strptime("%Y%m%dT%H%M%SZ") | mktime'
 }
 
 now() {
   storage
   [ -n "${BACKUP_AGE_RECIPIENT:-}" ] || die "not set: BACKUP_AGE_RECIPIENT"
-  exec 9> /tmp/backup.lock
+  exec 9> "$tmp.lock"
   flock 9
-  work=$(mktemp -d)
-  trap 'rm -rf "$work"' EXIT
-  local name
-  name=setpiece-$(date -u +%Y%m%dT%H%M%SZ).tar.age
+  # Cleared first too: a killed backup leaves its unencrypted copies.
+  rm -rf "$tmp"
+  mkdir -m 0700 "$tmp"
+  trap 'rm -rf "$tmp"' EXIT
+  local time id newest # and `name`, which nightly reads
+  time=$(date -u +%Y%m%dT%H%M%SZ)
   # All databases at one moment, with the WAL to bring them there. Replication slots are not in it.
   PGPASSWORD=$(secret backup_db_password) pg_basebackup -h postgres -U backup --no-password --checkpoint=fast \
-    --wal-method=stream --format=tar --gzip -D "$work/pg" || die "pg_basebackup"
-  mkdir "$work/secrets"
-  cp -a "$secrets/." "$work/secrets/" || die "copying secrets/"
+    --wal-method=stream --format=tar --gzip -D "$tmp/pg" || die "pg_basebackup"
+  id=$(sed -nE 's/.*"System-Identifier": *([0-9]+).*/\1/p' "$tmp/pg/backup_manifest")
+  [ -n "$id" ] || die "the copy names no database system"
+  newest=$(newest_name) || die "listing the bucket"
+  [ -z "$newest" ] || [[ $newest == *-"$id".tar.age ]] ||
+    die "the bucket holds the backups of other databases ($newest): restore one, or give this platform another bucket or folder"
+  name=setpiece-$time-$id.tar.age
+  mkdir "$tmp/secrets"
+  cp -a "$secrets/." "$tmp/secrets/" || die "copying secrets/"
   # To a file first: a pipe into the upload would leave a cut-short backup in the bucket if tar or age failed.
-  tar -C "$work" -cf - pg secrets | age -r "$BACKUP_AGE_RECIPIENT" -o "$work/$name" || die "encrypting (is BACKUP_AGE_RECIPIENT an age public key?)"
-  rm -rf "$work/pg" "$work/secrets"
-  rclone copyto "$work/$name" "$bucket/$name" || die "upload"
-  say "PASS $name uploaded ($(stat -c %s "$work/$name") bytes)"
+  tar -C "$tmp" -cf - pg secrets | age -r "$BACKUP_AGE_RECIPIENT" -o "$tmp/$name" || die "encrypting (is BACKUP_AGE_RECIPIENT an age public key?)"
+  rm -rf "$tmp/pg" "$tmp/secrets"
+  rclone copyto "$tmp/$name" "$bucket/$name" || die "upload"
+  say "PASS $name uploaded ($(stat -c %s "$tmp/$name") bytes)"
+}
+
+# nightly <due>: a backup if the newest is older than <due>. Leaves the newest one's time in $tmp.last.
+nightly() {
+  storage
+  name=$(newest_name)
+  time_of "$name" > "$tmp.new"
+  mv "$tmp.new" "$tmp.last"
+  [ "$(cat "$tmp.last")" -lt "$1" ] || return 0
+  now
+  time_of "$name" > "$tmp.new"
+  mv "$tmp.new" "$tmp.last"
 }
 
 # report <last success, 0 for none> <failed 0|1>: the gauges the "Backup failed or missing" alert reads.
@@ -83,22 +107,28 @@ loop() {
     say "not set up, so NO BACKUPS ARE MADE (docs/runbooks/backup-restore.md)"
     exec sleep infinity
   fi
-  local last=0 failed=0 next_try=0 t due seen
+  rm -rf "$tmp" "$tmp.last"
+  local last=0 failed=0 next_try=0 job='' t due
   while :; do
     t=$(date +%s)
     due=$(((t - 7200) / 86400 * 86400 + 7200)) # the last 02:00 UTC
-    if [ "$last" -lt "$due" ] && [ "$t" -ge "$next_try" ]; then
-      # Each its own process: `set -e` does not hold inside a condition.
-      if seen=$("$0" newest) && last=$seen && { [ "$last" -ge "$due" ] || { "$0" now && seen=$("$0" newest) && last=$seen; }; }; then
+    if [ -z "$job" ] && [ "$last" -lt "$due" ] && [ "$t" -ge "$next_try" ]; then
+      timeout -k 30 2h "$0" nightly "$due" & # timeout stops everything the attempt started
+      job=$!
+    fi
+    sleep "$poll_s"
+    if [ -n "$job" ] && [ -z "$(jobs -pr)" ]; then
+      if wait "$job"; then
         failed=0
       else
         failed=1
-        next_try=$((t + 1800))
+        next_try=$(($(date +%s) + 1800))
         say "failed; next try in 30 minutes"
       fi
+      job=''
     fi
+    [ ! -s "$tmp.last" ] || last=$(cat "$tmp.last")
     report "$last" "$failed"
-    sleep "$poll_s"
   done
 }
 
@@ -151,7 +181,7 @@ restore() {
 case "${1:-loop}" in
   loop) loop ;;
   now) now ;;
-  newest) storage; newest ;;
+  nightly) nightly "$2" ;;
   restore) [ $# -eq 2 ] || die "usage: backup.sh restore <latest | name | /path>"; restore "$2" ;;
-  *) die "usage: backup.sh [now | newest | restore <latest | name | /path>]" ;;
+  *) die "usage: backup.sh [now | restore <latest | name | /path>]" ;;
 esac
