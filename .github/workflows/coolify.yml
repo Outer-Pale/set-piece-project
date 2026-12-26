@@ -21,6 +21,7 @@ on:
       - platform/**
       - kong/**
       - keycloak/**
+      - grafana/**
       - .github/workflows/coolify.yml
   push:
     branches: [main]
@@ -40,7 +41,7 @@ env:
 jobs:
   coolify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 40
     # No registry login: a Coolify server pulls every image anonymously.
     permissions:
       contents: read
@@ -95,6 +96,9 @@ jobs:
           sudo .github/supplied-probe check coolify-resource "$value" "$RUNNER_TEMP/redeploy.log"
       - name: Keycloak sends an email through its own network
         run: cd "$RESOURCE" && sudo .github/mail-probe check coolify-resource
+      # People and access plan 1.6: a real alert, by email.
+      - name: A stopped connector's alert arrives by email
+        run: cd "$RESOURCE" && sudo .github/mail-probe alert coolify-resource
       - name: Container state on failure
         if: failure()
         run: |

@@ -47,7 +47,9 @@ loc=$(sed -n 's/^[Ll]ocation: //p' <<< "$h" | tr -d '\r')
 [[ $loc == "$public/realms/setpiece/protocol/openid-connect/auth?"* ]] || fail "helper /auth/login went to $loc"
 pass "helper sends sign-in to $public"
 c1=$(cookies <<< "$h")
-a1=$(kc "http://${loc#https://}" | action); [ -n "$a1" ] || fail "no sign-in form through Kong's plain listener"
+kc "http://${loc#https://}" > "$d/form"
+a1=$(action < "$d/form"); [ -n "$a1" ] || fail "no sign-in form through Kong's plain listener"
+grep -q kc-form-login "$d/form" || fail "the sign-in page lacks the keyword the outside check looks for (docs/coolify.md)"
 a2=$(kc --data-urlencode "username=$user" "http://$a1" | action); [ -n "$a2" ] || fail "no password form"
 cb=$(kc -D - -o /dev/null --data-urlencode "password=$pw" "http://$a2" | sed -n 's/^[Ll]ocation: //p' | tr -d '\r')
 [[ $cb == "$alpha/auth/callback?"* ]] || fail "sign-in went to ${cb:-nowhere}"

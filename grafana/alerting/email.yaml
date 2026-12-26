@@ -1,0 +1,18 @@
+# Who hears about an alert (ADR 0029): every rule goes to ALERT_EMAIL_TO by email. Grafana fills in the address when it
+# starts (grafana/start.sh). An alert still firing is sent again every 12 hours.
+apiVersion: 1
+contactPoints:
+  - orgId: 1
+    name: Email
+    receivers:
+      - uid: setpiece-email
+        type: email
+        settings:
+          addresses: $ALERT_EMAIL_TO
+policies:
+  - orgId: 1
+    receiver: Email
+    group_by: [grafana_folder, alertname]
+    group_wait: 30s
+    group_interval: 5m
+    repeat_interval: 12h

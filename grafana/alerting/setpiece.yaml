@@ -1,7 +1,7 @@
 # The platform's alert rules (ADR 0029: defined in Grafana, rules as files; design-checkpoint §4.14).
 # Mounted read-only into otel-lgtm's provisioning folder. Thresholds are the starting values Harry
-# confirmed on 7 Dec 2026 (Phase 6 06-CONTEXT D-03, LOOK decisions for E09 Q-3). No contact point:
-# delivery to a person is v2 (OPS-03). Each query returns a series only while its condition holds.
+# confirmed on 7 Dec 2026 (Phase 6 06-CONTEXT D-03, LOOK decisions for E09 Q-3). email.yaml sends them to a
+# person. Each query returns a series only while its condition holds.
 apiVersion: 1
 groups:
   - orgId: 1

@@ -1,6 +1,6 @@
 # Alerts
 
-The platform's alert rules are in `grafana/alerting/setpiece.yaml` (ADR 0029). Grafana evaluates them every 20 s (its scheduler ticks every 10 s, so the interval must be a multiple of 10 s); nothing is sent to a person yet (OPS-03 is v2), so look at **Alerting → Alert rules** in Grafana.
+The platform's alert rules are in `grafana/alerting/setpiece.yaml` (ADR 0029). Grafana evaluates them every 20 s (its scheduler ticks every 10 s, so the interval must be a multiple of 10 s); `grafana/alerting/email.yaml` sends them by email once an account and an address are set ([coolify.md](../coolify.md#alerts-by-email)). **Alerting → Alert rules** in Grafana shows them all. If the server itself is down, only the [outside check](../coolify.md#the-outside-check) reports it.
 
 ## Replication slot lag
 
