@@ -36,7 +36,8 @@ The `coolify` workflow runs it as Coolify does on every change: `scripts/coolify
    | `IMAGE_EDGE_AUTH`, `IMAGE_PERMISSIONS`, `IMAGE_SAMPLE`, `IMAGE_SAMPLE_SINK` | optional: the images to run. They default to `deploy/coolify-images.env`. To deploy a signed release, set them from its `release.json` |
    | `ALPHA_IMAGE_TAG` | optional: `main` by default, or `sha-<commit>` |
    | `SUPPORT_CONTACT` | optional: who people should ask for help, such as `Sam Lee (sam@example.com)`. It shows as typed on every sign-in page and in the alpha's error messages. Anyone who can open the sign-in page can read it, so give only a contact you are happy to make public. Without it, no contact shows |
-   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_FROM` | optional: the account Keycloak sends email from. See [Email](#email) |
+   | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_FROM` | optional: the account the platform sends email from. See [Email](#email) |
+   | `ALERT_EMAIL_TO` | optional: who hears about alerts. See [Alerts by email](#alerts-by-email) |
    | `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_REGION`, `BACKUP_AGE_RECIPIENT` | where the nightly backup goes: `docs/runbooks/backup-restore.md` |
 
 6. Deploy. The first deploy takes about five minutes.
@@ -74,7 +75,7 @@ Keycloak sends email once it has an account with a mail provider. Until then the
    | `SMTP_HOST` | the provider's SMTP server. Without it, no email is sent |
    | `SMTP_PORT` | `465` by default, which is encrypted from the start. On any other port, such as 587, Keycloak encrypts with STARTTLS and refuses to send if the server doesn't offer it |
    | `SMTP_USER` | the account's user name. Leave it out if the server needs no sign-in |
-   | `SMTP_FROM` | the sender's address, which the provider must allow. A deploy with `SMTP_HOST` and no `SMTP_FROM` stops with an error |
+   | `SMTP_FROM` | the sender's address and nothing else, such as `setpiece@example.com`, which the provider must allow. A deploy with `SMTP_HOST` and no `SMTP_FROM` stops with an error |
 
 2. Set the password with `scripts/secret-set smtp_password`, as in [Secrets you supply](#secrets-you-supply).
 3. Redeploy.
@@ -82,6 +83,48 @@ Keycloak sends email once it has an account with a mail provider. Until then the
 Keycloak reads the password from its file, so it is in no database or backup of one. To send, Keycloak has a network of
 its own with a way out, `mail`, that no other container joins. On a plain Docker host, put the variables in `.env` and
 run `scripts/up`.
+
+## Alerts by email
+
+Grafana emails its alerts from the account in [Email](#email), once that is set up.
+
+1. In Coolify, set `ALERT_EMAIL_TO` to the address that should hear about alerts. For several, put `;` between them.
+2. Redeploy.
+
+Without `ALERT_EMAIL_TO`, `SMTP_HOST` and `SMTP_FROM`, Grafana still evaluates the alerts but emails none. The first
+lines of the `otel-lgtm` container's log say which it is. An alert is emailed once it has fired for
+3 minutes, so a normal deploy sends none. It is emailed again every 12 hours while it lasts, and another email says when it
+clears. Each email links to what to do, in [alerts.md](process/alerts.md). Its links to
+Grafana (`http://localhost:3000`) open only on the server, or through an SSH tunnel to its port 3000.
+
+## The outside check
+
+Grafana runs on the server, so it can't report that the server is down. A checker elsewhere does that (ADR 0029). It
+asks for the alpha's sign-in address, which redirects to the sign-in page, so one request goes through DNS, the
+certificate, Coolify's proxy, the alpha helper, Kong and Keycloak.
+
+These steps use [UptimeRobot](https://uptimerobot.com/pricing/), whose free plan allows commercial use, has keyword
+monitors and checks every 5 minutes (read on 26 Dec 2026). Any checker that follows redirects and looks for a word in
+the page will do.
+
+1. Make an account with the address that should hear about it. Use a mailbox that isn't on this server.
+2. Add a monitor of type **Keyword**:
+
+   | Setting | Value |
+   | --- | --- |
+   | URL | `https://alpha.example.com/auth/login`, with your alpha's domain |
+   | Keyword | `kc-form-login`, the id of the sign-in form in the page's source |
+   | Alert when | the keyword doesn't exist |
+   | Interval | 5 minutes |
+   | Follow redirections (advanced settings) | on |
+   | Notify | your email |
+
+3. Check that the monitor shows **Up**. If it shows **Down** straight away, open the URL in a private window: you should
+   see the sign-in page.
+4. Test the alert: change the keyword to a word that isn't on the page, wait for the email, then change it back.
+
+A few minutes down during a deploy is normal, and the checker will report it. Pause the monitor first if you'd rather
+not hear.
 
 ## People
 

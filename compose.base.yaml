@@ -538,15 +538,25 @@ services:
       - ./grafana/prometheus/rules.yaml:/otel-lgtm/setpiece-rules.yaml:ro
       # Grafana's admin password, read from its secret file (OP-465).
       - ./grafana/custom.ini:/otel-lgtm/grafana/conf/custom.ini:ro
+      # Alerts by email: where they go, and the start-up script that turns it on once it is set up.
+      - ./grafana/alerting/email.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/email.yaml:ro
+      - ./grafana/start.sh:/otel-lgtm/setpiece-start.sh:ro
+    command: ["bash", "/otel-lgtm/setpiece-start.sh"]
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "false"
+      # Alerts go to ALERT_EMAIL_TO from the account Keycloak's email uses, out through ops, which has a way off the host.
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_FROM: ${SMTP_FROM:-}
       PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=35d
       LOKI_EXTRA_ARGS: -store.retention=168h -compactor.retention-enabled=true -compactor.delete-request-store=filesystem
       # Tempo 3 moved retention from the compactor to the backend worker.
       TEMPO_EXTRA_ARGS: -backend-worker.compaction.block-retention=168h
-    secrets: [grafana_admin_password]
+    secrets: [grafana_admin_password, smtp_password]
     cap_drop: [ALL]
     # cap_add: none
     security_opt: [no-new-privileges:true]
