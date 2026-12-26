@@ -61,7 +61,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: 1895146b7c5ba4c5e84ae59079eef73c14eb6be6f64e3dda3ccb5941611bfb0e
+      setpiece.config-hash: 018330055cbb14992d3338220a3a5c3730239f824c51e60ce94a2d4c60c730ca
   permissions:
     image: ${IMAGE_PERMISSIONS:?}
     restart: unless-stopped
@@ -488,11 +488,9 @@ services:
       setpiece.config-hash: dbaa68ec2ad180885b952ed5700633f9e26b69bb6ed41e94f095a07fe5abe68c
   kong:
     labels:
-      setpiece.config-hash: 6fbfef8fbba2ef7065c76b047bdbc228002920e4c735f4b775790e40a44dcf55
+      setpiece.config-hash: a38aaa3fae29c2a3fee8bbbf2dd06bc9640b970c060e8a750dd1873113130499
     depends_on:
       sample:
-        condition: service_healthy
-      sample-sink:
         condition: service_healthy
   pg-init-services:
     image: postgres@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328

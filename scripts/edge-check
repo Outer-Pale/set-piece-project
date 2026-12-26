@@ -197,6 +197,13 @@ cmd_refusals() {
   expect_refused unknown-tenant 403 -H "Authorization: Bearer $(access_for "$test_client" test-unknown)" "$url"
   expect_refused nil-tenant 403 -H "Authorization: Bearer $(access_for "$test_client" test-nil)" "$url"
   expect_refused no-organization 403 -H "Authorization: Bearer $(access_for "$test_client" test-no-org)" "$url"
+  # The app shows "Your account isn't set up" for this code. Keycloak leaves the claim out for a person in two
+  # organisations as well (keycloak/init/token-shape.sh), so test-two-orgs below gets the same code.
+  if jq -e '.code == "no-organization"' "$tmp/body" >/dev/null 2>&1; then
+    pass no-organization-code
+  else
+    fail no-organization-code "problem: $(problem_of "$tmp/body")"
+  fi
   expect_refused two-organizations 403 -H "Authorization: Bearer $(access_for "$test_client" test-two-orgs)" "$url"
   expect_refused two-tenant-ids 403 -H "Authorization: Bearer $(access_for "$test_client" test-two-ids)" "$url"
   # Pitfall 5: a trailing segment must not match the {id} route. Kong's own 404 is not a Problem.
