@@ -3,13 +3,14 @@
 # members, and keycloak-config-cli skips an unchanged file, so this imports it with keycloak-init's own import.sh,
 # adds a person, imports it again with another ALPHA_WEB_ORIGIN, and looks for that person.
 #
-# Usage: members-survive-check.sh <keycloak-url> <admin-password-file> <alpha-web-secret-file>
+# Usage: members-survive-check.sh <keycloak-url> <admin-password-file> <alpha-web-secret-file> <people-secret-file>
 # Env:   CONFIG_CLI_IMAGE: the keycloak-config-cli image to run.
 set -euo pipefail
 
-url=${1:?usage: members-survive-check.sh <keycloak-url> <admin-password-file> <alpha-web-secret-file>}
+url=${1:?usage: members-survive-check.sh <keycloak-url> <admin-password-file> <alpha-web-secret-file> <people-secret-file>}
 pwfile=$(realpath "${2:?}")
 alpha_secret=$(realpath "${3:?}")
+people_secret=$(realpath "${4:?}")
 : "${CONFIG_CLI_IMAGE:?}"
 config=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
@@ -19,6 +20,7 @@ import() { # alpha web origin
     -v "$config:/config/keycloak:ro" \
     -v "$pwfile:/run/secrets/keycloak_admin_password:ro" \
     -v "$alpha_secret:/run/secrets/keycloak-alpha-web-secret:ro" \
+    -v "$people_secret:/run/secrets/keycloak-people-secret:ro" \
     "$CONFIG_CLI_IMAGE" bash /config/keycloak/init/import.sh
 }
 api() { # path, curl options; a fresh token each time, because the admin's lasts 60 s

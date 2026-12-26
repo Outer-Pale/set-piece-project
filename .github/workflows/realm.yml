@@ -39,6 +39,7 @@ jobs:
           printf '%s' "$(openssl rand -hex 16)" > "$RUNNER_TEMP/secrets/keycloak-admin-password"
           printf '%s' "$(openssl rand -hex 16)" > "$RUNNER_TEMP/secrets/keycloak-test-password"
           printf '%s' "$(openssl rand -hex 16)" > "$RUNNER_TEMP/secrets/keycloak-alpha-web-secret"
+          printf '%s' "$(openssl rand -hex 16)" > "$RUNNER_TEMP/secrets/keycloak-people-secret"
           echo "SECRETS=$RUNNER_TEMP/secrets" >> "$GITHUB_ENV"
 
       - name: Start Keycloak
@@ -71,6 +72,7 @@ jobs:
             -v "$PWD/keycloak/realm.test.json:/config/realm.test.json:ro" \
             -v "$SECRETS/keycloak-test-password:/run/secrets/keycloak-test-password:ro" \
             -v "$SECRETS/keycloak-alpha-web-secret:/run/secrets/keycloak-alpha-web-secret:ro" \
+            -v "$SECRETS/keycloak-people-secret:/run/secrets/keycloak-people-secret:ro" \
             "$CONFIG_CLI_IMAGE"
 
       - name: Every tenants.yaml organization exists with its tenant_id
@@ -88,6 +90,11 @@ jobs:
         run: |
           bash keycloak/init/code-flow-check.sh "$KEYCLOAK_URL/realms/setpiece" http://localhost:4000 \
             test-dev "$SECRETS/keycloak-test-password" "$SECRETS/keycloak-alpha-web-secret" "Alice Example"
+
+      - name: The people service's login lists members and is refused every change (plan 2.2)
+        run: |
+          bash keycloak/init/people-login-check.sh "$KEYCLOAK_URL" \
+            "$SECRETS/keycloak-people-secret" "$SECRETS/keycloak-admin-password"
 
       - name: The sign-in and error pages carry Setpiece's theme and the operator's contact (plan 1.10)
         run: bash keycloak/init/sign-in-pages-check.sh "$KEYCLOAK_URL" http://localhost:4000
@@ -120,7 +127,7 @@ jobs:
       - name: Importing a changed realm keeps people in their organization (OP-466)
         run: |
           bash keycloak/init/members-survive-check.sh "$KEYCLOAK_URL" \
-            "$SECRETS/keycloak-admin-password" "$SECRETS/keycloak-alpha-web-secret"
+            "$SECRETS/keycloak-admin-password" "$SECRETS/keycloak-alpha-web-secret" "$SECRETS/keycloak-people-secret"
 
       - name: A missing organization fails the check
         run: |
