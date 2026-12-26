@@ -92,7 +92,8 @@ works once, for 30 minutes.
 - So a person whose account has no email address, or is turned off, is told that an email is on its way and gets none.
   Give everyone an email address.
 - One address can ask 10 times a minute and 30 times an hour, then gets 429. Everyone in one office may share an address.
-  Someone with many addresses can still send one person many emails, or slow sign-in while the mail server hangs.
+  Each of Kong's two workers takes 5 at once from everyone together, then answers 503. Someone with many addresses can still
+  send one person many emails, or keep others from asking for a reset.
 - If the mail server is down, people are told the same. Keycloak's log has `Failed to send` and the reason.
 - Typing a turned-off account's username at sign-in still says that it is turned off, before any password.
 

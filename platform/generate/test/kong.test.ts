@@ -213,6 +213,7 @@ describe("Keycloak's routes (design-checkpoint 4.6)", () => {
       expect(r.plugins.map((p: any) => p.name)).toEqual(evens ? ['rate-limiting', 'post-function'] : ['rate-limiting']);
       if (evens) {
         expect(r.plugins[1].config.access[0]).toContain(`local ANSWER_AFTER_S = ${RESET_ANSWER_AFTER_S}\n`);
+        expect(r.plugins[1].config.access[0]).toContain('local AT_ONCE = 5 ');
         expect(r.plugins[1].config.access[0]).not.toContain('edge-auth');
       }
       expect(r.plugins[0].config.policy).toBe('local');

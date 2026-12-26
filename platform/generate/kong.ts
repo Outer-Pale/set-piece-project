@@ -55,6 +55,8 @@ export const RESET_ANSWER_AFTER_S = 4;
 /** The forgotten-password form has a route of its own for its limit, per client address. Each one can send an email, and
  * holds a Keycloak thread while it does, so many at once would fill an inbox or slow sign-in for everyone. */
 export const RESET_LIMIT = { minute: 10, hour: 30 };
+/** Resets each Kong worker has in progress at once, from everyone. Below Keycloak's 20 database connections. */
+export const RESETS_AT_ONCE = 5;
 const RESET_FORM = { path: `${LOGIN_ACTIONS}reset-credentials`, methods: ['POST'], limit: RESET_LIMIT };
 
 function keycloakService(): unknown {
@@ -71,7 +73,7 @@ function keycloakService(): unknown {
       plugins: [
         { name: 'rate-limiting', config: { policy: 'local', ...limit } },
         ...(path.startsWith(LOGIN_ACTIONS)
-          ? [{ name: 'post-function', config: { access: [EVEN_RESET_LUA.replace('__ANSWER_AFTER_S__', String(RESET_ANSWER_AFTER_S))] } }]
+          ? [{ name: 'post-function', config: { access: [EVEN_RESET_LUA.replace('__ANSWER_AFTER_S__', String(RESET_ANSWER_AFTER_S)).replace('__AT_ONCE__', String(RESETS_AT_ONCE))] } }]
           : []),
       ],
     })),

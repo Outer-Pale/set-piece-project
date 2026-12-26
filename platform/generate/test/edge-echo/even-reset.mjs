@@ -193,13 +193,22 @@ test('jit-even-reset-others: signing in, other actions and opening the form are 
   }
 });
 
-// Last, because it uses up this address's resets.
-test('a burst of resets from one address reaches Keycloak ten times a minute at most, however the path is spelt', { skip }, async () => {
+// Last, because it uses up this address's resets. Kong runs one worker here.
+test('of a burst of resets at one moment, however the path is spelt, five reach Keycloak, and the address then gets 429', { skip }, async () => {
   const seen = (await received()).length;
   const spellings = [RESET, RESET.replace('reset', '%72eset'), RESET.replace('/reset', '/./reset'), RESET.replace('/reset', '//reset')];
-  const answers = await Promise.all(Array.from({ length: 40 }, (_, i) => post(spellings[i % spellings.length])));
+  await Promise.all(Array.from({ length: 40 }, (_, i) => post(spellings[i % spellings.length])));
   const arrived = (await received()).slice(seen).length;
-  assert.ok(arrived <= 10, `${arrived} of 40 reached Keycloak`);
-  assert.ok(answers.some((r) => r.status === 429));
+  assert.ok(arrived <= 5, `${arrived} of 40 reached Keycloak`);
+  for (const path of spellings) assert.equal((await post(path)).status, 429, path);
   assert.equal((await post(`${ACTIONS}/authenticate`)).status, 200);
+});
+
+test('a place is free again once the answer has gone, also when Keycloak dropped the call', { skip }, async () => {
+  docker('restart', '-t', '1', `${net}-kong`); // a fresh count
+  kongPort = published(`${net}-kong`, 8000);
+  for (let i = 0; i < 60 && (await viaKong('GET', `${ACTIONS}/authenticate`).catch(() => undefined))?.status !== 200; i++) await sleep(500);
+  const five = await Promise.all(Array.from({ length: 5 }, () => post(`${RESET}?reply=drop`)));
+  assert.ok(five.every((r) => r.seconds > 3.9), 'all five were tried');
+  assert.equal((await post(RESET)).status, 200);
 });
