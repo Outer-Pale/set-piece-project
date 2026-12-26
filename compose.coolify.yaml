@@ -1251,6 +1251,7 @@ services:
     environment:
       ORIGIN: ${ALPHA_WEB_ORIGIN:?}
       PUBLIC_URL: ${PUBLIC_URL:?}
+      TRUSTED_PROXIES: ${ALPHA_TRUSTED_PROXIES:-}
       NODE_EXTRA_CA_CERTS: /run/secrets/chassis/kong_tls.crt
     secrets:
       - source: keycloak_alpha_web_secret

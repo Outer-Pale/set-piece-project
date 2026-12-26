@@ -68,6 +68,7 @@ describe('compose.coolify.yaml (OP-465)', () => {
   it('runs the alpha helper on the edge network with its client secret and Kong certificate', () => {
     const s = doc.services.session!;
     expect(s.networks).toEqual(['edge']);
+    expect(s.environment!.TRUSTED_PROXIES).toBe('${ALPHA_TRUSTED_PROXIES:-}');
     expect(s.secrets).toEqual([
       { source: 'keycloak_alpha_web_secret', target: '/run/secrets/chassis/keycloak_alpha_web_secret' },
       { source: 'kong_tls.crt', target: '/run/secrets/chassis/kong_tls.crt' },
@@ -80,6 +81,11 @@ describe('compose.coolify.yaml (OP-465)', () => {
     expect(b.volumes).toEqual(['./secrets:/secrets:ro']);
     expect(b.cap_drop).toEqual(['ALL']);
     expect(Object.entries(doc.services).filter(([, s]) => (s.networks as string[] | undefined)?.includes('backup')).map(([n]) => n).sort()).toEqual(['backup', 'otel-collector', 'postgres']);
+  });
+
+  it("keeps edge to Kong and the helper: Kong believes a client address from any container on it", () => {
+    const on = Object.entries(doc.services).filter(([, s]) => Object.keys(s.networks ?? {}).includes('edge') || (Array.isArray(s.networks) && s.networks.includes('edge')));
+    expect(on.map(([name]) => name).sort()).toEqual(['kong', 'session']);
   });
 
   it('has no env_file, which Coolify drops unless committed: the OpenFGA ids come in as variables', () => {

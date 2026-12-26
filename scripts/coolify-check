@@ -67,7 +67,7 @@ if [ "$net" = "$p" ]; then
   pass "Kong took the client address from X-Forwarded-For"
 fi
 
-h=$(curl -sS -D - -o /dev/null -H "Cookie: $c1" "http://$session:8080${cb#"$alpha"}")
+h=$(curl -sS -D - -o /dev/null -H "X-Forwarded-For: $xff" -H "Cookie: $c1" "http://$session:8080${cb#"$alpha"}")
 c2=$(cookies <<< "$h"); [ -n "$c2" ] || fail "callback set no session cookie"
 me=$(curl -sS -H "Cookie: $c2" -H 'x-setpiece-csrf: 1' "http://$session:8080/auth/me")
 grep -q '"organisation":"Development"' <<< "$me" || fail "/auth/me said $me"
@@ -85,6 +85,28 @@ if [ -n "$person" ]; then
   new=$(api /api/v1/examples -X POST -H 'Content-Type: application/json' -H "Idempotency-Key: $(openssl rand -hex 16)" -d '{"name":"Restore drill"}' | jq -er .id) || fail "creating an example"
   echo "$new" >> "$person"
   pass "$user sees $(($(wc -l < "$person") - 2)) earlier examples and made $new"
+fi
+# Kong's speed limit is per browser address (plan 1.9). This host is on Coolify's network, so its X-Forwarded-For
+# plays the one the proxy sends; the proxy's own address goes last when a browser sends one of its own.
+if [ "$net" = "$p" ]; then
+  docker logs "$(cid kong)" > "$d/kong.log" 2>&1
+  grep -q "^${xff//./\\.} .*POST /realms/setpiece/protocol/openid-connect/token" "$d/kong.log" || fail "the helper's token call did not name the browser's address"
+  pass "the helper's token call names the browser's address"
+  other=198.51.100.$((RANDOM % 254 + 1))
+  # codes <X-Forwarded-For> <count>: how many of that many /api requests got each status.
+  codes() {
+    curl -sS -Z --parallel-max 20 -o /dev/null -w '%{http_code}\n' -H "X-Forwarded-For: $1" -H "Cookie: $c2" \
+      -H 'x-setpiece-csrf: 1' "http://$session:8080/api/v1/examples#[1-$2]" 2> /dev/null | sort | uniq -c | awk '{ printf "%s x%s ", $2, $1 }'
+  }
+  # Kong counts by the clock minute, so start early in one and finish in it.
+  while [ "$(date +%-S)" -gt 10 ]; do sleep 1; done
+  minute=$(date +%M)
+  first=$(codes "$xff" 650); again=$(codes "$xff" 1); faked=$(codes "$other, $xff" 1); second=$(codes "$other" 1)
+  [ "$(date +%M)" = "$minute" ] || fail "the speed limit check ran past its minute"
+  [[ $first == *"429 x"* && $again == "429 x1 " ]] || fail "650 requests from one address were not limited: $first"
+  [ "$second" = "200 x1 " ] || fail "a second address shares the first one's limit: $second"
+  [ "$faked" = "429 x1 " ] || fail "a faked X-Forwarded-For escaped the limit: $faked"
+  pass "each address has its own limit, and a faked one is ignored ($first)"
 fi
 # Coolify adds its network, named after the project, to every service; scripts/coolify-up leaves only Kong and the
 # helper on it. From a container on that network (where the proxy sits), Kong answers and nothing behind it does.
