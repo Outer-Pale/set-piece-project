@@ -28,7 +28,7 @@ The relation and the type are already in the deployed model and in `services/sam
   - `sample` can't ask OpenFGA whether a link exists, because the chassis only makes checks for a person. It needs its own mark, such as a column, so that a second run changes nothing.
   - It runs with `sample`'s own secrets, once the version that links new examples is live. The migrate container can't run it: it has no client secret, so `trx.grant` refuses. `createExample` sets the mark too.
   - Built in 2.5 as `services/sample/src/link-tenants.ts`: `sample` runs it in the background at each start-up, so a deploy needs no extra step, and the mark is `examples.tenant_linked`.
-- **A check in `permissions`:** refuse any relationship whose user or object is `tenant:<id>` when the id isn't the caller's own tenant. `permissions` checks the object's type today and never the tenant. Without this, an item linked to the wrong organisation would let that organisation's admins transfer it, as far as the model goes. It is needed in both paths: the token's tenant in `writeRoute`, and the envelope's `tenantid` in `handleGrant`.
+- **A check in `permissions`:** refuse any relationship whose user or object is `tenant:<id>` when the id isn't the caller's own tenant. Before 2.5, `permissions` checked the object's type and never the tenant. Without this, an item linked to the wrong organisation would let that organisation's admins transfer it, as far as the model goes. It is needed in both paths: the token's tenant in `writeRoute`, and the envelope's `tenantid` in `handleGrant`.
 - **An example with no link** can't be transferred by anyone. Nothing else about it changes.
 
 ## What the chassis must change (for 3.1 and 3.2)

@@ -53,8 +53,13 @@ const loopLogger = {
 };
 startEvents({ service: "sample", db, lifecycle, subscriptions, logger: loopLogger, reportLogger: logger });
 await app.listen({ port: 8080, host: "0.0.0.0" });
-// Examples an older release made get their organisation link in the background; when that fails, the next start-up carries on.
-linkTenants(db, started.platformIndex()?.tenants ?? []).then(
-  (linked) => logger.info({ event: "sample.tenant_links", linked }, `linked ${linked} examples to their organisation`),
-  (error: unknown) => logger.error({ event: "sample.tenant_links_failed", err: error }, "linking examples to their organisation stopped"),
-);
+// Examples an older release made get their organisation link in the background, tried again each minute until all have it.
+const link = (): Promise<void> =>
+  linkTenants(db, started.platformIndex()?.tenants ?? []).then(
+    (linked) => logger.info({ event: "sample.tenant_links", linked }, `linked ${linked} examples to their organisation`),
+    (error: unknown) => {
+      logger.error({ event: "sample.tenant_links_failed", err: error }, "linking examples to their organisation stopped; trying again in a minute");
+      setTimeout(() => void link(), 60_000).unref();
+    },
+  );
+void link();

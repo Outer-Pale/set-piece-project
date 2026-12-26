@@ -48,7 +48,7 @@ describe("resilience: the Phase 6 alerts fire and clear", () => {
     expect(await within(CLEAR_MS, async () => (await quiet("Breaker open")) && (await quiet("Consumer lag"))), "both quiet before").toBe(true);
     mustCompose(["stop", "permissions"]);
     try {
-      // Each create sends its grant straight to permissions (the breaker's target) and as a command on cmd.permissions,
+      // Each create sends its two grants straight to permissions (the breaker's target) and as commands on cmd.permissions,
       // which permissions' consumer is not reading now: 120 creates open the breaker (S-1: 20 calls) and leave lag over 100.
       for (let i = 0; i < 120; i += 1) {
         const r = await s.create(anne, `alert-${i}`);

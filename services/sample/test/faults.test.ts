@@ -76,7 +76,7 @@ describe("faults against a database", () => {
   let rig: AuthzRig;
   let app: Awaited<ReturnType<typeof http>>;
   let keys = 0;
-  // sample's outbox without the owner grants: every create also writes a permissions.grant.v1 command (template v5).
+  // sample's outbox without the grants: every create also writes two permissions.grant.v1 commands, the owner and the organisation link.
   const outbox = async () => (await readOutbox(pg, "sample")).filter((r) => r.topic !== "cmd.permissions");
 
   const create = async (name: string) => {
