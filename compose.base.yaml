@@ -338,6 +338,8 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3 # quay.io/keycloak/keycloak:26.8.2
+    labels:
+      setpiece.config-hash: ${KEYCLOAK_HASH:?use scripts/compose}  # recreated when its theme changes: Keycloak caches it
     logging: *fluent
     networks: [idp, mail]
     # Keycloak only takes a config file whose name ends in .conf.
@@ -356,8 +358,13 @@ services:
       KC_HOSTNAME: ${PUBLIC_URL:-https://localhost}
       # Plan 03-13 (D-13): POSTGRES_RESERVED.keycloak; Keycloak's default of 100 would take every connection.
       KC_DB_POOL_MAX_SIZE: "20"
+      # Who to ask for help, in the operator's words, at the foot of every sign-in page. Public. Empty: no line.
+      SUPPORT_CONTACT: ${SUPPORT_CONTACT:-}
       KC_VAULT: file
       KC_VAULT_DIR: /run/secrets/vault
+    volumes:
+      # The sign-in pages' and emails' words and colours (plan 1.10); the realm names it as its theme.
+      - ./keycloak/theme:/opt/keycloak/themes/setpiece:ro
     depends_on:
       postgres:
         condition: service_healthy

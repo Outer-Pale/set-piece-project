@@ -14,6 +14,7 @@ POSTGRES_HASH pg/pg_hba.conf
 PG_INIT_HASH pg
 KAFKA_HASH kafka
 CONNECT_HASH connect
+KEYCLOAK_HASH keycloak/theme
 KEYCLOAK_INIT_HASH keycloak
 KEYCLOAK_INIT_CHECK_HASH keycloak/init deploy/tenants.yaml
 OTEL_COLLECTOR_HASH otel/collector.yaml

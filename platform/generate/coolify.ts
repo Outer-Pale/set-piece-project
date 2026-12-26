@@ -125,6 +125,7 @@ export function buildCoolify(baseYaml: string, servicesYaml: string, pins: Recor
     environment: {
       ORIGIN: '${ALPHA_WEB_ORIGIN:?}',
       PUBLIC_URL: '${PUBLIC_URL:?}',
+      SUPPORT_CONTACT: '${SUPPORT_CONTACT:-}', // the same contact as on Keycloak's pages, in the app's error messages
       // Coolify's network, set by scripts/coolify-up: the helper takes the browser's address only from its proxy.
       TRUSTED_PROXIES: '${ALPHA_TRUSTED_PROXIES:-}',
       NODE_EXTRA_CA_CERTS: '/run/secrets/chassis/kong_tls.crt',

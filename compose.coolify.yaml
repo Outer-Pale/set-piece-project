@@ -435,8 +435,11 @@ services:
       JAVA_OPTS_KC_HEAP: -Xms256m -Xmx768m
       KC_HOSTNAME: ${PUBLIC_URL:?}
       KC_DB_POOL_MAX_SIZE: "20"
+      SUPPORT_CONTACT: ${SUPPORT_CONTACT:-}
       KC_VAULT: file
       KC_VAULT_DIR: /run/secrets/vault
+    volumes:
+      - ./keycloak/theme:/opt/keycloak/themes/setpiece:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -1262,6 +1265,7 @@ services:
     environment:
       ORIGIN: ${ALPHA_WEB_ORIGIN:?}
       PUBLIC_URL: ${PUBLIC_URL:?}
+      SUPPORT_CONTACT: ${SUPPORT_CONTACT:-}
       TRUSTED_PROXIES: ${ALPHA_TRUSTED_PROXIES:-}
       NODE_EXTRA_CA_CERTS: /run/secrets/chassis/kong_tls.crt
     secrets:

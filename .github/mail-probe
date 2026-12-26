@@ -26,7 +26,10 @@ case ${1:-} in
     printf 'setpiece:%s\n' "$(cat mail-probe/password)" > mail-probe/auth
     chmod 0644 mail-probe/*
     grep -q '^  keycloak:$' "$2" || fail "$2 has no keycloak service"
-    sed -i '/^  keycloak:$/a\    volumes: ["./mail-probe/mailbox.pem:/opt/keycloak/conf/truststores/mailbox.pem:ro"]' "$2"
+    # Added to the list that mounts Keycloak's theme, whose line it follows.
+    mount=./mail-probe/mailbox.pem:/opt/keycloak/conf/truststores/mailbox.pem:ro
+    sed -i "\\#^      - ./keycloak/theme:/opt/keycloak/themes/#a\\      - $mount" "$2"
+    grep -qF -- "- $mount" "$2" || fail "$2 has no keycloak theme mount to add the certificate beside"
     grep -q '^      - lgtm-data:/data$' "$2" || fail "$2 has no otel-lgtm data volume"
     sed -i '/^      - lgtm-data:\/data$/a\      - ./mail-probe/mailbox.pem:/etc/pki/tls/certs/mailbox.pem:ro' "$2"
     docker run -d --name mail-probe -p "$ip:465:1025" -p 127.0.0.1:8025:8025 -v "$PWD/mail-probe:/probe:ro" "$MAILPIT" \
