@@ -47,6 +47,8 @@ jobs:
             -e KC_BOOTSTRAP_ADMIN_USERNAME=admin \
             -e KC_BOOTSTRAP_ADMIN_PASSWORD="$(cat "$SECRETS/keycloak-admin-password")" \
             -e KC_HOSTNAME="$KEYCLOAK_URL" \
+            -e SUPPORT_CONTACT='Sam <b>Lee</b> (sam@example.com)' \
+            -v "$PWD/keycloak/theme:/opt/keycloak/themes/setpiece:ro" \
             "$KEYCLOAK_IMAGE" start-dev
           for _ in $(seq 1 90); do
             curl -fsS "$KEYCLOAK_URL/realms/master/.well-known/openid-configuration" >/dev/null 2>&1 && exit 0
@@ -86,6 +88,9 @@ jobs:
         run: |
           bash keycloak/init/code-flow-check.sh "$KEYCLOAK_URL/realms/setpiece" http://localhost:4000 \
             test-dev "$SECRETS/keycloak-test-password" "$SECRETS/keycloak-alpha-web-secret" "Alice Example"
+
+      - name: The sign-in and error pages carry Setpiece's theme and the operator's contact (plan 1.10)
+        run: bash keycloak/init/sign-in-pages-check.sh "$KEYCLOAK_URL" http://localhost:4000
 
       - name: The realm locks out repeated wrong passwords, and admin-cli refuses the password grant (skeleton review M2)
         run: |

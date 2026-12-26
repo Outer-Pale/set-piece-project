@@ -46,6 +46,10 @@ describe('REQ-5.2 realm.json', () => {
     expect(realm.bruteForceProtected).toBe(true);
     expect(realm.passwordPolicy).toBe('length(12) and notUsername');
   });
+
+  it("links Keycloak's error pages back to the app (plan 1.10)", () => {
+    expect(realm.clients.find((c: any) => c.clientId === 'setpiece-alpha-web').baseUrl).toBe('$(env:ALPHA_WEB_ORIGIN)/');
+  });
 });
 
 describe('REQ-5.2 realm.test.json', () => {

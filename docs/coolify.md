@@ -35,6 +35,7 @@ The `coolify` workflow runs it as Coolify does on every change: `scripts/coolify
    | `ALPHA_WEB_ORIGIN` | `https://alpha.example.com`: the alpha's origin and its sign-in redirect |
    | `IMAGE_EDGE_AUTH`, `IMAGE_PERMISSIONS`, `IMAGE_SAMPLE`, `IMAGE_SAMPLE_SINK` | optional: the images to run. They default to `deploy/coolify-images.env`. To deploy a signed release, set them from its `release.json` |
    | `ALPHA_IMAGE_TAG` | optional: `main` by default, or `sha-<commit>` |
+   | `SUPPORT_CONTACT` | optional: who people should ask for help, such as `Sam Lee (sam@example.com)`. It shows as typed on every sign-in page and in the alpha's error messages. Anyone who can open the sign-in page can read it, so give only a contact you are happy to make public. Without it, no contact shows |
 
 6. Deploy. The first deploy takes about five minutes.
 
