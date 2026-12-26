@@ -61,6 +61,8 @@ secrets:
     file: ./secrets/keycloak_test_user_password
   keycloak_alpha_web_secret:
     file: ./secrets/keycloak_alpha_web_secret
+  keycloak_people_secret:
+    file: ./secrets/keycloak_people_secret
   smtp_password:
     file: ./secrets/smtp_password
   grafana_admin_password:
@@ -414,6 +416,8 @@ services:
         target: keycloak-test-password
       - source: keycloak_alpha_web_secret
         target: keycloak-alpha-web-secret
+      - source: keycloak_people_secret
+        target: keycloak-people-secret
     depends_on:
       keycloak:
         condition: service_healthy

@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+# The people service's own Keycloak login (plan 2.2, ADR 0014's note of 25 Dec 2026) can read who is in an
+# organization and change nothing. Runs against a Keycloak that holds keycloak/realm.test.json. Each assertion
+# prints PASS or FAIL by name; any FAIL makes the exit status non-zero. No token or password is printed.
+#
+# Usage: people-login-check.sh <keycloak-url> <people-secret-file> <admin-password-file>
+# Env:   TENANTS_FILE (default deploy/tenants.yaml): its first tenant is the organization that is read.
+set -euo pipefail
+
+url=${1:?usage: people-login-check.sh <keycloak-url> <people-secret-file> <admin-password-file>}
+secret=${2:?}
+pwfile=${3:?}
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+tenants=${TENANTS_FILE:-$here/../../deploy/tenants.yaml}
+client=setpiece-people
+token_url=$url/realms/setpiece/protocol/openid-connect/token
+api=$url/admin/realms/setpiece
+tenant=$(awk '/^[[:space:]]*id:/ { sub(/^[^:]*:[[:space:]]*/, ""); print; exit }' "$tenants")
+answer=$(mktemp)
+trap 'rm -f "$answer"' EXIT
+
+failed=0
+report() { # name, 0 when it held, what was seen
+  if [ "$2" = 0 ]; then echo "PASS $1"; else echo "FAIL $1: $3" >&2; failed=1; fi
+}
+call() { # token, method, path, JSON body when there is one -> the status; the answer goes to $answer
+  curl -sS -o "$answer" -w '%{http_code}' -X "$2" -H "Authorization: Bearer $1" \
+    ${4:+-H 'Content-Type: application/json' -d "$4"} "$api$3"
+}
+reads() { # name, path, jq expression the answer must meet
+  local status held=1
+  status=$(call "$people" GET "$2")
+  if [ "$status" = 200 ] && jq -e --arg t "$tenant" "$3" "$answer" >/dev/null 2>&1; then held=0; fi
+  report "$1" "$held" "HTTP $status $(head -c 300 "$answer")"
+}
+refused() { # name, method, path, body
+  local status held=0
+  status=$(call "$people" "$2" "$3" "${4:-}")
+  [ "$status" = 403 ] || held=1
+  report "$1 is refused" "$held" "HTTP $status, expected 403"
+}
+grant() { # curl options -> the token endpoint's status, answer in $answer
+  curl -sS -o "$answer" -w '%{http_code}' "$@" "$token_url"
+}
+
+status=$(grant -d grant_type=client_credentials -d "client_id=$client" --data-urlencode "client_secret@$secret")
+[ "$status" = 200 ] || { echo "FAIL the login gets a token: HTTP $status $(cat "$answer")" >&2; exit 1; }
+people=$(jq -er .access_token "$answer")
+echo "PASS the login gets a token"
+
+admin=$(curl -fsS --data-urlencode "password@$pwfile" -d username=admin -d grant_type=password -d client_id=admin-cli \
+  "$url/realms/master/protocol/openid-connect/token" | jq -er .access_token)
+
+# What the people service needs.
+reads "finds the organization by its tenant id" "/organizations?q=tenant_id:$tenant" 'length == 1'
+org=$(jq -r '.[0].id // "none"' "$answer")
+# shellcheck disable=SC2016 # $t is jq's
+reads "reads that organization's tenant id" "/organizations/$org" '.attributes.tenant_id == [$t]'
+# Without view-users Keycloak answers 200 with an empty list, so the check names the people it expects.
+reads "lists the members, with id, name, email and whether they are active" "/organizations/$org/members" \
+  'map(select(.id and .firstName and .lastName and .email and .enabled) | .username) | index("test-dev") != null and index("test-dev-2") != null'
+bob=$(jq -r '.[]? | select(.username == "test-dev-2").id' "$answer")
+bob=${bob:-none}
+reads "finds a member by part of a name" "/organizations/$org/members?search=bob" 'map(.username) == ["test-dev-2"]'
+reads "reads one member by id" "/organizations/$org/members/$bob" '.username == "test-dev-2"'
+call "$admin" GET "/users?username=test-no-org&exact=true" >/dev/null
+outsider=$(jq -er '.[0].id' "$answer")
+status=$(call "$people" GET "/organizations/$org/members/$outsider")
+report "a person outside the organization is not a member" "$([ "$status" = 404 ] && echo 0 || echo 1)" "HTTP $status, expected 404"
+
+# Every change it could be asked to make. The bodies are ones an admin may send, so only the login's rights can refuse them.
+call "$admin" GET "/users/$bob" >/dev/null
+before=$(jq -cS . "$answer")
+rename=$(jq -c '.firstName = "Changed"' <<<"$before")
+refused "renaming a person" PUT "/users/$bob" "$rename"
+refused "turning a person's account off" PUT "/users/$bob" "$(jq -c '.enabled = false' <<<"$before")"
+refused "setting a password" PUT "/users/$bob/reset-password" '{"type":"password","value":"a-long-new-password","temporary":false}'
+refused "sending a person an email" PUT "/users/$bob/execute-actions-email" '["UPDATE_PASSWORD"]'
+refused "signing a person out" POST "/users/$bob/logout"
+refused "deleting a person" DELETE "/users/$bob"
+refused "creating a person" POST /users '{"username":"people-login-check","enabled":true}'
+refused "adding a member" POST "/organizations/$org/members" "\"$outsider\""
+refused "removing a member" DELETE "/organizations/$org/members/$bob"
+refused "inviting a person" POST "/organizations/$org/members/invite-existing-user"
+refused "changing the organization" PUT "/organizations/$org" '{"name":"Changed","alias":"dev"}'
+refused "changing the realm" PUT "" '{"realm":"setpiece","bruteForceProtected":false}'
+
+# What it has no reason to read.
+refused "reading the clients and their secrets" GET /clients
+refused "reading the sign-in events" GET /events
+status=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $people" "$url/admin/realms/master/users")
+report "reading the master realm is refused" "$([ "$status" = 401 ] || [ "$status" = 403 ]; echo $?)" "HTTP $status, expected 401 or 403"
+
+call "$admin" GET "/users/$bob" >/dev/null
+report "the person is unchanged" "$([ "$(jq -cS . "$answer")" = "$before" ]; echo $?)" "$(jq -c . "$answer")"
+# The control: the same change from an admin goes through, so the refusals above are about the login and not the request.
+status=$(call "$admin" PUT "/users/$bob" "$rename")
+report "an admin can make the same change" "$([ "$status" = 204 ]; echo $?)" "HTTP $status, expected 204"
+call "$admin" PUT "/users/$bob" "$before" >/dev/null
+
+# The login is for the people service alone: no person signs in with it, and the edge does not take its token.
+# (edge-auth wants setpiece-edge in `aud`.)
+payload=$(cut -d. -f2 <<<"$people" | tr '_-' '/+')
+while [ $((${#payload} % 4)) -ne 0 ]; do payload="$payload="; done
+base64 -d <<<"$payload" >"$answer"
+report "its token does not name the edge" \
+  "$(jq -e '(.aud // []) | if type == "array" then . else [.] end | index("setpiece-edge") == null' "$answer" >/dev/null; echo $?)" "$(jq -c .aud "$answer")"
+status=$(grant -d grant_type=client_credentials -d "client_id=$client" -d client_secret=wrong)
+report "a wrong secret is refused" "$([ "$status" = 401 ]; echo $?)" "HTTP $status, expected 401"
+status=$(grant -d grant_type=password -d "client_id=$client" --data-urlencode "client_secret@$secret" -d username=test-dev -d password=x)
+report "it takes no person's password" "$([ "$status" = 400 ] && jq -e '.error == "unauthorized_client"' "$answer" >/dev/null; echo $?)" "HTTP $status $(cat "$answer")"
+
+exit "$failed"

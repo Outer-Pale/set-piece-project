@@ -193,6 +193,22 @@
       "webOrigins": [
         "$(env:ALPHA_WEB_ORIGIN)"
       ]
+    },
+    {
+      "clientAuthenticatorType": "client-secret",
+      "clientId": "setpiece-people",
+      "defaultClientScopes": [
+        "basic",
+        "kc-admin-api"
+      ],
+      "directAccessGrantsEnabled": false,
+      "enabled": true,
+      "name": "setpiece-people",
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "$(file:UTF-8:/run/secrets/keycloak-people-secret)",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false
     }
   ],
   "defaultSignatureAlgorithm": "RS256",
@@ -227,5 +243,18 @@
     "timeout": "3000",
     "user": "$(env:SMTP_USER:-)",
     "writeTimeout": "3000"
-  }
+  },
+  "users": [
+    {
+      "clientRoles": {
+        "realm-management": [
+          "view-organizations",
+          "view-users"
+        ]
+      },
+      "enabled": true,
+      "serviceAccountClientId": "setpiece-people",
+      "username": "service-account-setpiece-people"
+    }
+  ]
 }
