@@ -86,8 +86,9 @@ export function buildCoolify(baseYaml: string, servicesYaml: string, pins: Recor
 
   // Kong sits behind Coolify's proxy, which ends TLS for the platform's domain and forwards plain HTTP to 8000.
   // 8443 stays for calls inside the stack (the alpha helper's /api forward and token calls). Kong is not published,
-  // so only containers reach it, and it takes the client address from X-Forwarded-For only from the resource's
-  // Coolify network, where scripts/coolify-up leaves just the proxy, Kong and the helper (KONG_TRUSTED_IPS).
+  // so only containers reach it, and it takes the client address from X-Forwarded-For only from two networks
+  // (KONG_TRUSTED_IPS): the resource's Coolify network, where scripts/coolify-up leaves just the proxy, Kong and the
+  // helper, and edge, which only Kong and the helper join. Its speed limits are per client address.
   const kong = services.kong!;
   delete kong.ports;
   kong.environment = {
@@ -125,6 +126,8 @@ export function buildCoolify(baseYaml: string, servicesYaml: string, pins: Recor
       ORIGIN: '${ALPHA_WEB_ORIGIN:?}',
       PUBLIC_URL: '${PUBLIC_URL:?}',
       SUPPORT_CONTACT: '${SUPPORT_CONTACT:-}', // the same contact as on Keycloak's pages, in the app's error messages
+      // Coolify's network, set by scripts/coolify-up: the helper takes the browser's address only from its proxy.
+      TRUSTED_PROXIES: '${ALPHA_TRUSTED_PROXIES:-}',
       NODE_EXTRA_CA_CERTS: '/run/secrets/chassis/kong_tls.crt',
     },
     secrets: [

@@ -795,6 +795,7 @@ The Collector sends to one `grafana/otel-lgtm` container. Services speak only OT
 | `services` | Kong, `edge-auth`, every chassis service and its `<svc>-migrate`, OpenFGA, Postgres, Kafka, the OTLP Collector, `pg-init`, `pg-init-services`, `openfga-migrate`, `fga-init` |
 | `data` | **Only** Postgres, Kafka, Kafka Connect, each `<svc>-connector` and `kafka-init`. No container built from a service image joins it (R4-5, critical in round 4) |
 | `ops` | The OTel Collector, the host-metrics Collector, Kong's status listener, and otel-lgtm. Grafana is published only on `127.0.0.1` on the host, is reached by an SSH tunnel, and has anonymous login off. Services cannot reach Grafana or its stores (R4 design M-1) |
+| `mail` | Keycloak only: its way out to send email, because `idp` has no route off the host (added 25 Dec 2026, people and access release 1) |
 
 - Kafka Connect's REST API is unauthenticated, and it resolves secret files. So Connect sits on `data` only, and no service can reach it.
 - `edge-auth` fetches the JWKS from `http://keycloak:8080/realms/<realm>/protocol/openid-connect/certs`. It checks `iss` against the public issuer URL (`KC_HOSTNAME`), not the internal one (R2-D1, critical in round 2).

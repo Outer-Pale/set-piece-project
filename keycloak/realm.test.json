@@ -355,6 +355,16 @@
   "organizationsEnabled": true,
   "passwordPolicy": "length(12) and notUsername",
   "realm": "setpiece",
+  "smtpServer": {
+    "auth": "$(env:SMTP_AUTH:-false)",
+    "from": "$(env:SMTP_FROM:-setpiece@localhost)",
+    "host": "$(env:SMTP_HOST:-)",
+    "password": "${vault.smtp-password}",
+    "port": "$(env:SMTP_PORT:-465)",
+    "ssl": "$(env:SMTP_SSL:-false)",
+    "starttls": "$(env:SMTP_STARTTLS:-false)",
+    "user": "$(env:SMTP_USER:-)"
+  },
   "users": [
     {
       "credentials": [

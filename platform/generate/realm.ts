@@ -14,6 +14,19 @@ export const ACCESS_TOKEN_ALG = 'RS256';
  * design names its callback (ADR 0024, still open). */
 export const PUBLIC_URL_SUBSTITUTION = '$(env:PUBLIC_URL)';
 
+/** Outgoing email, from keycloak-init's SMTP_ variables (keycloak/init/import.sh works out the last three). The defaults
+ * are "no email", for an import that sets none. The password stays out of the realm: Keycloak reads it from its file vault. */
+export const SMTP_SERVER = {
+  host: '$(env:SMTP_HOST:-)',
+  port: '$(env:SMTP_PORT:-465)',
+  from: '$(env:SMTP_FROM:-setpiece@localhost)', // Keycloak refuses an empty one, even with no host,
+  user: '$(env:SMTP_USER:-)',
+  password: '${vault.smtp-password}',
+  ssl: '$(env:SMTP_SSL:-false)',
+  starttls: '$(env:SMTP_STARTTLS:-false)',
+  auth: '$(env:SMTP_AUTH:-false)',
+};
+
 /**
  * The deploy realm (design-checkpoint 4.6 "Keycloak realm as code", five settings):
  * 1 audience mapper (edge client in aud), 2 organization as a default client scope,
@@ -130,6 +143,7 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
     passwordPolicy: 'length(12) and notUsername',
     loginTheme: THEME_NAME,
     emailTheme: THEME_NAME,
+    smtpServer: SMTP_SERVER,
     clientScopes: [basicScope, edgeScope, organizationScope],
     clients: [edgeClient, { clientId: 'admin-cli', publicClient: true, directAccessGrantsEnabled: false }, alphaWebClient(edgeClient)],
     organizations: tenants.tenants.map((t) => ({

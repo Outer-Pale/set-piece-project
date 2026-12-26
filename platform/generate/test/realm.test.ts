@@ -50,6 +50,10 @@ describe('REQ-5.2 realm.json', () => {
   it("links Keycloak's error pages back to the app (plan 1.10)", () => {
     expect(realm.clients.find((c: any) => c.clientId === 'setpiece-alpha-web').baseUrl).toBe('$(env:ALPHA_WEB_ORIGIN)/');
   });
+
+  it("names the email password from Keycloak's vault, never the password or a substitution that would store it", () => {
+    expect(realm.smtpServer.password).toBe('${vault.smtp-password}');
+  });
 });
 
 describe('REQ-5.2 realm.test.json', () => {
@@ -124,7 +128,7 @@ describe('REQ-5.2 realm.test.json', () => {
         }
       };
       walk(r);
-      for (const x of values) expect(String(x)).toMatch(/^\$\((file|env):/);
+      for (const x of values) expect(String(x)).toMatch(/^\$(\((file|env):|\{vault\.)/);
     }
     expect(JSON.stringify(testRealm)).toContain('$(file:UTF-8:/run/secrets/');
   });

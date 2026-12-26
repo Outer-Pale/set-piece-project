@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# The coolify workflow's check that Keycloak sends email, in a throwaway checkout.
+#   .github/mail-probe start <compose file>    starts a mailbox outside the stack, on the Docker host's own address, that
+#                                              takes TLS and one password only; makes Keycloak trust its certificate;
+#                                              writes the password to mail-probe/password for scripts/secret-set
+#   .github/mail-probe env                     the SMTP_ settings that reach it, for .env
+#   .github/mail-probe check <project>         Keycloak emails a new person, and is alone on the outgoing network
+#   .github/mail-probe stop
+set -Eeuo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+MAILPIT=axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721 # axllent/mailpit:v1.35.1
+host() { docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' bridge; }
+fail() { echo "FAIL $*" >&2; exit 1; }
+
+case ${1:-} in
+  start)
+    ip=$(host)
+    mkdir -p mail-probe
+    openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=mailbox -addext "subjectAltName=IP:$ip" \
+      -keyout mail-probe/mailbox.key -out mail-probe/mailbox.pem 2> /dev/null
+    openssl rand -hex 24 > mail-probe/password
+    printf 'setpiece:%s\n' "$(cat mail-probe/password)" > mail-probe/auth
+    chmod 0644 mail-probe/*
+    grep -q '^  keycloak:$' "$2" || fail "$2 has no keycloak service"
+    # Added to the list that mounts Keycloak's theme, whose line it follows.
+    mount=./mail-probe/mailbox.pem:/opt/keycloak/conf/truststores/mailbox.pem:ro
+    sed -i "\\#^      - ./keycloak/theme:/opt/keycloak/themes/#a\\      - $mount" "$2"
+    grep -qF -- "- $mount" "$2" || fail "$2 has no keycloak theme mount to add the certificate beside"
+    docker run -d --name mail-probe -p "$ip:465:1025" -p 127.0.0.1:8025:8025 -v "$PWD/mail-probe:/probe:ro" "$MAILPIT" \
+      --smtp-tls-cert /probe/mailbox.pem --smtp-tls-key /probe/mailbox.key --smtp-require-tls --smtp-auth-file /probe/auth > /dev/null
+    ;;
+  env)
+    printf '%s\n' "SMTP_HOST=$(host)" SMTP_USER=setpiece SMTP_FROM=setpiece@example.test
+    ;;
+  check)
+    p=$2
+    cid() { docker ps -aq --filter "label=com.docker.compose.project=$p" --filter "label=com.docker.compose.service=$1"; }
+    on=$(for id in $(docker ps -aq --filter "network=${p}_mail"); do docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$id"; done)
+    [ "$on" = keycloak ] || fail "on the outgoing network: ${on:-nothing}"
+    echo "PASS only Keycloak is on the outgoing network"
+
+    to=mail-probe-$RANDOM@example.test
+    realm=$(docker exec -i -e A="$(cat secrets/keycloak_admin_password)" -e TO="$to" "$(cid keycloak)" bash -s <<'SH'
+set -e
+k=/opt/keycloak/bin/kcadm.sh
+$k config credentials --server http://localhost:8080 --realm master --user admin --password "$A" > /dev/null 2>&1
+$k create users -r setpiece -s "username=$TO" -s "email=$TO" -s enabled=true -s firstName=Mail -s lastName=Probe > /dev/null 2>&1
+u=$($k get users -r setpiece -q "username=$TO" -q exact=true --fields id --format csv --noquotes)
+$k update "users/$u/execute-actions-email" -r setpiece -b '["UPDATE_PASSWORD"]' >&2
+$k get realms/setpiece --fields 'smtpServer(*)'
+SH
+    ) || fail "Keycloak did not send"
+    curl -fsS --retry 5 --retry-all-errors --noproxy '*' http://127.0.0.1:8025/api/v1/messages |
+      jq -e --arg to "$to" 'any(.messages[]; .To[0].Address == $to and .From.Address == "setpiece@example.test")' > /dev/null ||
+      fail "the mailbox has no message for $to"
+    echo "PASS the mailbox received Keycloak's email, over TLS and with the supplied password"
+    # shellcheck disable=SC2016
+    [[ $realm != *"$(cat mail-probe/password)"* && $realm == *'${vault.smtp-password}'* ]] || fail "the realm holds the password itself"
+    echo "PASS the realm names the password without holding it"
+    ;;
+  stop) docker rm -f mail-probe > /dev/null ;;
+  *) sed -n '2,9p' "$0" >&2; exit 2 ;;
+esac
