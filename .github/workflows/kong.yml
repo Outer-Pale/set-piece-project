@@ -48,3 +48,5 @@ jobs:
             "$KONG_IMAGE" /g/test/pre-strip.lua /g/lua/pre.lua
       - name: through the generated kong.yaml, a service receives no client identity or forwarded value (skeleton review M1)
         run: platform/generate/test/edge-echo/edge-echo.sh "$KONG_IMAGE"
+      - name: a password reset, which Kong sends to Keycloak itself, is passed on whole and answered after 4 s (plan 1.5)
+        run: node --test platform/generate/test/edge-echo/even-reset.mjs

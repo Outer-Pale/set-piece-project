@@ -3,7 +3,8 @@
 -- one, by up to the mail server's timeout. Every answer to that form is held until the same moment instead. A plugin
 -- can't wait once Kong has started to answer, so this makes the call to Keycloak itself.
 local ANSWER_AFTER_S = __ANSWER_AFTER_S__
-if kong.request.get_method() ~= "POST" or not string.find(kong.request.get_path(), "/reset-credentials", 1, true) then
+local RESET_PATH = "/realms/setpiece/login-actions/reset-credentials"
+if kong.request.get_method() ~= "POST" or not string.find(kong.request.get_path(), "reset-credentials", 1, true) then
   return
 end
 
@@ -15,6 +16,10 @@ local function refuse(status, code, title)
     .. '","title":"' .. title .. '","status":' .. status .. ',"code":"' .. code .. '","retryable":' .. tostring(status == 503)
     .. '}', { ["Content-Type"] = "application/problem+json" })
 end
+
+-- get_path() is decoded, so it can hold a line break that would write headers, or a second request, into the call below.
+-- Only the form's one path is called, by the constant; any other spelling of it is refused rather than let past the wait.
+if kong.request.get_path() ~= RESET_PATH then return refuse(404, "not-found", "Not Found") end
 
 -- The form is one short field. Kong can't read a body it had to write to disk, and answers nil.
 local body = kong.request.get_raw_body()
@@ -33,11 +38,12 @@ headers["x-forwarded-proto"] = ngx.var.upstream_x_forwarded_proto
 headers["x-forwarded-host"] = ngx.var.upstream_x_forwarded_host
 headers["x-forwarded-port"] = ngx.var.upstream_x_forwarded_port
 headers["x-forwarded-path"] = ngx.var.upstream_x_forwarded_path
+headers["x-forwarded-prefix"] = nil -- Kong sends one only where it strips a prefix; this route doesn't
 
 local httpc = require("resty.http").new()
 httpc:set_timeouts(5000, 5000, 60000)
 local query = kong.request.get_raw_query()
-local res, err = httpc:request_uri("http://keycloak:8080" .. kong.request.get_path()
+local res, err = httpc:request_uri("http://keycloak:8080" .. RESET_PATH
   .. (query ~= "" and "?" .. query or ""), { method = "POST", body = body, headers = headers })
 
 ngx.update_time()

@@ -12,8 +12,6 @@ createServer((req, res) => {
       if (!b.authorization) return res.writeHead(401, { 'content-type': 'application/problem+json' }).end('{"status":401,"instance":"/v1/authorize"}');
       return res.writeHead(200, { 'x-chassis-internal-token': 'INTERNAL', 'x-chassis-correlation-id': 'CORR', 'x-chassis-budget-ms': '15000' }).end();
     }
-    // Two cookies, as Keycloak sets: Kong's own call for a password reset must hand on both.
-    res.writeHead(200, { 'content-type': 'application/json', 'set-cookie': ['a=1', 'b=2'] });
-    res.end(JSON.stringify({ headers: req.headers, method: req.method, url: req.url, body }));
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ headers: req.headers }));
   });
 }).listen(8080);
