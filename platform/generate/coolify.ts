@@ -86,8 +86,9 @@ export function buildCoolify(baseYaml: string, servicesYaml: string, pins: Recor
 
   // Kong sits behind Coolify's proxy, which ends TLS for the platform's domain and forwards plain HTTP to 8000.
   // 8443 stays for calls inside the stack (the alpha helper's /api forward and token calls). Kong is not published,
-  // so only containers reach it, and it takes the client address from X-Forwarded-For only from the resource's
-  // Coolify network, where scripts/coolify-up leaves just the proxy, Kong and the helper (KONG_TRUSTED_IPS).
+  // so only containers reach it, and it takes the client address from X-Forwarded-For only from two networks
+  // (KONG_TRUSTED_IPS): the resource's Coolify network, where scripts/coolify-up leaves just the proxy, Kong and the
+  // helper, and edge, which only Kong and the helper join. Its speed limits are per client address.
   const kong = services.kong!;
   delete kong.ports;
   kong.environment = {
@@ -124,6 +125,8 @@ export function buildCoolify(baseYaml: string, servicesYaml: string, pins: Recor
     environment: {
       ORIGIN: '${ALPHA_WEB_ORIGIN:?}',
       PUBLIC_URL: '${PUBLIC_URL:?}',
+      // Coolify's network, set by scripts/coolify-up: the helper takes the browser's address only from its proxy.
+      TRUSTED_PROXIES: '${ALPHA_TRUSTED_PROXIES:-}',
       NODE_EXTRA_CA_CERTS: '/run/secrets/chassis/kong_tls.crt',
     },
     secrets: [
@@ -134,8 +137,32 @@ export function buildCoolify(baseYaml: string, servicesYaml: string, pins: Recor
     depends_on: { kong: { condition: 'service_healthy' } },
   };
 
+  // The nightly backup (docs/runbooks/backup-restore.md). It holds the most of any container, every database and the
+  // whole secrets/ folder, so it sits on a network of its own with a way out, which only Postgres and the Collector
+  // share. Root, with no capability, because secrets/ is root's on a Coolify server.
+  services.backup = {
+    image: services['fga-init']!.image,
+    restart: 'unless-stopped',
+    init: true,
+    user: '0',
+    entrypoint: ['/usr/local/bin/backup.sh'],
+    cap_drop: ['ALL'],
+    security_opt: ['no-new-privileges:true'],
+    networks: ['backup'],
+    environment: {
+      BACKUP_S3_ENDPOINT: '${BACKUP_S3_ENDPOINT:-}',
+      BACKUP_S3_BUCKET: '${BACKUP_S3_BUCKET:-}',
+      BACKUP_S3_REGION: '${BACKUP_S3_REGION:-us-east-1}',
+      BACKUP_AGE_RECIPIENT: '${BACKUP_AGE_RECIPIENT:-}',
+    },
+    volumes: ['./secrets:/secrets:ro'],
+    logging: keycloakCheck.logging,
+    depends_on: { postgres: { condition: 'service_healthy' }, 'pg-init': { condition: 'service_completed_successfully' } },
+  };
+  for (const name of ['postgres', 'otel-collector']) services[name]!.networks = [...(services[name]!.networks as string[]), 'backup'];
+
   // A deploy names its own addresses: no localhost defaults.
-  let out: Compose = { services, networks: base.networks, volumes: base.volumes, secrets: { ...(base.secrets as object), ...(generated.secrets as object) } };
+  let out: Compose = { services, networks: { ...(base.networks as object), backup: {} }, volumes: base.volumes, secrets: { ...(base.secrets as object), ...(generated.secrets as object) } };
   out = requireVar(out, 'PUBLIC_URL') as Compose;
   out = requireVar(out, 'ALPHA_WEB_ORIGIN') as Compose;
   return HEADER + stringify(out, { aliasDuplicateObjects: false, lineWidth: 0 });

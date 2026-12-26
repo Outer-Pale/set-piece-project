@@ -5,12 +5,13 @@
 #   1. setup writes secrets/ (write-once) and generated/;
 #   2. fga-init writes the OpenFGA store and model ids into generated/fga.env (it brings up Postgres and OpenFGA),
 #      which are exported here: Coolify drops an env_file that is not committed;
-#   3. every long-running service in platform/services.txt, and the alpha helper, up and healthy.
+#   3. every long-running service in platform/services.txt, the alpha helper and the nightly backup, up and healthy.
 # Each step creates its containers first, so isolate() can take Coolify's network from them before they start.
 # Coolify runs Compose with the resource's uuid as project name, which is also this directory's name, and adds its
 # own network of that name to every service, so the proxy can reach them. That network would join every container
-# across design-checkpoint §4.12's networks, so isolate() takes it from all but Kong and the helper, and Kong trusts
-# X-Forwarded-For only from it.
+# across design-checkpoint §4.12's networks, so isolate() takes it from all but Kong and the helper.
+# Kong limits speed per client address. The helper takes a browser's address from X-Forwarded-For only from Coolify's
+# network, where the proxy is; Kong takes it from there and from edge, where the helper calls it.
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -18,7 +19,8 @@ p=${COMPOSE_PROJECT_NAME:-$(basename "$PWD")}
 c=(docker compose -p "$p" -f compose.coolify.yaml)
 [ -f .env ] && c+=(--env-file .env)
 coolify_net=$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' "$p" 2>/dev/null || true)
-[ -z "$coolify_net" ] || export KONG_TRUSTED_IPS=$coolify_net
+# Always set, so a value from Coolify's own .env never counts.
+export ALPHA_TRUSTED_PROXIES=$coolify_net KONG_TRUSTED_IPS=${coolify_net:-127.0.0.1/32}
 
 # Takes Coolify's network from every created container but Kong and the helper. It runs on containers before they
 # start: taking it from a running one cuts its open connections (Keycloak's cluster hangs). A disconnect lasts across
@@ -46,9 +48,14 @@ set -a
 . generated/fga.env
 set +a
 mapfile -t names < <(grep -Fxf <("${c[@]}" config --services) <(grep -Ev '^[[:space:]]*(#|$)' platform/services.txt))
-"${c[@]}" up --no-start --no-recreate "${names[@]}" session
+if [ -n "$coolify_net" ]; then
+  # The helper's container first, alone, which makes the edge network: Kong's setting needs its subnet.
+  "${c[@]}" up --no-start --no-deps --no-recreate session
+  KONG_TRUSTED_IPS+=,$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' "${p}_edge")
+fi
+"${c[@]}" up --no-start --no-recreate "${names[@]}" session backup
 isolate
-"${c[@]}" up -d --no-recreate --wait --wait-timeout 600 "${names[@]}" session
+"${c[@]}" up -d --no-recreate --wait --wait-timeout 600 "${names[@]}" session backup
 
 # Any later up or run recreates a running container on every network its service names, so check none came back.
 # (Coolify's proxy is on the network too; it is not this project's.)

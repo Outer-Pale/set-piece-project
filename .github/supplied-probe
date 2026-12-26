@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The stack and coolify workflows' check of a secret the operator supplies (OP-468), in a throwaway checkout.
 #   .github/supplied-probe add <compose file>                    adds a supplied secret and the one container that mounts it
-#   .github/supplied-probe check <project> <value> [<log>...]    that container reads the value; no other container, log
-#                                                                or committed file has it
+#   .github/supplied-probe check <project> <value> [<log>...]    that container reads the value; no other container (but
+#                                                                `backup`, which copies all of secrets/), log or
+#                                                                committed file has it
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
@@ -27,7 +28,7 @@ n=0
 for id in $(docker ps -aq --filter "label=com.docker.compose.project=$p"); do
   name=$(docker inspect -f '{{.Name}}' "$id")
   # A mount of the file, or of any folder above it.
-  if [ "$id" != "$probe" ]; then
+  if [ "$id" != "$probe" ] && [ "$(docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$id")" != backup ]; then
     while read -r src; do
       case $file/ in "${src%/}"/*) fail "$name mounts $src, which holds the secret" ;; esac
     done < <(docker inspect -f '{{range .Mounts}}{{if eq .Type "bind"}}{{println .Source}}{{end}}{{end}}' "$id" | grep .)
@@ -39,7 +40,7 @@ for id in $(docker ps -aq --filter "label=com.docker.compose.project=$p"); do
   fi
   n=$((n + 1))
 done
-echo "PASS none of the other $((n - 1)) containers mounts it"
+echo "PASS none of the other $((n - 1)) containers mounts it, but backup where there is one"
 [ -n "$value" ] || exit 0
 for log in "$@"; do ! grep -qF -- "$value" "$log" || fail "the value is in $log"; done
 ! grep -rlF --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=secrets -- "$value" . || fail "the value is in a file outside secrets/"

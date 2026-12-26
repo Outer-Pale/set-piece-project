@@ -268,3 +268,31 @@ groups:
           summary: "The Collector has reported no {{ $labels.input }} for 2 minutes"
           description: "Postgres or Kafka is down, or the Collector cannot reach it, so the alerts that read this input cannot fire."
           runbook_url: https://github.com/Outer-Pale/set-piece-project/blob/main/docs/process/alerts.md#monitoring-input-missing
+      - uid: setpiece-backup
+        title: Backup failed or missing
+        condition: B
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        data:
+          - refId: A
+            datasourceUid: prometheus
+            relativeTimeRange: { from: 300, to: 0 }
+            model:
+              refId: A
+              instant: true
+              # The last attempt failed, or the newest backup is over 26 hours old. The 30-day look-back keeps the age
+              # when the backup container itself is gone. A stack with no backup set up reports neither.
+              expr: max(setpiece_backup_failed) > 0 or time() - max(max_over_time(setpiece_backup_last_success_seconds[30d])) > 93600
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        annotations:
+          summary: "The nightly backup failed, or the newest one is over 26 hours old"
+          description: "If the server were lost now, everything since the last good backup would be lost with it."
+          runbook_url: https://github.com/Outer-Pale/set-piece-project/blob/main/docs/process/alerts.md#backup-failed-or-missing

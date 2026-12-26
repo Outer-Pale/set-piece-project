@@ -18,12 +18,13 @@ const text = buildCoolify(read('compose.base.yaml'), read('compose.services.yaml
 const doc = parse(text) as { name?: string; services: Record<string, Svc>; secrets: Record<string, { file: string }> };
 
 describe('compose.coolify.yaml (OP-465)', () => {
-  it('has every base and generated service, plus setup and the alpha helper', () => {
+  it('has every base and generated service, plus setup, the alpha helper and the backup', () => {
     const want = [
       ...Object.keys((parse(read('compose.base.yaml')) as { services: object }).services),
       ...Object.keys((parse(read('compose.services.yaml')) as { services: object }).services),
       'setup',
       'session',
+      'backup',
     ];
     expect(Object.keys(doc.services).sort()).toEqual([...new Set(want)].sort());
   });
@@ -67,10 +68,24 @@ describe('compose.coolify.yaml (OP-465)', () => {
   it('runs the alpha helper on the edge network with its client secret and Kong certificate', () => {
     const s = doc.services.session!;
     expect(s.networks).toEqual(['edge']);
+    expect(s.environment!.TRUSTED_PROXIES).toBe('${ALPHA_TRUSTED_PROXIES:-}');
     expect(s.secrets).toEqual([
       { source: 'keycloak_alpha_web_secret', target: '/run/secrets/chassis/keycloak_alpha_web_secret' },
       { source: 'kong_tls.crt', target: '/run/secrets/chassis/kong_tls.crt' },
     ]);
+  });
+
+  it('keeps the backup, which reads every secret, on a network only Postgres and the Collector share', () => {
+    const b = doc.services.backup!;
+    expect(b.image).toBe(`\${IMAGE_INIT:-${pins.IMAGE_INIT}}`);
+    expect(b.volumes).toEqual(['./secrets:/secrets:ro']);
+    expect(b.cap_drop).toEqual(['ALL']);
+    expect(Object.entries(doc.services).filter(([, s]) => (s.networks as string[] | undefined)?.includes('backup')).map(([n]) => n).sort()).toEqual(['backup', 'otel-collector', 'postgres']);
+  });
+
+  it("keeps edge to Kong and the helper: Kong believes a client address from any container on it", () => {
+    const on = Object.entries(doc.services).filter(([, s]) => Object.keys(s.networks ?? {}).includes('edge') || (Array.isArray(s.networks) && s.networks.includes('edge')));
+    expect(on.map(([name]) => name).sort()).toEqual(['kong', 'session']);
   });
 
   it('has no env_file, which Coolify drops unless committed: the OpenFGA ids come in as variables', () => {

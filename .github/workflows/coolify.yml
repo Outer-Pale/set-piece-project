@@ -12,16 +12,19 @@ on:
       - deploy/**
       - scripts/coolify-up
       - scripts/coolify-check
+      - scripts/backup-restore
       - scripts/secrets-init
       - scripts/secret-set
       - scripts/*-secrets.mjs
       - .github/coolify-sim.py
       - .github/supplied-probe
+      - .github/backup-drill
+      - pg/**
+      - grafana/**
       - .github/mail-probe
       - platform/**
       - kong/**
       - keycloak/**
-      - grafana/**
       - .github/workflows/coolify.yml
   push:
     branches: [main]
@@ -41,7 +44,7 @@ env:
 jobs:
   coolify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     # No registry login: a Coolify server pulls every image anonymously.
     permissions:
       contents: read
@@ -49,6 +52,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
+      # A change to the init image is tested here before its pin can move (init-image.yml publishes it from main).
+      - name: The init image, from this checkout when the change touches it
+        run: |
+          git diff --quiet HEAD^1 HEAD -- platform/images/init/Dockerfile 'platform/images/init/*.sh' && exit 0
+          docker build -t setpiece-init:checkout platform/images/init
+          echo "INIT=setpiece-init:checkout" >> "$GITHUB_ENV"
       # Coolify names the project after the resource's uuid, which is also its directory's name.
       - name: The resource's directory, as Coolify lays it out
         run: |
@@ -57,7 +67,9 @@ jobs:
           git ls-files -z | xargs -0 cp --parents -t "$dir"
           # The keys Coolify itself writes for the file's variables, so the shell's exports must win over them.
           printf '%s\n' PUBLIC_URL=https://auth.example.test ALPHA_WEB_ORIGIN=https://alpha.example.test \
-            KONG_TRUSTED_IPS=127.0.0.1/32 AUTHZ__STORE_ID= AUTHZ__MODEL_ID= > "$dir/.env"
+            KONG_TRUSTED_IPS=127.0.0.1/32 ALPHA_TRUSTED_PROXIES= AUTHZ__STORE_ID= AUTHZ__MODEL_ID= > "$dir/.env"
+          [ -z "${INIT:-}" ] || echo "IMAGE_INIT=$INIT" >> "$dir/.env"
+          (cd "$dir" && DRILL_DIR="$RUNNER_TEMP/drill" .github/backup-drill settings) >> "$dir/.env"
           echo "RESOURCE=$dir" >> "$GITHUB_ENV"
       # OP-468: a supplied secret with no value yet, and a container that mounts it, in this copy only.
       - name: A supplied secret and its container
@@ -99,6 +111,11 @@ jobs:
       # People and access plan 1.6: a real alert, by email.
       - name: A stopped connector's alert arrives by email
         run: cd "$RESOURCE" && sudo .github/mail-probe alert coolify-resource
+      # People and access plan 1.3: every volume and secrets/ wiped and restored from the bucket.
+      - name: The restore drill
+        run: cd "$RESOURCE" && sudo DRILL_DIR="$RUNNER_TEMP/drill" .github/backup-drill run coolify-resource "$RUNNER_TEMP/person"
+      - name: A failed backup raises the alert
+        run: cd "$RESOURCE" && sudo DRILL_DIR="$RUNNER_TEMP/drill" .github/backup-drill alert coolify-resource
       - name: Container state on failure
         if: failure()
         run: |
@@ -110,4 +127,4 @@ jobs:
           docker logs mail-probe
       - name: Down
         if: always()
-        run: cd "$RESOURCE" && docker compose -p coolify-resource -f compose.coolify.yaml --env-file .env --profile setup --profile fga down -v; docker rm -f coolify-proxy mail-probe || true; docker network rm coolify-resource || true
+        run: cd "$RESOURCE" && docker compose -p coolify-resource -f compose.coolify.yaml --env-file .env --profile setup --profile fga down -v; docker rm -f coolify-proxy backup-store mail-probe || true; docker network rm coolify-resource || true

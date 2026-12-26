@@ -84,6 +84,7 @@ SH
       [ -z "$id" ] || break
     done
     docker start "$(cid connect)" > /dev/null
+    until [ "$(docker inspect -f '{{.State.Health.Status}}' "$(cid connect)")" = healthy ]; do sleep 5; done
     alerts
     [ -n "$id" ] || fail "no email said that the connector stopped"
     mailbox "message/$id" | jq -e '.From.Address == "setpiece@example.test" and (.Text + .HTML | contains("docs/process/alerts.md#connector-stopped"))' > /dev/null ||
