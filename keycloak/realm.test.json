@@ -120,6 +120,7 @@
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "$(env:ALPHA_WEB_ORIGIN)/*"
       },
+      "baseUrl": "$(env:ALPHA_WEB_ORIGIN)/",
       "clientAuthenticatorType": "client-secret",
       "clientId": "setpiece-alpha-web",
       "defaultClientScopes": [
@@ -277,7 +278,9 @@
     }
   ],
   "defaultSignatureAlgorithm": "RS256",
+  "emailTheme": "setpiece",
   "enabled": true,
+  "loginTheme": "setpiece",
   "organizations": [
     {
       "alias": "dev",

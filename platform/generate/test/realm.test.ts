@@ -48,6 +48,10 @@ describe('REQ-5.2 realm.json', () => {
     expect(realm.passwordPolicy).toBe('length(12) and notUsername');
   });
 
+  it("links Keycloak's error pages back to the app (plan 1.10)", () => {
+    expect(realm.clients.find((c: any) => c.clientId === 'setpiece-alpha-web').baseUrl).toBe('$(env:ALPHA_WEB_ORIGIN)/');
+  });
+
   it("names the email password from Keycloak's vault, never the password or a substitution that would store it", () => {
     expect(realm.smtpServer.password).toBe('${vault.smtp-password}');
   });

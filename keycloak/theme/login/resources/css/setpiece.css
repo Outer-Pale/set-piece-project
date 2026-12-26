@@ -1,0 +1,46 @@
+/* The app's colours and font (setpiece-alpha-web, web/src/styles/theme.css) on Keycloak's keycloak.v2 pages. */
+:root {
+  --setpiece-foreground: oklch(0.129 0.042 264.695);
+  --setpiece-primary: oklch(0.208 0.042 265.755);
+  --setpiece-primary-hover: oklch(0.279 0.041 260.031);
+  --setpiece-surface: oklch(0.968 0.007 247.896);
+  --setpiece-border: oklch(0.929 0.013 255.508);
+
+  --keycloak-card-top-color: var(--setpiece-primary);
+  --pf-v5-global--FontFamily--text: ui-sans-serif, system-ui, sans-serif;
+  --pf-v5-global--FontFamily--heading: ui-sans-serif, system-ui, sans-serif;
+  --pf-v5-global--Color--100: var(--setpiece-foreground);
+  --pf-v5-global--primary-color--100: var(--setpiece-primary);
+  --pf-v5-global--primary-color--200: var(--setpiece-primary-hover);
+  --pf-v5-global--active-color--100: var(--setpiece-primary);
+  --pf-v5-global--link--Color: var(--setpiece-primary);
+  --pf-v5-global--link--Color--hover: var(--setpiece-primary-hover);
+  --pf-v5-global--BorderRadius--sm: 0.5rem;
+}
+
+.login-pf body {
+  background: var(--setpiece-surface);
+}
+
+#kc-header-wrapper {
+  font-size: 1.5rem;
+  font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--setpiece-foreground) !important;
+}
+
+.pf-v5-c-login__main {
+  border: 1px solid var(--setpiece-border);
+  border-radius: 0.625rem;
+  overflow: hidden;
+}
+
+.pf-v5-c-login__main a:not(.pf-v5-c-button) {
+  text-decoration: underline;
+}
+
+#setpiece-contact {
+  padding: 0 var(--pf-v5-c-login__main-body--PaddingRight) var(--pf-v5-global--spacer--xl) var(--pf-v5-c-login__main-body--PaddingLeft);
+  overflow-wrap: anywhere;
+}

@@ -62,6 +62,9 @@ function clientIdMapper(clientId: string) {
   };
 }
 
+/** The theme in keycloak/theme, mounted into Keycloak under this name (compose.base.yaml). */
+export const THEME_NAME = 'setpiece';
+
 export function buildRealm(tenants: Tenants): Record<string, unknown> {
   const edgeClient = {
     clientId: EDGE_CLIENT_ID,
@@ -149,6 +152,8 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
     // link lasts 30 minutes: Keycloak's 5 is short for a slow email.
     resetPasswordAllowed: '$(env:RESET_PASSWORD_ALLOWED:-false)',
     actionTokenGeneratedByUserLifespan: 1800,
+    loginTheme: THEME_NAME,
+    emailTheme: THEME_NAME,
     smtpServer: SMTP_SERVER,
     clientScopes: [basicScope, edgeScope, organizationScope],
     clients: [edgeClient, { clientId: 'admin-cli', publicClient: true, directAccessGrantsEnabled: false }, alphaWebClient(edgeClient)],
@@ -196,6 +201,8 @@ function alphaWebClient(baseClient: Json): Json {
     publicClient: false,
     clientAuthenticatorType: 'client-secret',
     secret: ALPHA_WEB_SECRET_SUBSTITUTION,
+    // Where Keycloak's error and "password changed" pages link back to.
+    baseUrl: `${ALPHA_WEB_ORIGIN_SUBSTITUTION}/`,
     redirectUris: [`${ALPHA_WEB_ORIGIN_SUBSTITUTION}/auth/callback`],
     webOrigins: [ALPHA_WEB_ORIGIN_SUBSTITUTION],
     protocolMappers: [
