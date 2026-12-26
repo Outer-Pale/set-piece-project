@@ -14,11 +14,11 @@ const pair = (first: ReturnType<typeof route>, second: ReturnType<typeof route>)
   const a = structuredClone(base);
   a.http.routes = [first];
   const b = structuredClone(base);
-  b.service.name = 'sample-sink';
+  b.service.name = 'other';
   b.http.routes = [second];
   return [
     { path: 'sample.json', text: JSON.stringify(a) },
-    { path: 'sample-sink.json', text: JSON.stringify(b) },
+    { path: 'other.json', text: JSON.stringify(b) },
   ];
 };
 

@@ -54,7 +54,8 @@ export async function authorize(input: AuthorizeInput, deps: Deps): Promise<Auth
   if (typeof sub !== "string" || typeof clientId !== "string") return refuse(401, "unauthenticated", "claims");
 
   const resolved = resolveTenant(payload["organization"], deps.tenants);
-  if (!resolved.ok) return refuse(403, "forbidden", resolved.reason);
+  // A person in no organisation gets a code of their own, so the app can say the account isn't set up.
+  if (!resolved.ok) return refuse(403, resolved.reason === "no_organization" ? "no-organization" : "forbidden", resolved.reason);
   if (route.callers === "service") return refuse(403, "forbidden", "callers");
 
   const internalToken = await mintInternalToken(

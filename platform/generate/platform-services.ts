@@ -48,6 +48,12 @@ export const PLATFORM_SERVICES: Record<string, PlatformService> = {
   kong: { labelsOnly: true, hashFiles: ['kong/kong.yaml'] },
 };
 
+/**
+ * Services the public gateway does not route, whatever their declarations say. sample-sink exists only for the event
+ * tests. Its routes stay `callers: person`, because its conformance suite calls them with a person's token.
+ */
+export const OFF_GATEWAY: ReadonlySet<string> = new Set(['sample-sink']);
+
 /** Postgres's default `max_connections`, used when `compose.base.yaml` sets none (RESEARCH A7). */
 export const DEFAULT_MAX_CONNECTIONS = 100;
 

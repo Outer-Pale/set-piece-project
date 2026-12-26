@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
+import { buildClients } from '../clients.ts';
 import { buildKong, DuplicateRouteError } from '../kong.ts';
 import { loadDeclarations } from '../inputs.ts';
 
@@ -44,20 +45,43 @@ describe('two services may not declare the same method and path', () => {
     const a = structuredClone(base);
     a.http.routes = [r('/v1/examples')];
     const b = structuredClone(base);
-    b.service.name = 'sample-sink';
+    b.service.name = 'other';
     b.http.routes = [r(secondPath)];
     return loadDeclarations([
       { path: 'sample.json', text: JSON.stringify(a) },
-      { path: 'sample-sink.json', text: JSON.stringify(b) },
+      { path: 'other.json', text: JSON.stringify(b) },
     ]);
   };
 
   it('refuses duplicate method and path, naming both services', () => {
     expect(() => buildKong(two('/v1/examples'))).toThrow(DuplicateRouteError);
-    expect(() => buildKong(two('/v1/examples'))).toThrow(/sample.*sample-sink|sample-sink.*sample/);
+    expect(() => buildKong(two('/v1/examples'))).toThrow(/sample.*other|other.*sample/);
   });
 
   it('accepts the same method on different paths', () => {
-    expect(() => buildKong(two('/v1/sink/examples'))).not.toThrow();
+    expect(() => buildKong(two('/v1/other/examples'))).not.toThrow();
+  });
+});
+
+describe('a service kept off the gateway (OFF_GATEWAY)', () => {
+  const declarations = () => {
+    const sink = structuredClone(base);
+    sink.service.name = 'sample-sink';
+    sink.http.routes = [r('/v1/sink/examples'), r('/v1/sink/examples/{id}', 'DELETE')];
+    return loadDeclarations([
+      { path: 'sample.json', text: JSON.stringify(base) },
+      { path: 'sample-sink.json', text: JSON.stringify(sink) },
+    ]);
+  };
+
+  it('has no route, service or upstream in kong.yaml, though its declared routes are callable by a person', () => {
+    const doc = parse(buildKong(declarations()));
+    expect(doc.upstreams.map((u: any) => u.name)).toEqual(['sample']);
+    expect(doc.services.map((s: any) => s.host)).toEqual(['sample', 'keycloak']);
+    expect(JSON.stringify(doc)).not.toContain('/v1/sink');
+  });
+
+  it('has no route in clients.json, so edge-auth mints no token for it', () => {
+    expect(Object.keys(JSON.parse(buildClients(declarations())).routes)).toEqual(['GET /v1/examples/{id}']);
   });
 });

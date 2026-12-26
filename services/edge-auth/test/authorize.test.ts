@@ -24,13 +24,14 @@ afterAll(async () => {
   await w.close();
 });
 
-/** Asserts a refusal with the given status and a Problem under the D-09 base. */
-function expectRefused(result: AuthorizeResult, status: number): void {
+/** Asserts a refusal with the given status and a Problem under the D-09 base, and its code when given. */
+function expectRefused(result: AuthorizeResult, status: number, code?: string): void {
   expect(result.ok).toBe(false);
   if (result.ok) return;
   expect(result.status).toBe(status);
   expect(result.problem.status).toBe(status);
   expect(result.problem.type.startsWith(PROBLEM_TYPE_BASE)).toBe(true);
+  if (code !== undefined) expect(result.problem.code).toBe(code);
 }
 
 describe("authorize: the positive path", () => {
@@ -121,52 +122,57 @@ describe("authorize: 403, the person is known but may not pass", () => {
     authorize(input(await keycloakToken(w.keycloak, { claims: { organization } })), w.deps);
 
   it("unknown tenant alias", async () => {
-    expectRefused(await organizationCase({ other: { tenant_id: ["11111111-1111-4111-8111-111111111111"] } }), 403);
+    expectRefused(await organizationCase({ other: { tenant_id: ["11111111-1111-4111-8111-111111111111"] } }), 403, "forbidden");
   });
 
   it("nil tenant", async () => {
-    expectRefused(await organizationCase({ dev: { tenant_id: [NIL] } }), 403);
+    expectRefused(await organizationCase({ dev: { tenant_id: [NIL] } }), 403, "forbidden");
   });
 
   it("no organization claim", async () => {
-    expectRefused(await authorize(input(await keycloakToken(w.keycloak, { omit: ["organization"] })), w.deps), 403);
+    expectRefused(await authorize(input(await keycloakToken(w.keycloak, { omit: ["organization"] })), w.deps), 403, "no-organization");
+  });
+
+  it("an organization claim that lists none", async () => {
+    expectRefused(await organizationCase({}), 403, "no-organization");
   });
 
   it("two organizations", async () => {
     expectRefused(
       await organizationCase({ dev: { tenant_id: [DEV_TENANT_ID] }, other: { tenant_id: [DEV_TENANT_ID] } }),
       403,
+      "forbidden",
     );
   });
 
   it("two tenant_id values", async () => {
-    expectRefused(await organizationCase({ dev: { tenant_id: [DEV_TENANT_ID, "11111111-1111-4111-8111-111111111111"] } }), 403);
+    expectRefused(await organizationCase({ dev: { tenant_id: [DEV_TENANT_ID, "11111111-1111-4111-8111-111111111111"] } }), 403, "forbidden");
   });
 
   it("alias listed but the id differs", async () => {
-    expectRefused(await organizationCase({ dev: { tenant_id: ["11111111-1111-4111-8111-111111111111"] } }), 403);
+    expectRefused(await organizationCase({ dev: { tenant_id: ["11111111-1111-4111-8111-111111111111"] } }), 403, "forbidden");
   });
 
   it("organization that is not an object", async () => {
-    expectRefused(await organizationCase(["dev"]), 403);
+    expectRefused(await organizationCase(["dev"]), 403, "forbidden");
   });
 
   it("tenant_id that is a string, not a list", async () => {
-    expectRefused(await organizationCase({ dev: { tenant_id: DEV_TENANT_ID } }), 403);
+    expectRefused(await organizationCase({ dev: { tenant_id: DEV_TENANT_ID } }), 403, "forbidden");
   });
 
   it("route whose callers do not allow a person", async () => {
     const route = "GET /v1/jobs/{id}";
-    expectRefused(await authorize(input(await keycloakToken(w.keycloak), { route, path: "/v1/jobs/1" }), w.deps), 403);
+    expectRefused(await authorize(input(await keycloakToken(w.keycloak), { route, path: "/v1/jobs/1" }), w.deps), 403, "forbidden");
   });
 
   it("route not in clients.json", async () => {
     const route = "GET /v1/unknown";
-    expectRefused(await authorize(input(await keycloakToken(w.keycloak), { route, path: "/v1/unknown" }), w.deps), 403);
+    expectRefused(await authorize(input(await keycloakToken(w.keycloak), { route, path: "/v1/unknown" }), w.deps), 403, "forbidden");
   });
 
   it("route key that is an Object.prototype name", async () => {
-    expectRefused(await authorize(input(await keycloakToken(w.keycloak), { route: "constructor" }), w.deps), 403);
+    expectRefused(await authorize(input(await keycloakToken(w.keycloak), { route: "constructor" }), w.deps), 403, "forbidden");
   });
 });
 

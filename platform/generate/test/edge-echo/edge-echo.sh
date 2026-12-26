@@ -65,7 +65,19 @@ hdrs=$(curl -sS --noproxy '*' -D - -o "/tmp/edge-echo-$$.json" "http://127.0.0.1
   && jq -e '.code == "not-found" and .status == 404 and .type == "https://outer-pale.github.io/set-piece-project/problems/not-found"' \
     "/tmp/edge-echo-$$.json" >/dev/null; } \
   || { echo "FAIL a path with no route is not a 404 Problem: $(cat "/tmp/edge-echo-$$.json")"; fail=1; }
+
+# sample-sink exists for the event tests and is off the gateway (release 1, plan 1.11): with a token each of its declared
+# routes gets the edge's own 404, never the echo upstream's 200.
+sink_routes=$(jq -r '.http.routes[] | "\(.method) \(.path)"' "$root/contracts/sample-sink/declarations.json")
+[ -n "$sink_routes" ] || { echo "FAIL sample-sink declares no route to check"; fail=1; }
+while read -r method path; do
+  path=${path//\{id\}/00000000-0000-4000-8000-000000000042}
+  code=$(curl -sS --noproxy '*' -o "/tmp/edge-echo-$$.json" -w '%{http_code}' -X "$method" -H 'Authorization: Bearer x' \
+    "http://127.0.0.1:$port$path")
+  { [ "$code" = 404 ] && jq -e '.code == "not-found"' "/tmp/edge-echo-$$.json" >/dev/null; } \
+    || { echo "FAIL $method $path reaches sample-sink through the gateway: $code"; fail=1; }
+done <<<"$sink_routes"
 rm -f "/tmp/edge-echo-$$.json"
 
-[ "$fail" = 0 ] && echo "ok: the generated edge passes on no client identity or forwarded value, keeps the allowed headers, refuses a hop-by-hop strip, and refuses in one Problem shape"
+[ "$fail" = 0 ] && echo "ok: the generated edge passes on no client identity or forwarded value, keeps the allowed headers, refuses a hop-by-hop strip, refuses in one Problem shape, and does not route sample-sink"
 exit "$fail"

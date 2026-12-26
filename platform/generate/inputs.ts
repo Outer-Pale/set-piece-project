@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import Value from 'typebox/value';
+import { OFF_GATEWAY } from './platform-services.ts';
 
 const schema = JSON.parse(
   readFileSync(join(import.meta.dirname, 'schema/declarations.v1.json'), 'utf8'),
@@ -109,8 +110,9 @@ export function readDeclarationFiles(root: string): DeclarationsFile[] {
   return files;
 }
 
-/** The routes Kong serves: internal auth, callable by a person; never the health routes. */
+/** The routes Kong serves: internal auth, callable by a person; never the health routes, or a service in OFF_GATEWAY. */
 export function servedRoutes(d: Declarations): Route[] {
+  if (OFF_GATEWAY.has(d.service.name)) return [];
   return d.http.routes
     .filter((r) => r.path !== '/livez' && r.path !== '/readyz')
     .filter((r) => r.auth === 'internal' && (r.callers === 'person' || r.callers === 'both'))
