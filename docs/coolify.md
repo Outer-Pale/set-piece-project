@@ -90,8 +90,9 @@ Grafana emails its alerts from the account in [Email](#email), once that is set 
 2. Redeploy.
 
 Without `ALERT_EMAIL_TO`, `SMTP_HOST` and `SMTP_FROM`, Grafana still evaluates the alerts but emails none. The first
-lines of the `otel-lgtm` container's log say which it is. An alert that keeps firing is emailed again every 12 hours,
-and another email says when it clears. Each email links to what to do, in [alerts.md](process/alerts.md). Its links to
+lines of the `otel-lgtm` container's log say which it is. An alert is emailed once it has fired for
+3 minutes, so a normal deploy sends none. It is emailed again every 12 hours while it lasts, and another email says when it
+clears. Each email links to what to do, in [alerts.md](process/alerts.md). Its links to
 Grafana (`http://localhost:3000`) open only on the server, or through an SSH tunnel to its port 3000.
 
 ## The outside check

@@ -63,12 +63,22 @@ SH
   alert)
     p=$2
     alerts() { mailbox messages | jq -r '.messages[] | select(.To[0].Address == "alerts@example.test") | "\(.ID) \(.Subject)"'; }
+    # The redeploy stopped the connectors, so the rule may have fired. Once nothing fires, no email can still be waiting.
+    port=$(docker port "$(cid otel-lgtm)" 3000 | head -n1)
+    states() { curl -fsS --noproxy '*' -K <(echo "user = \"admin:$(cat secrets/grafana_admin_password)\"") "http://$port/api/prometheus/grafana/api/v1/rules" | jq -r '.data.groups[].rules[] | select(.name == "Connector stopped").state'; }
+    for _ in $(seq 36); do
+      state=$(states)
+      [ "$state" != inactive ] || break
+      sleep 5
+    done
+    [ "$state" = inactive ] || fail "Connector stopped is $state while the connectors run"
     before=$(alerts)
-    [ -z "$before" ] || fail "alerts were emailed while nothing was wrong: $before"
+    [ -z "$before" ] || fail "a deploy emailed an alert: $before"
+    echo "PASS the deploy emailed no alert"
     docker stop "$(cid connect)" > /dev/null
-    # The rule waits 2 minutes, and Grafana 30 s more to group alerts.
+    # The rule waits 2 minutes, and the email 3 more (grafana/alerting/email.yaml).
     id=
-    for _ in $(seq 60); do
+    for _ in $(seq 96); do
       sleep 5
       id=$(alerts | sed -n 's/ \[FIRING:.*Connector stopped.*//p' | head -n1)
       [ -z "$id" ] || break
