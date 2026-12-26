@@ -12,7 +12,7 @@ Plan 2.1, 26 Dec 2026. This settles what the 25 December note on ADR 0022 left o
 | Can an admin open an item? | No. `can_read` does not mention admins, so an admin opens only what is shared with them |
 | Must the chassis change? | **Yes, before 3.1. Not for 2.5 or anything else in release 2** |
 
-The model gains two lines: `define admin: [user]` on `tenant` in `fga/base.fga`, and `define can_transfer: admin from tenant` on `sample_example`. Every later item type adds the second line.
+The model gains two lines: `define admin: [user]` on `tenant` in `fga/base.fga`, and `define can_transfer: admin from tenant` on `sample_example`. Every later item type adds the second line. `can_transfer` is also declared in `services/sample/src/authz.ts`, as sensitive, so an admin who has just been removed is refused at once.
 
 ## What 2.5 writes
 
@@ -26,6 +26,8 @@ The relation and the type are already in the deployed model and in `services/sam
 - **Existing examples:** per example, `trx.change`, publish `sample.example.changed.v1`, then the same `trx.grant`, as the service itself (the system context that chassis-db's `migrateData` uses). `migrateData` can't be used as it is, because it has no step for a grant.
   - It moves each example up one version, so someone editing at that moment gets the usual conflict message once.
   - `sample` can't ask OpenFGA whether a link exists, because the chassis only makes checks for a person. It needs its own mark, such as a column, so that a second run changes nothing.
+  - It runs with `sample`'s own secrets, once the version that links new examples is live. The migrate container can't run it: it has no client secret, so `trx.grant` refuses. `createExample` sets the mark too.
+- **A check in `permissions`:** refuse any relationship whose user or object is `tenant:<id>` when the id isn't the caller's own tenant. `permissions` checks the object's type today and never the tenant. Without this, an item linked to the wrong organisation would let that organisation's admins transfer it, as far as the model goes. It is needed in both paths: the token's tenant in `writeRoute`, and the envelope's `tenantid` in `handleGrant`.
 - **An example with no link** can't be transferred by anyone. Nothing else about it changes.
 
 ## What the chassis must change (for 3.1 and 3.2)
@@ -40,17 +42,18 @@ The relation and the type are already in the deployed model and in `services/sam
 Alongside it, in this repository:
 
 - `platform/index.json` gives `tenant` to `people`. The generator gives the base types to no service today, so `permissions` would refuse the grant with 403.
-- `permissions` refuses a write to `tenant:<id>` when the id is not the calling token's tenant. Today it checks the type and not the id.
-- The copies of `base.fga` used in tests change with it: `services/sample/test/authz/base.fga` here, and the service template's.
+- The copies of `base.fga` used in tests change with it: `test/authz/base.fga` in `sample` and `permissions` here, and the service template's.
 
-## Why not avoid the chassis change
+## Simpler designs weighed
 
-- **Store the role on a type `people` owns, and link items to that.** This needs no chassis change, but every item's model would then name a type from another service. It would no longer compose with the base alone, and each item would be linked to something other than `tenant`, against chassis ADR 0008 (Z-3, M-1).
-- **Store it on a type `people` owns, and join that to `tenant` with one fixed tuple per organisation.** `permissions` would have to write that tuple itself at start-up, and admins would silently stop working if it were missing. If the chassis can't be changed in time, this is the fallback: the links that 2.5 writes stay the same.
+- **Link nothing, and give admins the power on the organisation itself.** `sample` would check something like `can_transfer_examples` on `tenant`, after reading the example under row-level security. It is safe, and it would make 2.5 unnecessary. The link is kept because chassis ADR 0008 (Z-3) says every item relates to its organisation, a refusal is then recorded against the item, and linking is cheapest now, while the only items are examples. The chassis change is needed either way.
+- **Store the role on a type `people` owns, and link items to that.** This needs no chassis change, but every item's model would name another service's type instead of `tenant`, against ADR 0008 (Z-3, M-1), and would no longer compose with the base alone.
+- **Store it on a type `people` owns, and join that to `tenant` with one fixed tuple per organisation.** This needs no chassis change either, and the links 2.5 writes stay the same, so it is the fallback if the chassis can't be changed in time. It costs more here: `permissions` must write that tuple itself, and the generator and the model tests must compose each item's module with `people`'s as well as the base.
 - **Have `people` build the grant command by hand.** It avoids the chassis checks instead of meeting them.
 
 ## For release 3
 
-- **An admin could transfer an item to themselves and then open it.** The model can't prevent that. 3.11 has to choose: refuse the admin as the new owner, or allow it and rely on the audit record. Harry's ruling that an admin can't open other people's items points to refusing.
+- **The first admin (3.2).** Only `people` may set admins, and its routes will need an admin, so nobody can make the first one through them. `people` makes the person Harry names an admin at start-up, as itself, through the same grant.
+- **An admin can still reach an item in two steps.** They could transfer it to themselves, or to a colleague who shares it back. The model can't prevent that. 3.11 should refuse the admin as the new owner, which follows Harry's ruling that an admin can't open other people's items, and require the new owner to be an active person in the same organisation. That closes only the direct route, so every transfer also needs its audit record.
 - **The last admin (3.5).** A revoke is sent before the database change and stands even if that change then fails. Two admins removing each other at the same moment could therefore both succeed. `people` must hold a lock, or claim the change in its own database, before it sends the revoke.
 - **Checks in `people`** use a relation of its own, such as `can_manage_people: admin` in an `extend type tenant` block, not `admin` directly.
