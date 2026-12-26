@@ -143,7 +143,8 @@ export const deleteExample: RouteDeclaration = {
 /**
  * `POST /v1/examples`: creates an example, owned by its creator. `Idempotency-Key` is required; a retry replays the stored
  * answer. The owner grant is a command in the same transaction, and is also sent to permissions straight after commit, so
- * the creator can read the example at once (D-13).
+ * the creator can read the example at once (D-13). A second grant, sent the same two ways, links the example to the
+ * creator's organisation, and `tenant_linked` records it (docs/designs/org-admin.md).
  */
 export const createExample: RouteDeclaration = {
   method: "POST",
@@ -157,12 +158,13 @@ export const createExample: RouteDeclaration = {
     // One db.tx per idempotent route: the value it returns is the stored response, so status and headers are set inside it.
     return db().tx(request, async (plain) => {
       const trx = plain as EventsTrx<DB> & GrantTrxExtras;
-      const created = await trx.create(examples, { name });
+      const created = await trx.create(examples, { name, tenant_linked: true });
       await undeclaredFault<DB>(trx, created, name);
       const body = show(created.row as { id: string; name: string; version: string | number | bigint });
       await trx.publish(created, exampleCreated.type, body);
       await threeKindsFault<DB>(trx, created, name);
       await trx.grant(created, { relation: "owner" });
+      await trx.grant(created, { relation: "tenant", user: `tenant:${request.caller?.tenant ?? ""}` });
       reply.code(201).header("location", `/v1/examples/${body.id}`);
       setEtag(reply, body.version);
       return body;

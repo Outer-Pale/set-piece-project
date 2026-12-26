@@ -16,6 +16,15 @@ export function ownsType(index: Pick<PlatformIndex, "ownedTypes">, caller: strin
   return index.ownedTypes[caller]?.includes(typeOf(object)) ?? false;
 }
 
+/**
+ * The first of the relationship's object and subject that names an organisation other than `tenant`, or undefined when
+ * neither does (docs/designs/org-admin.md, "What 2.5 writes"). An item linked to the wrong organisation would let that
+ * organisation's admins transfer it, so both write paths refuse one, whoever owns the object's type.
+ */
+export function tenantOutside(tenant: string | undefined, key: { object: string; subject: string }): string | undefined {
+  return [key.object, key.subject].find((name) => typeOf(name) === "tenant" && (tenant === undefined || name !== `tenant:${tenant}`));
+}
+
 let current: Pick<PlatformIndex, "ownedTypes"> | undefined;
 
 /** Sets the platform index the routes check ownership against (src/main.ts, from `service.start().platformIndex()`). */

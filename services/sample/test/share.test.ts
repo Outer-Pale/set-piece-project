@@ -86,7 +86,7 @@ describe("share", () => {
     // The viewer grant went with the change: at the change's version, as a command and as the direct call.
     expect(rig.grants).toContainEqual(expect.objectContaining({ object: `${EXAMPLE_TYPE}:${id}`, relation: "viewer", user: `user:${VIEWER}`, version: 2 }));
     const commands = (await readOutbox(pg, "sample")).filter((r) => r.kind === "command" && r.aggregateid === id);
-    expect(commands.map((c) => (c.payload as { relation: string }).relation).sort()).toEqual(["owner", "viewer"]);
+    expect(commands.map((c) => (c.payload as { relation: string }).relation).sort()).toEqual(["owner", "tenant", "viewer"]);
     const read = await app.inject({ method: "GET", url: `/v1/examples/${id}`, headers: await as(VIEWER) });
     expect(read.statusCode).toBe(200);
     expect(read.json()).toMatchObject({ id, version: 2 });

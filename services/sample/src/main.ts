@@ -6,6 +6,7 @@ import { openAuthz, readAuthzSecrets, registration } from "./authz.ts";
 import { Config } from "./config.ts";
 import { openDb, readDbPassword } from "./db.ts";
 import { ev } from "./events/example.ts";
+import { linkTenants } from "./link-tenants.ts";
 import { routes } from "./routes/index.ts";
 import { subscriptions } from "./subscriptions.ts";
 import { configureFaults } from "./testing/faults.ts";
@@ -23,7 +24,8 @@ const service = defineService({
 
 // The service is ready once it listens and its database is reachable and migrated; /livez and /readyz exist from the start.
 // OpenFGA is not part of readiness: with it down the service still starts, and checks fail closed with 503.
-const { config, logger, lifecycle } = await service.start();
+const started = await service.start();
+const { config, logger, lifecycle } = started;
 const { settings } = config;
 configureFaults(settings.testing);
 const authz = openAuthz({
@@ -51,3 +53,8 @@ const loopLogger = {
 };
 startEvents({ service: "sample", db, lifecycle, subscriptions, logger: loopLogger, reportLogger: logger });
 await app.listen({ port: 8080, host: "0.0.0.0" });
+// Examples an older release made get their organisation link in the background; when that fails, the next start-up carries on.
+linkTenants(db, started.platformIndex()?.tenants ?? []).then(
+  (linked) => logger.info({ event: "sample.tenant_links", linked }, `linked ${linked} examples to their organisation`),
+  (error: unknown) => logger.error({ event: "sample.tenant_links_failed", err: error }, "linking examples to their organisation stopped"),
+);
