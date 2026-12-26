@@ -51,7 +51,12 @@ groups:
               # Skeleton review M20: on a quiet platform a stopped connector holds almost no WAL, so slot lag stays
               # under 25% for years while no event leaves the service (ADR 0029: "a Debezium connector has stopped").
               # 2 minutes is a starting value, past a connector restart.
-              expr: count by (slot_name) (postgresql_replication_slot_lag_bytes{active="false"}) > 0
+              # A slot's active="false" series is still there for 5 minutes after its connector is back, so the newer of
+              # its two series decides. Without that, every deploy fired this for minutes (plan 1.6).
+              expr: >-
+                count by (slot_name) (postgresql_replication_slot_lag_bytes{active="false"}
+                unless on (slot_name) (max by (slot_name) (timestamp(postgresql_replication_slot_lag_bytes{active="true"}))
+                > max by (slot_name) (timestamp(postgresql_replication_slot_lag_bytes{active="false"})))) > 0
           - refId: B
             datasourceUid: __expr__
             model:
