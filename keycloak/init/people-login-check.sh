@@ -51,6 +51,14 @@ echo "PASS the login gets a token"
 admin=$(curl -fsS --data-urlencode "password@$pwfile" -d username=admin -d grant_type=password -d client_id=admin-cli \
   "$url/realms/master/protocol/openid-connect/token" | jq -er .access_token)
 
+# The refusals below can't try every right there is, so first: these two roles and no others.
+call "$admin" GET "/users?username=service-account-$client&exact=true" >/dev/null
+account=$(jq -er '.[0].id' "$answer")
+call "$admin" GET "/users/$account/role-mappings" >/dev/null
+report "it holds view-organizations and view-users, and no other admin role" \
+  "$(jq -e '.clientMappings | keys == ["realm-management"] and (.["realm-management"].mappings | map(.name) | sort) == ["view-organizations", "view-users"]' "$answer" >/dev/null; echo $?)" \
+  "$(jq -c '.clientMappings | map_values(.mappings | map(.name))' "$answer")"
+
 # What the people service needs.
 reads "finds the organization by its tenant id" "/organizations?q=tenant_id:$tenant" 'length == 1'
 org=$(jq -r '.[0].id // "none"' "$answer")
