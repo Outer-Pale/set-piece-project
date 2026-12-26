@@ -79,3 +79,11 @@ test('jit-alert-email-off: with any of the three missing or empty the stack stil
     }
   }
 });
+
+test('a sender Grafana would refuse turns email off instead of stopping all monitoring', () => {
+  for (const SMTP_FROM of ['Setpiece <setpiece@example.test>', 'setpiece@example.test ', 'setpiece']) {
+    const off = start(FILES[0], { ...all, SMTP_FROM });
+    assert.equal(off.enabled, false, SMTP_FROM);
+    assert.match(off.said, /SMTP_FROM \(not a plain address\)/);
+  }
+});

@@ -6,6 +6,8 @@ missing=
 for v in ALERT_EMAIL_TO SMTP_HOST SMTP_FROM; do
   [ -n "${!v:-}" ] || missing="$missing $v"
 done
+# Nor may a sender Grafana would refuse, such as "Name <a@example.com>", take all monitoring down with it.
+[ -z "${SMTP_FROM:-}" ] || [[ $SMTP_FROM =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || missing="$missing SMTP_FROM (not a plain address)"
 if [ -z "$missing" ]; then
   export GF_SMTP_ENABLED=true GF_SMTP_FROM_ADDRESS=$SMTP_FROM
   echo "setpiece: alerts go out by email"
