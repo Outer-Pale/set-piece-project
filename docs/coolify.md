@@ -160,7 +160,7 @@ Go to the resource's directory, with its uuid, make two shell functions, and sig
 
 ```sh
 cd /data/coolify/applications/<uuid>
-kc() { docker exec -i "$(docker ps -qf "label=com.docker.compose.project=${PWD##*/}" -f label=com.docker.compose.service=keycloak)" /opt/keycloak/bin/kcadm.sh "$@"; }
+kc() { docker exec "$(docker ps -qf "label=com.docker.compose.project=${PWD##*/}" -f label=com.docker.compose.service=keycloak)" /opt/keycloak/bin/kcadm.sh "$@"; }
 person() { kc get users -r setpiece -q username="$1" -q exact=true --fields id --format csv --noquotes; }
 kc config credentials --server http://localhost:8080 --realm master --user admin --password "$(cat secrets/keycloak_admin_password)"
 ```
