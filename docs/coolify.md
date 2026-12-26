@@ -148,11 +148,17 @@ not hear.
 ## People
 
 A deployed realm has no people. Give everyone an email address: without one a person can't reset a forgotten password.
-In a terminal on the server (Coolify's **Terminal** page works), go to the resource's directory as root and make these
-two shell functions, with the resource's uuid. The last line signs in as Keycloak's admin:
+Paste each block below on its own.
+
+In a terminal on the server (Coolify's **Terminal** page works), become root:
 
 ```sh
 sudo -i
+```
+
+Go to the resource's directory, with its uuid, make two shell functions, and sign in as Keycloak's admin:
+
+```sh
 cd /data/coolify/applications/<uuid>
 kc() { docker exec -i "$(docker ps -qf "label=com.docker.compose.project=${PWD##*/}" -f label=com.docker.compose.service=keycloak)" /opt/keycloak/bin/kcadm.sh "$@"; }
 person() { kc get users -r setpiece -q username="$1" -q exact=true --fields id --format csv --noquotes; }
@@ -161,17 +167,23 @@ kc config credentials --server http://localhost:8080 --realm master --user admin
 
 If a later command says that the session has expired, run the last line again.
 
-**Add a person**, with a temporary password of 12 or more characters. They choose their own the first time they sign in.
+**Add a person.** First type a temporary password of 12 or more characters, then Enter. It isn't shown:
+
+```sh
+read -rs PASSWORD
+```
+
+Then make the person, with their own names and address. They choose their own password the first time they sign in.
 `Development` is the organisation in `deploy/tenants.yaml`:
 
 ```sh
 NEW=alice
-read -rs PASSWORD   # the temporary password, then Enter
 kc create users -r setpiece -s username="$NEW" -s enabled=true -s emailVerified=true \
   -s firstName=Alice -s lastName=Example -s email=alice@example.com
 kc set-password -r setpiece --username "$NEW" --new-password "$PASSWORD" --temporary
 ORG=$(kc get organizations -r setpiece -q search=Development -q exact=true --fields id --format csv --noquotes)
 kc create "organizations/$ORG/members" -r setpiece -b "\"$(person "$NEW")\""
+unset PASSWORD
 ```
 
 **Give someone an email address**, or change it:
@@ -180,11 +192,12 @@ kc create "organizations/$ORG/members" -r setpiece -b "\"$(person "$NEW")\""
 kc update "users/$(person alice)" -r setpiece -s email=alice@example.com -s emailVerified=true
 ```
 
-**Set a new temporary password** for someone who can't reset it by email:
+**Set a new temporary password** for someone who can't reset it by email. Type it after `read -rs PASSWORD`, as
+above, then:
 
 ```sh
-read -rs PASSWORD
 kc set-password -r setpiece --username alice --new-password "$PASSWORD" --temporary
+unset PASSWORD
 ```
 
 ## What to know
@@ -192,7 +205,7 @@ kc set-password -r setpiece --username alice --new-password "$PASSWORD" --tempor
 - **Secrets:** generated ones are written once into `secrets/` in the resource's directory and kept across redeploys.
 - **Backups:** there are none until you set them up. The steps, and how to restore, are in
   `docs/runbooks/backup-restore.md`.
-- **What this deploy leaves out:** it doesn't run `scripts/deploy`'s cosign checks of a signed release. Images are
+- **What this deploy leaves out:** it doesn't run `scripts/deploy`'s cosign checks of a signed release. Platform images are
   pinned by digest, but Coolify doesn't verify signatures.
 - **Rate limits:** Kong allows each browser address 600 requests a minute on each route. Coolify's proxy names the
   address in `X-Forwarded-For`, and the alpha helper passes it on to Kong. An address a browser puts there itself is
