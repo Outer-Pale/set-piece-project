@@ -2,7 +2,7 @@
 # the fga-init script and the backup script. Built and signed by
 # .github/workflows/init-image.yml; the host pulls it by digest (platform/images/init/pin.env).
 # alpine 3.22, index digest resolved from Docker Hub on 2026-12-01.
-FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 
 # age, rclone, the Postgres 18 client, GNU tar, flock and coreutils are for backup.sh: its `timeout` has to stop the whole
 # attempt, and BusyBox's stops only the first process.
