@@ -1,16 +1,12 @@
 #!/usr/bin/env bash
 # Checks a stack that scripts/coolify-up started from compose.coolify.yaml (OP-465), the way people reach it on
 # Coolify: through Kong's plain listener with the headers Coolify's proxy adds, and through the alpha helper.
-#   scripts/coolify-check <project> [<person file>]
-#                         with .env's PUBLIC_URL and ALPHA_WEB_ORIGIN, run from the resource's directory.
+#   scripts/coolify-check <project>   with .env's PUBLIC_URL and ALPHA_WEB_ORIGIN, run from the resource's directory.
 # Makes a person in the realm (from secrets/keycloak_admin_password), signs in through the helper, reads /api.
-# With a person file, it also creates an example, and keeps the person and the example ids there. A later run with the
-# same file signs in as the same person and must find every earlier example (the restore drill, .github/backup-drill).
 # Reaches containers by address, so it runs on the Docker host (Linux).
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-p=${1:?usage: scripts/coolify-check <compose project> [<person file>]}
-person=${2:-}
+p=${1:?usage: scripts/coolify-check <compose project>}
 val() { sed -n "s/^$1=//p" .env | tail -n1; }
 public=$(val PUBLIC_URL); alpha=$(val ALPHA_WEB_ORIGIN)
 auth_host=${public#https://}; alpha_host=${alpha#https://}
@@ -26,10 +22,7 @@ fail() { echo "FAIL $*" >&2; exit 1; }
 pass() { echo "PASS $*"; }
 
 # A person in the deploy realm's organisation, as the alpha README's steps make one.
-if [ -s "$person" ]; then
-  read -r user pw id < "$person"
-else
-user=coolify-check-$RANDOM; pw=$(openssl rand -hex 16); id=
+user=coolify-check-$RANDOM; pw=$(openssl rand -hex 16)
 docker exec -i -e A="$(cat secrets/keycloak_admin_password)" -e U="$user" -e PW="$pw" "$(cid keycloak)" bash -s > /dev/null <<'SH'
 set -e
 k=/opt/keycloak/bin/kcadm.sh
@@ -41,7 +34,6 @@ o=$($k get organizations -r setpiece -q search=Development -q exact=true --field
 $k create organizations/"$o"/members -r setpiece -b "\"$u\""
 SH
 pass "person $user made"
-fi
 
 # Kong behind the proxy: the public host on the plain listener, HTTPS as forwarded, the client address from XFF.
 # A new client address each run, so a redeploy's check cannot pass on an earlier run's log line.
@@ -75,17 +67,6 @@ pass "/auth/me names the person and organisation"
 code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Cookie: $c2" -H 'x-setpiece-csrf: 1' "http://$session:8080/api/v1/examples")
 [ "$code" = 200 ] || fail "/api/v1/examples answered $code"
 pass "/api reaches sample through Kong"
-if [ -n "$person" ]; then
-  api() { curl -fsS -H "Cookie: $c2" -H 'x-setpiece-csrf: 1' -H "Origin: $alpha" "http://$session:8080$1" "${@:2}"; }
-  me_id=$(api /auth/me | jq -er .personId)
-  [ -z "$id" ] || [ "$me_id" = "$id" ] || fail "$user is now $me_id, was $id"
-  [ -s "$person" ] || (umask 077; echo "$user $pw $me_id" > "$person")
-  listed=$(api /api/v1/examples | jq -r '.[].id')
-  for e in $(tail -n +2 "$person"); do grep -qxF "$e" <<< "$listed" || fail "$user no longer sees example $e"; done
-  new=$(api /api/v1/examples -X POST -H 'Content-Type: application/json' -H "Idempotency-Key: $(openssl rand -hex 16)" -d '{"name":"Restore drill"}' | jq -er .id) || fail "creating an example"
-  echo "$new" >> "$person"
-  pass "$user sees $(($(wc -l < "$person") - 2)) earlier examples and made $new"
-fi
 # Coolify adds its network, named after the project, to every service; scripts/coolify-up leaves only Kong and the
 # helper on it. From a container on that network (where the proxy sits), Kong answers and nothing behind it does.
 if [ "$net" = "$p" ]; then

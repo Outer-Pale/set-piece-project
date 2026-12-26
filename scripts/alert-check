@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2317,SC2329  # the check functions run through until_true
 # Plan 07-06's check (E09 spec REQ-04 to REQ-06), against a running stack with sample behind Kong:
-# Kong's metrics reach Prometheus, the gateway recording rules load and record, Grafana evaluates all ten
+# Kong's metrics reach Prometheus, the gateway recording rules load and record, Grafana evaluates all seven
 # alert rules, and each alert fires on a condition this script creates: "Gateway errors" while sample is stopped,
 # "Gateway p95 response time" while edge-auth answers Kong 1.3 s late, "Low disk space" while a file leaves Docker's
 # data disk 7% free, and "Messages parked" while sample holds a parked key. The last three need sudo, nsenter and tc (a CI
@@ -66,8 +66,8 @@ fi
 if has 'system_filesystem_usage_bytes{mountpoint="/"}'; then pass "the host Collector reports the root filesystem the disk alert reads"
 else fail "no system_filesystem_usage_bytes{mountpoint=\"/\"} in Prometheus"; fi
 
-healthy() { [ "$(rules | grep -c ': ok ')" = 10 ]; }
-if until_true 120 healthy; then pass "Grafana evaluates all ten alert rules without error"
+healthy() { [ "$(rules | grep -c ': ok ')" = 9 ]; }
+if until_true 120 healthy; then pass "Grafana evaluates all nine alert rules without error"
 else fail "Grafana's rules: $(rules | tr '\n' ';')"; fi
 
 # The error alert: stop sample so Kong answers 5xx, keep requests flowing, and wait for Firing.

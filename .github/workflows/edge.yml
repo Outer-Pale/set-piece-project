@@ -107,7 +107,7 @@ jobs:
           set -o pipefail
           set -a; . ./.env.dev; set +a
           scripts/keycloak-restore-check --dev 2>&1 | tee .work/keycloak-restore-evidence.txt
-      # Plan 07-06: Kong's metrics reach Prometheus, the recording rules record, Grafana evaluates all ten alert
+      # Plan 07-06: Kong's metrics reach Prometheus, the recording rules record, Grafana evaluates all nine alert
       # rules, and "Gateway errors" fires while sample is stopped. It stops only sample, so it can run before service-check.
       - name: alert-check
         if: (success() || failure()) && steps.up.outcome == 'success'
