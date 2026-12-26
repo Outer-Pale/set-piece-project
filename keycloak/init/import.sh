@@ -18,6 +18,7 @@ if [ -n "${SMTP_HOST:-}" ]; then
   [ -n "${SMTP_FROM:-}" ] || { echo "keycloak-init: SMTP_HOST is set, so SMTP_FROM must name the sender's address" >&2; exit 1; }
   if [ "${SMTP_PORT:-465}" = 465 ]; then export SMTP_SSL=true; else export SMTP_STARTTLS=true; fi
   if [ -n "${SMTP_USER:-}" ]; then export SMTP_AUTH=true; fi
+  export RESET_PASSWORD_ALLOWED=true # the sign-in page offers "Forgotten password" only when a link can be sent
 fi
 [ -n "${SMTP_FROM:-}" ] || unset SMTP_FROM # the realm file's default
 

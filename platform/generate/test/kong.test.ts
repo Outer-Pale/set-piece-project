@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { buildClients } from '../clients.ts';
 import { DeclarationsError, loadDeclarations } from '../inputs.ts';
-import { buildKong, kongPath } from '../kong.ts';
+import { buildKong, kongPath, RESET_ANSWER_AFTER_S } from '../kong.ts';
 import { routeConstants } from './lua-decode.ts';
 import { run } from '../main.ts';
 
@@ -199,18 +199,28 @@ describe('hostile route templates', () => {
 describe("Keycloak's routes (design-checkpoint 4.6)", () => {
   const kc = parse(buildKong(sample())).services.find((x: any) => x.name === 'keycloak');
   const routes = kc.routes as any[];
-  it('has exactly the three scoped prefixes', () => {
+  it('has exactly the three scoped prefixes, and the forgotten-password form for its own limit', () => {
     expect(routes.flatMap((r) => r.paths).sort()).toEqual([
       '/realms/setpiece/login-actions/',
+      '/realms/setpiece/login-actions/reset-credentials',
       '/realms/setpiece/protocol/openid-connect/',
       '/resources/',
     ]);
   });
-  it('has rate-limiting and neither pre-function nor post-function', () => {
+  it('has rate-limiting and no identity Lua; only login-actions has a function, which evens out password resets (plan 1.5)', () => {
     for (const r of routes) {
-      expect(r.plugins.map((p: any) => p.name)).toEqual(['rate-limiting']);
+      const evens = r.paths[0].startsWith('/realms/setpiece/login-actions/');
+      expect(r.plugins.map((p: any) => p.name)).toEqual(evens ? ['rate-limiting', 'post-function'] : ['rate-limiting']);
+      if (evens) {
+        expect(r.plugins[1].config.access[0]).toContain(`local ANSWER_AFTER_S = ${RESET_ANSWER_AFTER_S}\n`);
+        expect(r.plugins[1].config.access[0]).toContain('local AT_ONCE = 5 ');
+        expect(r.plugins[1].config.access[0]).not.toContain('edge-auth');
+      }
       expect(r.plugins[0].config.policy).toBe('local');
       expect(r.strip_path).toBe(false);
+      const reset = r.paths[0].endsWith('/reset-credentials');
+      expect(r.methods).toEqual(reset ? ['POST'] : undefined);
+      expect(r.plugins[0].config).toMatchObject(reset ? { minute: 10, hour: 30 } : { minute: 600 });
     }
     expect(kc.host).toBe('keycloak');
     expect(kc.retries).toBe(0);

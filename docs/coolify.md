@@ -84,6 +84,22 @@ Keycloak reads the password from its file, so it is in no database or backup of 
 its own with a way out, `mail`, that no other container joins. On a plain Docker host, put the variables in `.env` and
 run `scripts/up`.
 
+### Forgotten passwords
+
+With `SMTP_HOST` set, the sign-in page offers a link for a forgotten password. Keycloak emails the person a link that
+works once, for 30 minutes.
+
+- The answer never says whether an account exists. It comes 4 seconds after every request, because sending an email takes
+  time and a faster answer would give away that there was no account. If the mail server takes longer than that to accept
+  an email, the answer is late, and Kong logs `a password reset took …`.
+- So a person whose account has no email address, or is turned off, is told that an email is on its way and gets none.
+  Give everyone an email address.
+- One address can ask 10 times a minute and 30 times an hour, then gets 429. Everyone in one office may share an address.
+  Each of Kong's two workers takes 5 at once from everyone together, then answers 503. Someone with many addresses can still
+  send one person many emails, or keep others from asking for a reset.
+- If the mail server is down, people are told the same. Keycloak's log has `Failed to send` and the reason.
+- Typing a turned-off account's username at sign-in still says that it is turned off, before any password.
+
 ## Alerts by email
 
 Grafana emails its alerts from the account in [Email](#email), once that is set up.

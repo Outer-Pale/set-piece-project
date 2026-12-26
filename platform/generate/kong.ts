@@ -7,6 +7,7 @@ import { routeKey, servedRoutes, type Declarations, type Route } from './inputs.
 
 const PRE_LUA = readFileSync(join(import.meta.dirname, 'lua/pre.lua'), 'utf8');
 const POST_LUA = readFileSync(join(import.meta.dirname, 'lua/post.lua'), 'utf8');
+const EVEN_RESET_LUA = readFileSync(join(import.meta.dirname, 'lua/even-reset.lua'), 'utf8');
 
 /** Default per-route limit (requests per minute, per client address). */
 export const RATE_LIMIT_PER_MINUTE = 600;
@@ -40,11 +41,23 @@ function routeName(service: string, r: Route): string {
 
 /** Keycloak's own routes (design-checkpoint 4.6): three scoped prefixes, rate-limited, no identity Lua. */
 const KEYCLOAK_REALM = 'setpiece';
+const LOGIN_ACTIONS = `/realms/${KEYCLOAK_REALM}/login-actions/`;
 const KEYCLOAK_PREFIXES = [
   `/realms/${KEYCLOAK_REALM}/protocol/openid-connect/`,
-  `/realms/${KEYCLOAK_REALM}/login-actions/`,
+  LOGIN_ACTIONS,
   '/resources/',
 ];
+
+/** Every answer to the forgotten-password form comes this long after it was sent (lua/even-reset.lua), so that sending
+ * an email doesn't show in the time taken. Longer than one wait on the mail server (realm.ts, SMTP_TIMEOUT_MS). */
+export const RESET_ANSWER_AFTER_S = 4;
+
+/** The forgotten-password form has a route of its own for its limit, per client address. Each one can send an email, and
+ * holds a Keycloak thread while it does, so many at once would fill an inbox or slow sign-in for everyone. */
+export const RESET_LIMIT = { minute: 10, hour: 30 };
+/** Resets each Kong worker has in progress at once, from everyone. Below Keycloak's 20 database connections. */
+export const RESETS_AT_ONCE = 5;
+const RESET_FORM = { path: `${LOGIN_ACTIONS}reset-credentials`, methods: ['POST'], limit: RESET_LIMIT };
 
 function keycloakService(): unknown {
   return {
@@ -52,11 +65,17 @@ function keycloakService(): unknown {
     host: 'keycloak',
     port: 8080,
     retries: 0,
-    routes: KEYCLOAK_PREFIXES.map((path) => ({
+    routes: [...KEYCLOAK_PREFIXES.map((path) => ({ path, methods: undefined, limit: { minute: RATE_LIMIT_PER_MINUTE } })), RESET_FORM].map(({ path, methods, limit }) => ({
       name: `keycloak-${path.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`,
       paths: [path],
+      ...(methods && { methods }),
       strip_path: false,
-      plugins: [{ name: 'rate-limiting', config: { policy: 'local', minute: RATE_LIMIT_PER_MINUTE } }],
+      plugins: [
+        { name: 'rate-limiting', config: { policy: 'local', ...limit } },
+        ...(path.startsWith(LOGIN_ACTIONS)
+          ? [{ name: 'post-function', config: { access: [EVEN_RESET_LUA.replace('__ANSWER_AFTER_S__', String(RESET_ANSWER_AFTER_S)).replace('__AT_ONCE__', String(RESETS_AT_ONCE))] } }]
+          : []),
+      ],
     })),
   };
 }
