@@ -10,6 +10,7 @@ import { useApply } from "./apply.ts";
 import { ev } from "./events/relationship.ts";
 import { usePlatformIndex } from "./ownership.ts";
 import { routes } from "./routes/index.ts";
+import { usePageTokenKey } from "./routes/list-grants.ts";
 import { readStored } from "./store.ts";
 import { subscriptionsFor } from "./subscriptions.ts";
 
@@ -26,7 +27,9 @@ const service = defineService({
 const started = await service.start();
 const { config, logger, lifecycle } = started;
 const { settings } = config;
-const db = openDb({ service: "permissions", settings: settings.db, password: readDbPassword(), lifecycle });
+const dbPassword = readDbPassword();
+const db = openDb({ service: "permissions", settings: settings.db, password: dbPassword, lifecycle });
+usePageTokenKey(dbPassword);
 // Ownership is checked against the generated platform index (D-20); without it every write would be refused, so stop.
 const index = started.platformIndex();
 if (index === undefined) throw new Error("permissions needs the platform index (platform/index.json) to check ownership");

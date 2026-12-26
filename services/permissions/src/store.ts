@@ -129,3 +129,18 @@ export async function readStored(db: Db<DB>, ctx: TxContext, key: RelationshipKe
   if (row === undefined) return undefined;
   return { version: Number(row.version), op: row.op === "revoke" ? "revoke" : "grant" };
 }
+
+/** Where a page of {@link listGrants} ended. */
+export type GrantCursor = Pick<RelationshipKey, "relation" | "subject">;
+
+/**
+ * Up to `limit` relationships of `object` whose stored op is a grant, in the caller's tenant, ordered by relation and subject
+ * and starting after `after`. It reads the primary key's order, in its own short transaction.
+ */
+export async function listGrants(db: Db<DB>, ctx: TxContext, object: string, limit: number, after?: GrantCursor): Promise<GrantCursor[]> {
+  return db.tx(ctx, (trx) => {
+    let q = trx.selectFrom("relationship_version").select(["relation", "subject"]).where("object", "=", object).where("op", "=", "grant");
+    if (after !== undefined) q = q.where((eb) => eb(eb.refTuple("relation", "subject"), ">", eb.tuple(after.relation, after.subject)));
+    return q.orderBy("relation").orderBy("subject").limit(limit).execute();
+  });
+}

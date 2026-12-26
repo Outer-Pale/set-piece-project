@@ -29,6 +29,14 @@ interface WriteBody {
 /** The calling service's name: the token's `sub` is `svc:<name>` on a `callers: "service"` route. */
 const callerName = (request: { caller?: { sub?: string } }): string => (request.caller?.sub ?? "").replace(/^svc:/, "");
 
+/** Refuses (403) a caller that does not own the type of `object` (D-20). */
+export function requireOwner(request: { caller?: { sub?: string } }, object: string): void {
+  const caller = callerName(request);
+  if (!ownsType(platformIndex(), caller, object)) {
+    throw new ProblemException(problem("forbidden", 403, { detail: `${caller} does not own the type of ${object}` }));
+  }
+}
+
 /**
  * The write path shared by grants and revokes (D-18, D-20, D-21): refuse a type the calling service does not own (403,
  * nothing stored), refuse a grant the model cannot hold (422, nothing stored; M14), store the version in one
@@ -46,10 +54,7 @@ export function writeRoute(op: "grant" | "revoke", path: string, body: TSchema):
     schema: { body, response: { 204: Type.Null() } },
     handler: async (request, reply) => {
       const { object, relation, user, version } = request.body as WriteBody;
-      const caller = callerName(request);
-      if (!ownsType(platformIndex(), caller, object)) {
-        throw new ProblemException(problem("forbidden", 403, { detail: `${caller} does not own the type of ${object}` }));
-      }
+      requireOwner(request, object);
       const key = { object, relation, subject: user };
       // Grants only: OpenFGA deletes a tuple without checking it against the model, so a revoke of a tuple an older
       // model allowed must still go through.
