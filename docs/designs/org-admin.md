@@ -53,7 +53,7 @@ Alongside it, in this repository:
 
 ## For release 3
 
-- **The first admin (3.2).** Only `people` may set admins, and its routes will need an admin, so nobody can make the first one through them. `people` makes the person Harry names an admin at start-up, as itself, through the same grant.
+- **The first admin (3.2).** Only `people` may set admins, and its routes will need an admin, so nobody can make the first one through them. `people` makes the person Harry names an admin at start-up, as itself, through the same grant. It does this once per organisation, marked in its own database in the same transaction, so a restart never restores an admin who was removed.
 - **An admin can still reach an item in two steps.** They could transfer it to themselves, or to a colleague who shares it back. The model can't prevent that. 3.11 should refuse the admin as the new owner, which follows Harry's ruling that an admin can't open other people's items, and require the new owner to be an active person in the same organisation. That closes only the direct route, so every transfer also needs its audit record.
 - **The last admin (3.5).** A revoke is sent before the database change and stands even if that change then fails. Two admins removing each other at the same moment could therefore both succeed. `people` must hold a lock, or claim the change in its own database, before it sends the revoke.
 - **Checks in `people`** use a relation of its own, such as `can_manage_people: admin` in an `extend type tenant` block, not `admin` directly.
