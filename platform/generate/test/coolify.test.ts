@@ -95,11 +95,11 @@ describe('compose.coolify.yaml (OP-465)', () => {
     }
   });
 
-  it('gives only Keycloak the outgoing mail network and the email password', () => {
+  it('gives only Keycloak the outgoing mail network, and only Keycloak and Grafana the email password', () => {
     const withMail = Object.keys(doc.services).filter((n) => (doc.services[n]!.networks as string[] | undefined)?.includes('mail'));
     const withPassword = Object.keys(doc.services).filter((n) => JSON.stringify(doc.services[n]!.secrets ?? []).includes('smtp_password'));
     expect(withMail).toEqual(['keycloak']);
-    expect(withPassword).toEqual(['keycloak']);
+    expect(withPassword).toEqual(['keycloak', 'otel-lgtm']);
   });
 
   it('fails without a pin for an image', () => {

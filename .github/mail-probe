@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
-# The coolify workflow's check that Keycloak sends email, in a throwaway checkout.
+# The coolify workflow's check that Keycloak and Grafana send email, in a throwaway checkout.
 #   .github/mail-probe start <compose file>    starts a mailbox outside the stack, on the Docker host's own address, that
-#                                              takes TLS and one password only; makes Keycloak trust its certificate;
+#                                              takes TLS and one password only; makes both trust its certificate;
 #                                              writes the password to mail-probe/password for scripts/secret-set
-#   .github/mail-probe env                     the SMTP_ settings that reach it, for .env
+#   .github/mail-probe env                     the SMTP_ and ALERT_EMAIL_TO settings that reach it, for .env
 #   .github/mail-probe check <project>         Keycloak emails a new person, and is alone on the outgoing network
 #   .github/mail-probe reset <project>         a forgotten password: a real person gets a link, and the answer never shows
 #                                              whether an account exists, with the mailbox up, then hanging
+#   .github/mail-probe alert <project>         stops Kafka Connect, waits for "Connector stopped" in the mailbox, starts it again
 #   .github/mail-probe stop
 set -Eeuo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 MAILPIT=axllent/mailpit@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721 # axllent/mailpit:v1.35.1
 host() { docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' bridge; }
+cid() { docker ps -aq --filter "label=com.docker.compose.project=$p" --filter "label=com.docker.compose.service=$1"; }
+mailbox() { curl -fsS --retry 5 --retry-all-errors --noproxy '*' "http://127.0.0.1:8025/api/v1/$1"; }
 fail() { echo "FAIL $*" >&2; exit 1; }
 
 case ${1:-} in
@@ -29,15 +32,16 @@ case ${1:-} in
     mount=./mail-probe/mailbox.pem:/opt/keycloak/conf/truststores/mailbox.pem:ro
     sed -i "\\#^      - ./keycloak/theme:/opt/keycloak/themes/#a\\      - $mount" "$2"
     grep -qF -- "- $mount" "$2" || fail "$2 has no keycloak theme mount to add the certificate beside"
+    grep -q '^      - lgtm-data:/data$' "$2" || fail "$2 has no otel-lgtm data volume"
+    sed -i '/^      - lgtm-data:\/data$/a\      - ./mail-probe/mailbox.pem:/etc/pki/tls/certs/mailbox.pem:ro' "$2"
     docker run -d --name mail-probe -p "$ip:465:1025" -p 127.0.0.1:8025:8025 -v "$PWD/mail-probe:/probe:ro" "$MAILPIT" \
       --smtp-tls-cert /probe/mailbox.pem --smtp-tls-key /probe/mailbox.key --smtp-require-tls --smtp-auth-file /probe/auth > /dev/null
     ;;
   env)
-    printf '%s\n' "SMTP_HOST=$(host)" SMTP_USER=setpiece SMTP_FROM=setpiece@example.test
+    printf '%s\n' "SMTP_HOST=$(host)" SMTP_USER=setpiece SMTP_FROM=setpiece@example.test ALERT_EMAIL_TO=alerts@example.test
     ;;
   check)
     p=$2
-    cid() { docker ps -aq --filter "label=com.docker.compose.project=$p" --filter "label=com.docker.compose.service=$1"; }
     on=$(for id in $(docker ps -aq --filter "network=${p}_mail"); do docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' "$id"; done)
     [ "$on" = keycloak ] || fail "on the outgoing network: ${on:-nothing}"
     echo "PASS only Keycloak is on the outgoing network"
@@ -53,7 +57,7 @@ $k update "users/$u/execute-actions-email" -r setpiece -b '["UPDATE_PASSWORD"]' 
 $k get realms/setpiece --fields 'smtpServer(*)'
 SH
     ) || fail "Keycloak did not send"
-    curl -fsS --retry 5 --retry-all-errors --noproxy '*' http://127.0.0.1:8025/api/v1/messages |
+    mailbox messages |
       jq -e --arg to "$to" 'any(.messages[]; .To[0].Address == $to and .From.Address == "setpiece@example.test")' > /dev/null ||
       fail "the mailbox has no message for $to"
     echo "PASS the mailbox received Keycloak's email, over TLS and with the supplied password"
@@ -64,7 +68,6 @@ SH
   reset)
     p=$2
     d=$(mktemp -d); trap 'rm -rf "$d"; docker unpause mail-probe > /dev/null 2>&1 || true' EXIT
-    cid() { docker ps -aq --filter "label=com.docker.compose.project=$p" --filter "label=com.docker.compose.service=$1"; }
     kong=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$p\").IPAddress}}" "$(cid kong)")
     host=$(sed -n 's/^PUBLIC_URL=//p' .env | tail -n1); host=${host#https://}
     alpha=$(sed -n 's/^ALPHA_WEB_ORIGIN=//p' .env | tail -n1)
@@ -99,13 +102,45 @@ SH
       echo "PASS $1, a reset answers the same for an unknown, real, email-less and turned-off account"
     }
     same "with email working"
-    curl -fsS --noproxy '*' http://127.0.0.1:8025/api/v1/messages |
+    mailbox messages |
       jq -e --arg n "$n" '[.messages[].To[0].Address | select(contains($n))] == ["real-\($n)@example.test"]' > /dev/null ||
       fail "the mailbox should have one reset email, for real-$n"
     echo "PASS only the real person got an email"
     # Paused, not stopped: the server is reached and never answers, the slowest way to be down.
     docker pause mail-probe > /dev/null
     same "with the mail server hanging"
+    ;;
+  alert)
+    p=$2
+    # Only this rule's: the backup drill's bucket is not up yet, so the backup alert is right to be here.
+    alerts() { mailbox messages | jq -r '.messages[] | select(.To[0].Address == "alerts@example.test" and (.Subject | contains("Connector stopped"))) | "\(.ID) \(.Subject)"'; }
+    # The redeploy stopped the connectors, so the rule may have fired. Once nothing fires, no email can still be waiting.
+    port=$(docker port "$(cid otel-lgtm)" 3000 | head -n1)
+    states() { curl -fsS --noproxy '*' -K <(echo "user = \"admin:$(cat secrets/grafana_admin_password)\"") "http://$port/api/prometheus/grafana/api/v1/rules" | jq -r '.data.groups[].rules[] | select(.name == "Connector stopped").state'; }
+    for _ in $(seq 36); do
+      state=$(states)
+      [ "$state" != inactive ] || break
+      sleep 5
+    done
+    [ "$state" = inactive ] || fail "Connector stopped is $state while the connectors run"
+    before=$(alerts)
+    [ -z "$before" ] || fail "a deploy emailed: $before"
+    echo "PASS the deploy did not email that the connectors stopped"
+    docker stop "$(cid connect)" > /dev/null
+    # The rule waits 2 minutes, and the email 3 more (grafana/alerting/email.yaml).
+    id=
+    for _ in $(seq 96); do
+      sleep 5
+      id=$(alerts | sed -n 's/ \[FIRING:.*//p' | head -n1)
+      [ -z "$id" ] || break
+    done
+    docker start "$(cid connect)" > /dev/null
+    until [ "$(docker inspect -f '{{.State.Health.Status}}' "$(cid connect)")" = healthy ]; do sleep 5; done
+    alerts
+    [ -n "$id" ] || fail "no email said that the connector stopped"
+    mailbox "message/$id" | jq -e '.From.Address == "setpiece@example.test" and (.Text + .HTML | contains("docs/process/alerts.md#connector-stopped"))' > /dev/null ||
+      fail "the email does not say who sent it and what to do"
+    echo "PASS a stopped connector's alert reached the mailbox, with the link to what to do"
     ;;
   stop) docker rm -f mail-probe > /dev/null ;;
   *) sed -n '2,11p' "$0" >&2; exit 2 ;;

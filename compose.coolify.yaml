@@ -679,15 +679,26 @@ services:
       - ./grafana/prometheus/prometheus.yaml:/otel-lgtm/prometheus.yaml:ro
       - ./grafana/prometheus/rules.yaml:/otel-lgtm/setpiece-rules.yaml:ro
       - ./grafana/custom.ini:/otel-lgtm/grafana/conf/custom.ini:ro
+      - ./grafana/alerting/email.yaml:/otel-lgtm/grafana/conf/provisioning/alerting/email.yaml:ro
+      - ./grafana/start.sh:/otel-lgtm/setpiece-start.sh:ro
+    command:
+      - bash
+      - /otel-lgtm/setpiece-start.sh
     ports:
       - 127.0.0.1:${GRAFANA_PORT:-3000}:3000
     environment:
       GF_AUTH_ANONYMOUS_ENABLED: "false"
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_FROM: ${SMTP_FROM:-}
       PROMETHEUS_EXTRA_ARGS: --storage.tsdb.retention.time=35d
       LOKI_EXTRA_ARGS: -store.retention=168h -compactor.retention-enabled=true -compactor.delete-request-store=filesystem
       TEMPO_EXTRA_ARGS: -backend-worker.compaction.block-retention=168h
     secrets:
       - grafana_admin_password
+      - smtp_password
     cap_drop:
       - ALL
     security_opt:
