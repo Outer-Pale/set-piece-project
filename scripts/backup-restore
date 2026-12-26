@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Restore a nightly backup (docs/runbooks/backup-restore.md): replaces every database and secrets/, and empties Kafka.
+# Run on the server from the resource's directory, with the platform stopped in Coolify; redeploy afterwards.
+#   scripts/backup-restore <project> <latest | name in the bucket | file>
+# <project> is the resource's uuid. It asks for the private key without showing it, or reads it from stdin.
+# Nothing is replaced until the whole backup is decrypted and checked. It uses `docker run`, not Compose, which would
+# put the containers back on Coolify's network.
+set -Eeuo pipefail
+[ $# -eq 2 ] || { echo "usage: scripts/backup-restore <project> <latest | name in the bucket | file>" >&2; exit 2; }
+p=$1 from=$2
+file=$(realpath -m -- "$from")
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+# Coolify names the project after the resource's directory: another name would pair one platform's volumes with another's secrets/.
+[ "$p" = "$(basename "$PWD")" ] || { echo "scripts/backup-restore: this directory is $(basename "$PWD")'s, not $p's; run the copy in $p's own directory" >&2; exit 1; }
+
+val() { # the last KEY=value in .env, without quotes, unless the environment has it
+  if [ -n "${!1:-}" ]; then echo "${!1}"; return; fi
+  [ ! -f .env ] || sed -n "s/^$1=//p" .env | tail -n1 | tr -d '\r' | sed -E "s/^\"(.*)\"\$/\\1/; s/^'(.*)'\$/\\1/"
+}
+ids() { docker ps -q "$@" --filter "label=com.docker.compose.project=$p"; }
+[ -z "$(ids)" ] || { echo "scripts/backup-restore: $p is running; stop it in Coolify first" >&2; exit 1; }
+
+mounts=()
+if [ -f "$file" ]; then mounts+=(-v "$file:/backup.age:ro"); from=/backup.age; fi
+[[ $from != /* ]] || [ "${#mounts[@]}" -gt 0 ] || { echo "scripts/backup-restore: no file $from" >&2; exit 1; }
+
+if [ -t 0 ]; then
+  read -rp "This replaces every database and secret of $p with the backup. Type the project's name to go on: " answer
+  [ "$answer" = "$p" ] || { echo "nothing was changed" >&2; exit 1; }
+  IFS= read -rsp "Private key (AGE-SECRET-KEY-..., not shown): " key
+  echo
+else
+  IFS= read -r key || [ -n "$key" ]
+fi
+
+image=$(val IMAGE_INIT)
+[ -n "$image" ] || image=$(sed -n 's/^IMAGE_INIT=//p' platform/images/init/pin.env)
+# The volumes as Compose would make them, when this server has none yet.
+for v in pg-data kafka-data lgtm-data; do
+  docker volume inspect "${p}_$v" > /dev/null 2>&1 ||
+    docker volume create --label "com.docker.compose.project=$p" --label "com.docker.compose.volume=$v" "${p}_$v" > /dev/null
+done
+install -d -m 0700 secrets
+BACKUP_S3_ENDPOINT=$(val BACKUP_S3_ENDPOINT) BACKUP_S3_BUCKET=$(val BACKUP_S3_BUCKET) BACKUP_S3_REGION=$(val BACKUP_S3_REGION)
+export BACKUP_S3_ENDPOINT BACKUP_S3_BUCKET BACKUP_S3_REGION
+docker run --rm -i --user 0:0 --entrypoint /usr/local/bin/backup.sh \
+  -e BACKUP_S3_ENDPOINT -e BACKUP_S3_BUCKET -e BACKUP_S3_REGION \
+  -v "${p}_pg-data:/pgvol" -v "${p}_kafka-data:/kafka" -v "${p}_lgtm-data:/lgtm" -v "$PWD/secrets:/secrets" "${mounts[@]}" \
+  "$image" restore "$from" <<< "$key"
+# A stopped container would keep the old secret files.
+ids -a | xargs -r docker rm > /dev/null
