@@ -36,6 +36,7 @@ The `coolify` workflow runs it as Coolify does on every change: `scripts/coolify
    | `IMAGE_EDGE_AUTH`, `IMAGE_PERMISSIONS`, `IMAGE_SAMPLE`, `IMAGE_SAMPLE_SINK` | optional: the images to run. They default to `deploy/coolify-images.env`. To deploy a signed release, set them from its `release.json` |
    | `ALPHA_IMAGE_TAG` | optional: `main` by default, or `sha-<commit>` |
    | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_FROM` | optional: the account Keycloak sends email from. See [Email](#email) |
+   | `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_REGION`, `BACKUP_AGE_RECIPIENT` | where the nightly backup goes: `docs/runbooks/backup-restore.md` |
 
 6. Deploy. The first deploy takes about five minutes.
 
@@ -90,8 +91,9 @@ with `docker ps -qf label=com.docker.compose.service=keycloak`.
 
 ## What to know
 
-- **Secrets:** generated ones are written once into `secrets/` in the resource's directory and kept across redeploys. Back that
-  folder up, because the databases' passwords are in it.
+- **Secrets:** generated ones are written once into `secrets/` in the resource's directory and kept across redeploys.
+- **Backups:** there are none until you set them up. The steps, and how to restore, are in
+  `docs/runbooks/backup-restore.md`.
 - **What this deploy leaves out:** it doesn't run `scripts/deploy`'s cosign checks of a signed release. Images are
   pinned by digest, but Coolify doesn't verify signatures.
 - **Rate limits:** Kong allows each browser address 600 requests a minute on each route. Coolify's proxy names the

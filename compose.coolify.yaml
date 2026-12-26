@@ -79,6 +79,7 @@ services:
       - idp
       - services
       - data
+      - backup
     command:
       - postgres
       - -c
@@ -149,6 +150,7 @@ services:
       - keycloak_db_password
       - openfga_db_password
       - monitor_db_password
+      - backup_db_password
     depends_on:
       postgres:
         condition: service_healthy
@@ -227,7 +229,7 @@ services:
       retries: 12
       start_period: 5s
   fga-init:
-    image: ${IMAGE_INIT:-ghcr.io/outer-pale/setpiece-init@sha256:d1a9d792a2be6144aba9d718c35c177093d3b16406b6c09443e33c9f90812022}
+    image: ${IMAGE_INIT:-ghcr.io/outer-pale/setpiece-init@sha256:7bd4d8522912f509b1ac64d0caca7f63ae371d585f3806a80d2228461d4f5b47}
     logging:
       driver: fluentd
       options:
@@ -546,6 +548,7 @@ services:
     networks:
       - services
       - ops
+      - backup
     command:
       - --config=/etc/otelcol/config.yaml
     volumes:
@@ -852,7 +855,7 @@ services:
       - source: permissions_owner
         target: /run/secrets/chassis/db-password
   permissions-connector:
-    image: ${IMAGE_INIT:-ghcr.io/outer-pale/setpiece-init@sha256:d1a9d792a2be6144aba9d718c35c177093d3b16406b6c09443e33c9f90812022}
+    image: ${IMAGE_INIT:-ghcr.io/outer-pale/setpiece-init@sha256:7bd4d8522912f509b1ac64d0caca7f63ae371d585f3806a80d2228461d4f5b47}
     command:
       - cdc-permissions
       - /connect/permissions.json
@@ -994,7 +997,7 @@ services:
       - source: sample_owner
         target: /run/secrets/chassis/db-password
   sample-connector:
-    image: ${IMAGE_INIT:-ghcr.io/outer-pale/setpiece-init@sha256:d1a9d792a2be6144aba9d718c35c177093d3b16406b6c09443e33c9f90812022}
+    image: ${IMAGE_INIT:-ghcr.io/outer-pale/setpiece-init@sha256:7bd4d8522912f509b1ac64d0caca7f63ae371d585f3806a80d2228461d4f5b47}
     command:
       - cdc-sample
       - /connect/sample.json
@@ -1126,7 +1129,7 @@ services:
       - source: sample_sink_owner
         target: /run/secrets/chassis/db-password
   sample-sink-connector:
-    image: ${IMAGE_INIT:-ghcr.io/outer-pale/setpiece-init@sha256:d1a9d792a2be6144aba9d718c35c177093d3b16406b6c09443e33c9f90812022}
+    image: ${IMAGE_INIT:-ghcr.io/outer-pale/setpiece-init@sha256:7bd4d8522912f509b1ac64d0caca7f63ae371d585f3806a80d2228461d4f5b47}
     command:
       - cdc-sample-sink
       - /connect/sample-sink.json
@@ -1263,6 +1266,42 @@ services:
     depends_on:
       kong:
         condition: service_healthy
+  backup:
+    image: ${IMAGE_INIT:-ghcr.io/outer-pale/setpiece-init@sha256:7bd4d8522912f509b1ac64d0caca7f63ae371d585f3806a80d2228461d4f5b47}
+    restart: unless-stopped
+    init: true
+    user: "0"
+    entrypoint:
+      - /usr/local/bin/backup.sh
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - backup
+    environment:
+      BACKUP_S3_ENDPOINT: ${BACKUP_S3_ENDPOINT:-}
+      BACKUP_S3_BUCKET: ${BACKUP_S3_BUCKET:-}
+      BACKUP_S3_REGION: ${BACKUP_S3_REGION:-us-east-1}
+      BACKUP_AGE_RECIPIENT: ${BACKUP_AGE_RECIPIENT:-}
+    volumes:
+      - ./secrets:/secrets:ro
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
+        fluentd-async: "true"
+        fluentd-request-ack: "true"
+        fluentd-buffer-limit: "65536"
+        fluentd-sub-second-precision: "true"
+        mode: non-blocking
+        max-buffer-size: 4m
+        tag: "{{.Name}}"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      pg-init:
+        condition: service_completed_successfully
 networks:
   edge: {}
   idp:
@@ -1272,6 +1311,7 @@ networks:
     internal: true
   ops: {}
   mail: {}
+  backup: {}
 volumes:
   pg-data: {}
   kafka-data: {}
@@ -1291,6 +1331,8 @@ secrets:
     file: ./secrets/openfga_db_password
   monitor_db_password:
     file: ./secrets/monitor_db_password
+  backup_db_password:
+    file: ./secrets/backup_db_password
   openfga_config:
     file: ./secrets/openfga_config
   openfga_preshared_key:
