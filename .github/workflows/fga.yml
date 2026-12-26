@@ -108,6 +108,18 @@ jobs:
             n=$((n + 1))
           done
           test "$n" -gt 0
+      # Plan 2.1: the org admin design, tested on the same composed model with its proposed relations added. Delete this step
+      # with docs/designs/org-admin/ once the relations are in the real modules.
+      - name: fga model test for the org admin design
+        run: |
+          set -euo pipefail
+          set -a; . platform/images/init/pin.env; set +a
+          work=$(mktemp -d)
+          cp fga/fga.mod fga/base.fga docs/designs/org-admin/org-admin.fga docs/designs/org-admin/model.test.fga.yaml "$work/"
+          cp -r fga/modules "$work/modules"
+          echo '  - org-admin.fga' >> "$work/fga.mod"
+          chmod -R a+rX "$work"
+          docker run --rm --entrypoint fga -v "$work:/t:ro" -w /t "$IMAGE_INIT" model test --tests /t/model.test.fga.yaml
       - name: Diff the stored model against fga/model.json (on failure)
         if: failure()
         run: |
