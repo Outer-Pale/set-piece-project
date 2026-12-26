@@ -8,8 +8,8 @@ The `coolify` workflow runs it as Coolify does on every change: `scripts/coolify
 
 - **Two domains** pointing at the server: one for sign-in through Kong (`auth.example.com` below) and one for the
   alpha (`alpha.example.com`).
-- **Images:** every image is public on GHCR, so the server needs no registry login. By default the stack runs release
-  v1.0.0-rc.5's signed images (`deploy/coolify-images.env`).
+- **Images:** every image is public on GHCR, so the server needs no registry login. By default the stack runs the
+  signed platform images named in `deploy/coolify-images.env` and the newest alpha image.
 - **Memory:** the stack uses about 4 GiB.
 
 ## Create the resource
@@ -40,7 +40,10 @@ The `coolify` workflow runs it as Coolify does on every change: `scripts/coolify
    | `ALERT_EMAIL_TO` | optional: who hears about alerts. See [Alerts by email](#alerts-by-email) |
    | `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_REGION`, `BACKUP_AGE_RECIPIENT` | where the nightly backup goes: `docs/runbooks/backup-restore.md` |
 
-6. Deploy. The first deploy takes about five minutes.
+6. In **Advanced**, turn **Auto Deploy** off. It is on by default, and if Coolify reaches the repository through a
+   GitHub App, every merge to `main` then deploys by itself. Added as a public repository, it deploys only when you
+   press Deploy.
+7. Deploy. The first deploy takes about five minutes.
 
 ## Secrets you supply
 
@@ -144,22 +147,73 @@ not hear.
 
 ## People
 
-A deployed realm has no people. The alpha's README, "Deploy on Coolify", step 2, shows how to add one with
-`kcadm.sh`. Here the admin password is in `secrets/keycloak_admin_password` in the resource's directory
-(`/data/coolify/applications/<uuid>/`; the folder is root's, so read it with `sudo`). Find the Keycloak container
-with `docker ps -qf label=com.docker.compose.service=keycloak`.
+A deployed realm has no people. Give everyone an email address: without one a person can't reset a forgotten password.
+Paste each block below on its own.
+
+In a terminal on the server (Coolify's **Terminal** page works), become root:
+
+```sh
+sudo -i
+```
+
+Go to the resource's directory, with its uuid, make two shell functions, and sign in as Keycloak's admin:
+
+```sh
+cd /data/coolify/applications/<uuid>
+kc() { docker exec "$(docker ps -qf "label=com.docker.compose.project=${PWD##*/}" -f label=com.docker.compose.service=keycloak)" /opt/keycloak/bin/kcadm.sh "$@"; }
+person() { kc get users -r setpiece -q username="$1" -q exact=true --fields id --format csv --noquotes; }
+kc config credentials --server http://localhost:8080 --realm master --user admin --password "$(cat secrets/keycloak_admin_password)"
+```
+
+If a later command says that the session has expired, run the last line again.
+
+**Add a person.** First type a temporary password of 12 or more characters, then Enter. It isn't shown:
+
+```sh
+read -rs PASSWORD
+```
+
+Then make the person, with their own names and address. They choose their own password the first time they sign in.
+`Development` is the organisation in `deploy/tenants.yaml`:
+
+```sh
+NEW=alice
+kc create users -r setpiece -s username="$NEW" -s enabled=true -s emailVerified=true \
+  -s firstName=Alice -s lastName=Example -s email=alice@example.com
+kc set-password -r setpiece --username "$NEW" --new-password "$PASSWORD" --temporary
+ORG=$(kc get organizations -r setpiece -q search=Development -q exact=true --fields id --format csv --noquotes)
+kc create "organizations/$ORG/members" -r setpiece -b "\"$(person "$NEW")\""
+unset PASSWORD
+```
+
+**Give someone an email address**, or change it:
+
+```sh
+kc update "users/$(person alice)" -r setpiece -s email=alice@example.com -s emailVerified=true
+```
+
+**Set a new temporary password** for someone who can't reset it by email. Type it after `read -rs PASSWORD`, as
+above, then:
+
+```sh
+kc set-password -r setpiece --username alice --new-password "$PASSWORD" --temporary
+unset PASSWORD
+```
 
 ## What to know
 
 - **Secrets:** generated ones are written once into `secrets/` in the resource's directory and kept across redeploys.
 - **Backups:** there are none until you set them up. The steps, and how to restore, are in
   `docs/runbooks/backup-restore.md`.
-- **What this deploy leaves out:** it doesn't run `scripts/deploy`'s cosign checks of a signed release. Images are
+- **What this deploy leaves out:** it doesn't run `scripts/deploy`'s cosign checks of a signed release. Platform images are
   pinned by digest, but Coolify doesn't verify signatures.
 - **Rate limits:** Kong allows each browser address 600 requests a minute on each route. Coolify's proxy names the
   address in `X-Forwarded-For`, and the alpha helper passes it on to Kong. An address a browser puts there itself is
   ignored. People behind one office address share its limit. If you put another proxy, such as Cloudflare, in front of
   Coolify's, set Coolify's proxy to trust it; otherwise everyone behind it shares its address's limit.
+- **What a redeploy changes:** it takes the newest `main` of this repository, the platform images that commit names, and
+  the newest alpha image. An `IMAGE_` or `ALPHA_IMAGE_TAG` variable set in Coolify wins over those, so clear any you set
+  for an older release. The site is down for a few minutes, and everyone has to sign in again.
 - **Redeploy from Coolify only.** Don't run `docker compose up` or `run` against the project by hand: Compose then
   recreates containers on Coolify's network, undoing the isolation. `scripts/coolify-up` fails a deploy if that has
   happened. The script sets `KONG_TRUSTED_IPS` and `ALPHA_TRUSTED_PROXIES` from the stack's networks; a value set in Coolify is
