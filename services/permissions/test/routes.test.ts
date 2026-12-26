@@ -224,6 +224,42 @@ describe("routes", () => {
     expect((await list(sample, { object: obj })).json()).toEqual({ items: [] });
   });
 
+  it("list-grants-revoke-settled-by-another: a late grant or an older revoke that applies a stored revoke also takes the person off the list", async () => {
+    const sample = await service("sample");
+    const late: [string, Record<string, unknown>][] = [
+      ["/v1/grants", { version: 2 }],
+      ["/v1/revokes", { version: 2, key: "f".repeat(64) }],
+    ];
+    for (const [path, extra] of late) {
+      const obj = object();
+      const tuple = { object: obj, relation: "viewer", user: "user:bob" };
+      expect((await post("/v1/grants", sample, { ...tuple, version: 1 })).statusCode).toBe(204);
+      fake.failNext(10, "503");
+      expect((await post("/v1/revokes", sample, { ...tuple, version: 3, key: "e".repeat(64) })).statusCode).toBe(503);
+      fake.failNext(0, "503");
+      expect((await list(sample, { object: obj })).json<{ items: unknown[] }>().items).toHaveLength(1);
+      expect((await post(path, sample, { ...tuple, ...extra })).statusCode).toBe(204);
+      expect((await list(sample, { object: obj })).json()).toEqual({ items: [] });
+    }
+  });
+
+  it("list-grants-revoke-of-nobody: a failed revoke of someone with no access does not list them", async () => {
+    const sample = await service("sample");
+    const obj = object();
+    const tuple = { object: obj, relation: "viewer", user: "user:bob" };
+    const failedRevoke = async (version: number) => {
+      fake.failNext(10, "503");
+      expect((await post("/v1/revokes", sample, { ...tuple, version, key: "e".repeat(64) })).statusCode).toBe(503);
+      fake.failNext(0, "503");
+      expect((await list(sample, { object: obj })).json()).toEqual({ items: [] });
+    };
+    await failedRevoke(2);
+    // Granted, removed for good, then removed again.
+    expect((await post("/v1/grants", sample, { ...tuple, version: 3 })).statusCode).toBe(204);
+    expect((await post("/v1/revokes", sample, { ...tuple, version: 4, key: "f".repeat(64) })).statusCode).toBe(204);
+    await failedRevoke(5);
+  });
+
   it("list-grants-foreign-type-403: a service that does not own the type gets 403, and so does a person", async () => {
     const obj = object();
     expect((await post("/v1/grants", await service("sample"), { object: obj, relation: "owner", user: "user:alice", version: 1 })).statusCode).toBe(204);

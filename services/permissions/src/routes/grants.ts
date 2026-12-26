@@ -60,8 +60,7 @@ export function writeRoute(op: "grant" | "revoke", path: string, body: TSchema):
       // model allowed must still go through.
       if (op === "grant") await validateBeforeStore(applyDeps(), request, key);
       await storeRelationship(db(), request, { ...key, version, op });
-      await applyStored(applyDeps(), request, key);
-      if (op === "revoke") await settleRevoke(db(), request, key, version);
+      await settleRevoke(db(), request, key, await applyStored(applyDeps(), request, key));
       reply.code(204);
       return null;
     },

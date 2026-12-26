@@ -41,6 +41,9 @@ export function relationshipId(key: RelationshipKey): string {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 
+/** A revoke is pending only when it takes away access the subject has: a stored grant, or an earlier revoke still pending. */
+const revokePending = sql<boolean>`excluded.op = 'revoke' and (relationship_version.op = 'grant' or relationship_version.revoke_pending)`;
+
 /**
  * The version-guarded upsert (D-21; design-checkpoint 4.5b step 2): it writes the row only when there is none, the
  * stored version is older, or a grant meets a stored revoke at the same version (A-2), and returns the version only
@@ -57,12 +60,11 @@ export function versionUpsert(qb: Kysely<DB>, w: RelationshipWrite) {
       subject: w.subject,
       version: w.version,
       op: w.op,
-      revoke_pending: w.op === "revoke",
     })
     .onConflict((oc) =>
       oc
         .columns(["tenant_id", "object", "relation", "subject"])
-        .doUpdateSet({ version: (eb) => eb.ref("excluded.version"), op: (eb) => eb.ref("excluded.op"), revoke_pending: (eb) => eb.ref("excluded.revoke_pending") })
+        .doUpdateSet({ version: (eb) => eb.ref("excluded.version"), op: (eb) => eb.ref("excluded.op"), revoke_pending: revokePending })
         // Newer wins; at an equal version a grant replaces a revoke (A-2 tie rule, Harry 12 Dec 2026): a revoke stored
         // at n+1 whose change then failed must not drop the next grant, which also arrives at n+1.
         .where((eb) =>
@@ -131,8 +133,12 @@ export async function readStored(db: Db<DB>, ctx: TxContext, key: RelationshipKe
   return { version: Number(row.version), op: row.op === "revoke" ? "revoke" : "grant" };
 }
 
-/** Records that OpenFGA has applied the revoke stored at `version`. A newer stored op is left as it is. */
-export async function settleRevoke(db: Db<DB>, ctx: TxContext, key: RelationshipKey, version: number): Promise<void> {
+/**
+ * Records that OpenFGA has applied `applied`, what `applyStored` returned: any request can be the one that applies a stored
+ * revoke, a late grant included. A grant needs no record, and a newer stored op is left as it is.
+ */
+export async function settleRevoke(db: Db<DB>, ctx: TxContext, key: RelationshipKey, applied: StoredOp): Promise<void> {
+  if (applied.op !== "revoke") return;
   await db.tx(ctx, (trx) =>
     trx
       .updateTable("relationship_version")
@@ -140,7 +146,7 @@ export async function settleRevoke(db: Db<DB>, ctx: TxContext, key: Relationship
       .where("object", "=", key.object)
       .where("relation", "=", key.relation)
       .where("subject", "=", key.subject)
-      .where("version", "=", String(version))
+      .where("version", "=", String(applied.version))
       .where("revoke_pending", "=", true)
       .execute(),
   );
