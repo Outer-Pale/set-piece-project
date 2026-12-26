@@ -23,7 +23,7 @@ The `coolify` workflow runs it as Coolify does on every change: `scripts/coolify
    containers, so the stack starts in steps: first the secrets, then the OpenFGA store, then everything else. A plain
    `docker compose up` can't do that. Coolify also adds its own network to every container so its proxy can reach
    them. The script then takes that network away from every container except Kong and the alpha helper, so the
-   platform's separate networks hold, and Kong trusts `X-Forwarded-For` only from that network.
+   platform's separate networks hold.
 4. Set the domains:
    - **kong:** `https://auth.example.com:8000`. Coolify's proxy ends HTTPS and forwards to Kong's plain listener.
    - **session:** `https://alpha.example.com:8080`.
@@ -107,11 +107,14 @@ with `docker ps -qf label=com.docker.compose.service=keycloak`.
   folder up, because the databases' passwords are in it.
 - **What this deploy leaves out:** it doesn't run `scripts/deploy`'s cosign checks of a signed release. Images are
   pinned by digest, but Coolify doesn't verify signatures.
-- **Rate limits:** Kong rate-limits by the address in `X-Forwarded-For`, which Coolify's proxy sets. Every alpha
-  user's `/api` calls come from the helper's one address, so they share one limit.
+- **Rate limits:** Kong allows each browser address 600 requests a minute on each route. Coolify's proxy names the
+  address in `X-Forwarded-For`, and the alpha helper passes it on to Kong. An address a browser puts there itself is
+  ignored. People behind one office address share its limit. If you put another proxy, such as Cloudflare, in front of
+  Coolify's, set Coolify's proxy to trust it; otherwise everyone behind it shares its address's limit.
 - **Redeploy from Coolify only.** Don't run `docker compose up` or `run` against the project by hand: Compose then
   recreates containers on Coolify's network, undoing the isolation. `scripts/coolify-up` fails a deploy if that has
-  happened. `KONG_TRUSTED_IPS` is set by the script from Coolify's network; a value set in Coolify is ignored.
+  happened. The script sets `KONG_TRUSTED_IPS` and `ALPHA_TRUSTED_PROXIES` from the stack's networks; a value set in Coolify is
+  ignored.
 - **Storages tab:** the `setup` service's mount of the resource's directory shows there. Don't delete it: Coolify would
   delete the directory, `secrets/` included.
 - **Log drain:** Coolify's own log drain (Fluent Bit) also wants host port 24224, which the platform's Collector takes
