@@ -1,4 +1,5 @@
 {
+  "actionTokenGeneratedByUserLifespan": 1800,
   "bruteForceProtected": true,
   "clientScopes": [
     {
@@ -210,14 +211,18 @@
   "organizationsEnabled": true,
   "passwordPolicy": "length(12) and notUsername",
   "realm": "setpiece",
+  "resetPasswordAllowed": "$(env:RESET_PASSWORD_ALLOWED:-false)",
   "smtpServer": {
     "auth": "$(env:SMTP_AUTH:-false)",
+    "connectionTimeout": "3000",
     "from": "$(env:SMTP_FROM:-setpiece@localhost)",
     "host": "$(env:SMTP_HOST:-)",
     "password": "${vault.smtp-password}",
     "port": "$(env:SMTP_PORT:-465)",
     "ssl": "$(env:SMTP_SSL:-false)",
     "starttls": "$(env:SMTP_STARTTLS:-false)",
-    "user": "$(env:SMTP_USER:-)"
+    "timeout": "3000",
+    "user": "$(env:SMTP_USER:-)",
+    "writeTimeout": "3000"
   }
 }

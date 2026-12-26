@@ -77,6 +77,21 @@ while read -r method path; do
   { [ "$code" = 404 ] && jq -e '.code == "not-found"' "/tmp/edge-echo-$$.json" >/dev/null; } \
     || { echo "FAIL $method $path reaches sample-sink through the gateway: $code"; fail=1; }
 done <<<"$sink_routes"
+
+# Plan 1.5: Kong makes the call for a password reset itself, and answers 4 s after it was sent however long Keycloak took.
+# Keycloak must get what it gets on any other request, and the browser all of its answer.
+reset="http://127.0.0.1:$port/realms/setpiece/login-actions/reset-credentials?session_code=a%2Bb&tab_id=t"
+hdrs=$(curl -sS --noproxy '*' -D - -o "/tmp/edge-echo-$$.json" -w 'took %{time_total}' -H 'Cookie: AUTH_SESSION_ID=s1' \
+  -H 'X-Forwarded-For: 1.2.3.4' -H 'X-Real-IP: 1.2.3.4' -H 'X-Forwarded-Host: evil.example' --data-urlencode 'username=a b' "$reset")
+jq -e --arg xff "$xff" '.method == "POST" and .url == "/realms/setpiece/login-actions/reset-credentials?session_code=a%2Bb&tab_id=t"
+  and .body == "username=a+b" and .headers.cookie == "AUTH_SESSION_ID=s1" and .headers["x-real-ip"] == $xff
+  and (.headers["x-forwarded-for"] | endswith($xff)) and .headers["x-forwarded-proto"] == "http"
+  and .headers["x-forwarded-host"] == "127.0.0.1" and .headers["content-type"] == "application/x-www-form-urlencoded"' \
+  "/tmp/edge-echo-$$.json" >/dev/null || { echo "FAIL a password reset reached Keycloak changed: $(cat "/tmp/edge-echo-$$.json")"; fail=1; }
+[ "$(grep -ci '^set-cookie:' <<<"$hdrs")" = 2 ] || { echo "FAIL a password reset lost a cookie Keycloak set: $hdrs"; fail=1; }
+awk '/^took /{ exit !($2 > 3.9 && $2 < 5) }' <<<"$(tail -n1 <<<"$hdrs")" || { echo "FAIL a password reset was not answered after 4 s: $(tail -n1 <<<"$hdrs")"; fail=1; }
+took=$(curl -sS --noproxy '*' -o /dev/null -w '%{time_total}' "$reset")
+awk -v t="$took" 'BEGIN { exit !(t < 2) }' || { echo "FAIL opening the forgotten-password page waited $took s"; fail=1; }
 rm -f "/tmp/edge-echo-$$.json"
 
 [ "$fail" = 0 ] && echo "ok: the generated edge passes on no client identity or forwarded value, keeps the allowed headers, refuses a hop-by-hop strip, refuses in one Problem shape, and does not route sample-sink"

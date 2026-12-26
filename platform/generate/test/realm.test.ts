@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { RESET_ANSWER_AFTER_S } from '../kong.ts';
 import { generate } from '../main.ts';
 
 const repoRoot = resolve(import.meta.dirname, '../../..');
@@ -49,6 +50,15 @@ describe('REQ-5.2 realm.json', () => {
 
   it("names the email password from Keycloak's vault, never the password or a substitution that would store it", () => {
     expect(realm.smtpServer.password).toBe('${vault.smtp-password}');
+  });
+
+  it('offers a password reset only with email, by a link that lasts 30 minutes (plan 1.5)', () => {
+    expect(realm.resetPasswordAllowed).toBe('$(env:RESET_PASSWORD_ALLOWED:-false)');
+    expect(realm.actionTokenGeneratedByUserLifespan).toBe(1800);
+  });
+
+  it('gives up on a mail server before Kong answers a reset, so a server that is down shows no account (plan 1.5)', () => {
+    for (const k of ['connectionTimeout', 'timeout', 'writeTimeout']) expect(Number(realm.smtpServer[k])).toBeLessThan(RESET_ANSWER_AFTER_S * 1000);
   });
 });
 

@@ -14,7 +14,11 @@ export const ACCESS_TOKEN_ALG = 'RS256';
  * design names its callback (ADR 0024, still open). */
 export const PUBLIC_URL_SUBSTITUTION = '$(env:PUBLIC_URL)';
 
-/** Outgoing email, from keycloak-init's SMTP_ variables (keycloak/init/import.sh works out the last three). The defaults
+/** How long Keycloak waits for the mail server to connect, and for each of its answers. Keycloak sends the reset email
+ * before it answers the person, so this stays under Kong's RESET_ANSWER_AFTER_S (kong.ts): a mail server that is down
+ * then can't show that an account exists. Keycloak's own default is 10 s. */
+export const SMTP_TIMEOUT_MS = 3000;
+/** Outgoing email, from keycloak-init's SMTP_ variables (keycloak/init/import.sh works out ssl, starttls and auth). The defaults
  * are "no email", for an import that sets none. The password stays out of the realm: Keycloak reads it from its file vault. */
 export const SMTP_SERVER = {
   host: '$(env:SMTP_HOST:-)',
@@ -25,6 +29,9 @@ export const SMTP_SERVER = {
   ssl: '$(env:SMTP_SSL:-false)',
   starttls: '$(env:SMTP_STARTTLS:-false)',
   auth: '$(env:SMTP_AUTH:-false)',
+  connectionTimeout: String(SMTP_TIMEOUT_MS),
+  timeout: String(SMTP_TIMEOUT_MS),
+  writeTimeout: String(SMTP_TIMEOUT_MS),
 };
 
 /**
@@ -138,6 +145,10 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
     // passwords, and turn off the password grant on Keycloak's built-in public admin-cli client, which every realm gets.
     bruteForceProtected: true,
     passwordPolicy: 'length(12) and notUsername',
+    // Plan 1.5: a person who forgot their password gets a link by email, so only once there is email (import.sh). The
+    // link lasts 30 minutes: Keycloak's 5 is short for a slow email.
+    resetPasswordAllowed: '$(env:RESET_PASSWORD_ALLOWED:-false)',
+    actionTokenGeneratedByUserLifespan: 1800,
     smtpServer: SMTP_SERVER,
     clientScopes: [basicScope, edgeScope, organizationScope],
     clients: [edgeClient, { clientId: 'admin-cli', publicClient: true, directAccessGrantsEnabled: false }, alphaWebClient(edgeClient)],

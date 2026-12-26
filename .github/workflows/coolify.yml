@@ -95,6 +95,8 @@ jobs:
           sudo .github/supplied-probe check coolify-resource "$value" "$RUNNER_TEMP/redeploy.log"
       - name: Keycloak sends an email through its own network
         run: cd "$RESOURCE" && sudo .github/mail-probe check coolify-resource
+      - name: A forgotten password sends a link, and shows nobody whether an account exists
+        run: cd "$RESOURCE" && sudo .github/mail-probe reset coolify-resource
       - name: Container state on failure
         if: failure()
         run: |

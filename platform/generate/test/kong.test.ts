@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
 import { buildClients } from '../clients.ts';
 import { DeclarationsError, loadDeclarations } from '../inputs.ts';
-import { buildKong, kongPath } from '../kong.ts';
+import { buildKong, kongPath, RESET_ANSWER_AFTER_S } from '../kong.ts';
 import { routeConstants } from './lua-decode.ts';
 import { run } from '../main.ts';
 
@@ -206,9 +206,14 @@ describe("Keycloak's routes (design-checkpoint 4.6)", () => {
       '/resources/',
     ]);
   });
-  it('has rate-limiting and neither pre-function nor post-function', () => {
+  it('has rate-limiting and no identity Lua; only login-actions has a function, which evens out password resets (plan 1.5)', () => {
     for (const r of routes) {
-      expect(r.plugins.map((p: any) => p.name)).toEqual(['rate-limiting']);
+      const evens = r.paths[0] === '/realms/setpiece/login-actions/';
+      expect(r.plugins.map((p: any) => p.name)).toEqual(evens ? ['rate-limiting', 'post-function'] : ['rate-limiting']);
+      if (evens) {
+        expect(r.plugins[1].config.access[0]).toContain(`local ANSWER_AFTER_S = ${RESET_ANSWER_AFTER_S}\n`);
+        expect(r.plugins[1].config.access[0]).not.toContain('edge-auth');
+      }
       expect(r.plugins[0].config.policy).toBe('local');
       expect(r.strip_path).toBe(false);
     }

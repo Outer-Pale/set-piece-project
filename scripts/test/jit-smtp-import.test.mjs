@@ -32,17 +32,18 @@ function run(file, operator, seed = 'false') {
       env: { PATH: `${dir}:${process.env.PATH}`, SEED_TEST_USERS: seed, ...composeEnv(file, operator) },
     });
     const ran = /^JAVA-RAN$/m.test(r.stdout);
-    let smtp;
+    let smtp, reset;
     if (ran) {
       const env = Object.fromEntries(r.stdout.split('\n').filter((l) => /^\w+=/.test(l)).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
       const realm = JSON.parse(read(seed === 'true' ? 'keycloak/realm.test.json' : 'keycloak/realm.json'));
+      reset = env.RESET_PASSWORD_ALLOWED ?? /:-(\w+)\)/.exec(realm.resetPasswordAllowed)[1];
       smtp = Object.fromEntries(Object.entries(realm.smtpServer).map(([k, v]) => [k, String(v).replace(/\$\(env:(\w+)(?::-([^)]*))?\)/g, (_, name, def) => {
         const value = env[name] ?? def;
         assert.notEqual(value, undefined, `${name} is not set and has no default, so the import would fail`);
         return value;
       })]));
     }
-    return { status: r.status, stderr: r.stderr, ran, smtp };
+    return { status: r.status, stderr: r.stderr, ran, smtp, reset };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -56,6 +57,7 @@ test('jit-smtp-modes: the port chooses TLS or STARTTLS, and a user turns sign-in
     for (const seed of ['false', 'true']) {
       const tls = run(file, { SMTP_HOST: 'smtp.example.test', SMTP_USER: 'mailer', SMTP_FROM: 'a@example.test' }, seed);
       assert.equal(tls.status, 0, tls.stderr);
+      assert.equal(tls.reset, 'true', 'with email, the sign-in page offers a reset (plan 1.5)');
       assert.deepEqual(pick(tls.smtp), { host: 'smtp.example.test', port: '465', from: 'a@example.test', user: 'mailer', ssl: 'true', starttls: 'false', auth: 'true' });
 
       const upgrade = run(file, { SMTP_HOST: 'smtp.example.test', SMTP_PORT: '587', SMTP_FROM: 'a@example.test' }, seed);
@@ -73,6 +75,7 @@ test('jit-smtp-off: no mail server never stops the import, and a server with no 
       assert.equal(off.status, 0, off.stderr);
       assert.ok(off.ran, 'the realm import did not run');
       assert.equal(off.smtp.host, '');
+      assert.equal(off.reset, 'false', 'without email, a reset link could never arrive (plan 1.5)');
       assert.notEqual(off.smtp.from, '', 'Keycloak refuses a realm with an empty sender');
     }
     const bad = run(file, { SMTP_HOST: 'smtp.example.test' });
