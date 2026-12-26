@@ -192,3 +192,14 @@ test('jit-even-reset-others: signing in, other actions and opening the form are 
     assert.ok(r.seconds < 2, `${method} ${path} waited ${r.seconds} s`);
   }
 });
+
+// Last, because it uses up this address's resets.
+test('a burst of resets from one address reaches Keycloak ten times a minute at most, however the path is spelt', { skip }, async () => {
+  const seen = (await received()).length;
+  const spellings = [RESET, RESET.replace('reset', '%72eset'), RESET.replace('/reset', '/./reset'), RESET.replace('/reset', '//reset')];
+  const answers = await Promise.all(Array.from({ length: 40 }, (_, i) => post(spellings[i % spellings.length])));
+  const arrived = (await received()).slice(seen).length;
+  assert.ok(arrived <= 10, `${arrived} of 40 reached Keycloak`);
+  assert.ok(answers.some((r) => r.status === 429));
+  assert.equal((await post(`${ACTIONS}/authenticate`)).status, 200);
+});

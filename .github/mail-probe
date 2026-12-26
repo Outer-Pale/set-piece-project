@@ -60,7 +60,7 @@ SH
     ;;
   reset)
     p=$2
-    d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
+    d=$(mktemp -d); trap 'rm -rf "$d"; docker unpause mail-probe > /dev/null 2>&1 || true' EXIT
     cid() { docker ps -aq --filter "label=com.docker.compose.project=$p" --filter "label=com.docker.compose.service=$1"; }
     kong=$(docker inspect -f "{{(index .NetworkSettings.Networks \"$p\").IPAddress}}" "$(cid kong)")
     host=$(sed -n 's/^PUBLIC_URL=//p' .env | tail -n1); host=${host#https://}
@@ -103,7 +103,6 @@ SH
     # Paused, not stopped: the server is reached and never answers, the slowest way to be down.
     docker pause mail-probe > /dev/null
     same "with the mail server hanging"
-    docker unpause mail-probe > /dev/null
     ;;
   stop) docker rm -f mail-probe > /dev/null ;;
   *) sed -n '2,11p' "$0" >&2; exit 2 ;;

@@ -52,19 +52,25 @@ const KEYCLOAK_PREFIXES = [
  * an email doesn't show in the time taken. Longer than one wait on the mail server (realm.ts, SMTP_TIMEOUT_MS). */
 export const RESET_ANSWER_AFTER_S = 4;
 
+/** The forgotten-password form has a route of its own for its limit, per client address. Each one can send an email, and
+ * holds a Keycloak thread while it does, so many at once would fill an inbox or slow sign-in for everyone. */
+export const RESET_LIMIT = { minute: 10, hour: 30 };
+const RESET_FORM = { path: `${LOGIN_ACTIONS}reset-credentials`, methods: ['POST'], limit: RESET_LIMIT };
+
 function keycloakService(): unknown {
   return {
     name: 'keycloak',
     host: 'keycloak',
     port: 8080,
     retries: 0,
-    routes: KEYCLOAK_PREFIXES.map((path) => ({
+    routes: [...KEYCLOAK_PREFIXES.map((path) => ({ path, methods: undefined, limit: { minute: RATE_LIMIT_PER_MINUTE } })), RESET_FORM].map(({ path, methods, limit }) => ({
       name: `keycloak-${path.replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`,
       paths: [path],
+      ...(methods && { methods }),
       strip_path: false,
       plugins: [
-        { name: 'rate-limiting', config: { policy: 'local', minute: RATE_LIMIT_PER_MINUTE } },
-        ...(path === LOGIN_ACTIONS
+        { name: 'rate-limiting', config: { policy: 'local', ...limit } },
+        ...(path.startsWith(LOGIN_ACTIONS)
           ? [{ name: 'post-function', config: { access: [EVEN_RESET_LUA.replace('__ANSWER_AFTER_S__', String(RESET_ANSWER_AFTER_S))] } }]
           : []),
       ],
