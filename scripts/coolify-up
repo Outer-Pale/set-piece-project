@@ -5,7 +5,7 @@
 #   1. setup writes secrets/ (write-once) and generated/;
 #   2. fga-init writes the OpenFGA store and model ids into generated/fga.env (it brings up Postgres and OpenFGA),
 #      which are exported here: Coolify drops an env_file that is not committed;
-#   3. every long-running service in platform/services.txt, and the alpha helper, up and healthy.
+#   3. every long-running service in platform/services.txt, the alpha helper and the nightly backup, up and healthy.
 # Each step creates its containers first, so isolate() can take Coolify's network from them before they start.
 # Coolify runs Compose with the resource's uuid as project name, which is also this directory's name, and adds its
 # own network of that name to every service, so the proxy can reach them. That network would join every container
@@ -53,9 +53,9 @@ if [ -n "$coolify_net" ]; then
   "${c[@]}" up --no-start --no-deps --no-recreate session
   KONG_TRUSTED_IPS+=,$(docker network inspect -f '{{(index .IPAM.Config 0).Subnet}}' "${p}_edge")
 fi
-"${c[@]}" up --no-start --no-recreate "${names[@]}" session
+"${c[@]}" up --no-start --no-recreate "${names[@]}" session backup
 isolate
-"${c[@]}" up -d --no-recreate --wait --wait-timeout 600 "${names[@]}" session
+"${c[@]}" up -d --no-recreate --wait --wait-timeout 600 "${names[@]}" session backup
 
 # Any later up or run recreates a running container on every network its service names, so check none came back.
 # (Coolify's proxy is on the network too; it is not this project's.)
