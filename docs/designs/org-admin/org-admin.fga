@@ -1,0 +1,12 @@
+module org_admin
+
+# The proposed model change (docs/designs/org-admin.md), written as extensions so it is tested on top of the platform's
+# real model. It is not deployed: fga/fga.mod does not list it. When it is built, `admin` moves into fga/base.fga and
+# `can_transfer` into services/sample/src/authz/model.fga, and this folder is deleted.
+extend type tenant
+  relations
+    define admin: [user]
+
+extend type sample_example
+  relations
+    define can_transfer: admin from tenant
