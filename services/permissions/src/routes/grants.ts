@@ -6,7 +6,7 @@ import Type, { type TSchema } from "typebox";
 import { applyDeps, applyStored, validateBeforeStore } from "../apply.ts";
 import { db } from "../db.ts";
 import { ownsType, platformIndex } from "../ownership.ts";
-import { storeRelationship } from "../store.ts";
+import { settleRevoke, storeRelationship } from "../store.ts";
 
 /**
  * A body schema chassis-authz ships in `schemas/bodies/` (D-16): the same file the sender is built against, so the two
@@ -61,6 +61,7 @@ export function writeRoute(op: "grant" | "revoke", path: string, body: TSchema):
       if (op === "grant") await validateBeforeStore(applyDeps(), request, key);
       await storeRelationship(db(), request, { ...key, version, op });
       await applyStored(applyDeps(), request, key);
+      if (op === "revoke") await settleRevoke(db(), request, key, version);
       reply.code(204);
       return null;
     },

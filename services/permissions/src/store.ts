@@ -57,11 +57,12 @@ export function versionUpsert(qb: Kysely<DB>, w: RelationshipWrite) {
       subject: w.subject,
       version: w.version,
       op: w.op,
+      revoke_pending: w.op === "revoke",
     })
     .onConflict((oc) =>
       oc
         .columns(["tenant_id", "object", "relation", "subject"])
-        .doUpdateSet({ version: (eb) => eb.ref("excluded.version"), op: (eb) => eb.ref("excluded.op") })
+        .doUpdateSet({ version: (eb) => eb.ref("excluded.version"), op: (eb) => eb.ref("excluded.op"), revoke_pending: (eb) => eb.ref("excluded.revoke_pending") })
         // Newer wins; at an equal version a grant replaces a revoke (A-2 tie rule, Harry 12 Dec 2026): a revoke stored
         // at n+1 whose change then failed must not drop the next grant, which also arrives at n+1.
         .where((eb) =>
@@ -130,16 +131,31 @@ export async function readStored(db: Db<DB>, ctx: TxContext, key: RelationshipKe
   return { version: Number(row.version), op: row.op === "revoke" ? "revoke" : "grant" };
 }
 
+/** Records that OpenFGA has applied the revoke stored at `version`. A newer stored op is left as it is. */
+export async function settleRevoke(db: Db<DB>, ctx: TxContext, key: RelationshipKey, version: number): Promise<void> {
+  await db.tx(ctx, (trx) =>
+    trx
+      .updateTable("relationship_version")
+      .set({ revoke_pending: false })
+      .where("object", "=", key.object)
+      .where("relation", "=", key.relation)
+      .where("subject", "=", key.subject)
+      .where("version", "=", String(version))
+      .where("revoke_pending", "=", true)
+      .execute(),
+  );
+}
+
 /** Where a page of {@link listGrants} ended. */
 export type GrantCursor = Pick<RelationshipKey, "relation" | "subject">;
 
 /**
- * Up to `limit` relationships of `object` whose stored op is a grant, in the caller's tenant, ordered by relation and subject
- * and starting after `after`. It reads the primary key's order, in its own short transaction.
+ * Up to `limit` relationships of `object` whose stored op is a grant, or a revoke OpenFGA has not applied yet (the
+ * subject still has access), in the caller's tenant, ordered by relation and subject and starting after `after`. It reads the primary key's order, in its own short transaction.
  */
 export async function listGrants(db: Db<DB>, ctx: TxContext, object: string, limit: number, after?: GrantCursor): Promise<GrantCursor[]> {
   return db.tx(ctx, (trx) => {
-    let q = trx.selectFrom("relationship_version").select(["relation", "subject"]).where("object", "=", object).where("op", "=", "grant");
+    let q = trx.selectFrom("relationship_version").select(["relation", "subject"]).where("object", "=", object).where((eb) => eb.or([eb("op", "=", "grant"), eb("revoke_pending", "=", true)]));
     if (after !== undefined) q = q.where((eb) => eb(eb.refTuple("relation", "subject"), ">", eb.tuple(after.relation, after.subject)));
     return q.orderBy("relation").orderBy("subject").limit(limit).execute();
   });

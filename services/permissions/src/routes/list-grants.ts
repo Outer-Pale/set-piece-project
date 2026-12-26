@@ -25,10 +25,11 @@ const ObjectName = (bodySchema("grants.v1.json") as unknown as { properties: { o
 
 /**
  * `GET /v1/grants?object=<type>:<id>`: who holds a relationship to one object, for the service that owns the object's type
- * and no other (403), with a service-context token (never through Kong). The items are the grants in the version store: each
- * relation as it was granted (`owner`, `viewer`), not what the model derives from it (`can_read`). An object with none, one
- * that does not exist and one of another tenant all give an empty list. Who may see the list is the calling service's
- * decision (ADR 0022, note of 25 December 2026: owners only), since the call names no person.
+ * and no other (403), with a service-context token (never through Kong). The items are the grants in the version store, each
+ * relation as it was granted (`owner`, `viewer`), not what the model derives from it (`can_read`). Someone whose revoke
+ * OpenFGA has not applied yet is still listed, because they still have access; the same revoke again removes them. An object
+ * with none, one that does not exist and one of another tenant all give an empty list. Who may see the list is the
+ * calling service's decision (ADR 0022, note of 25 December 2026: owners only), since the call names no person.
  */
 export const listObjectGrants: RouteDeclaration = {
   method: "GET",

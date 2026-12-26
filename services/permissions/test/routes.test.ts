@@ -208,6 +208,22 @@ describe("routes", () => {
     });
   });
 
+  it("list-grants-revoke-pending: someone whose revoke OpenFGA has not applied stays listed until the retried revoke goes through", async () => {
+    const obj = object();
+    const sample = await service("sample");
+    expect((await post("/v1/grants", sample, { object: obj, relation: "viewer", user: "user:bob", version: 1 })).statusCode).toBe(204);
+    const body = { object: obj, relation: "viewer", user: "user:bob", version: 2, key: "e".repeat(64) };
+    const before = fake.requests().length;
+    fake.failNext(10, "503");
+    expect((await post("/v1/revokes", sample, body)).statusCode).toBe(503);
+    fake.failNext(0, "503");
+    expect(fake.requests().length).toBeGreaterThan(before);
+    expect(await versions(obj)).toBe("2:revoke");
+    expect((await list(sample, { object: obj })).json()).toEqual({ items: [{ relation: "viewer", user: "user:bob" }] });
+    expect((await post("/v1/revokes", sample, body)).statusCode).toBe(204);
+    expect((await list(sample, { object: obj })).json()).toEqual({ items: [] });
+  });
+
   it("list-grants-foreign-type-403: a service that does not own the type gets 403, and so does a person", async () => {
     const obj = object();
     expect((await post("/v1/grants", await service("sample"), { object: obj, relation: "owner", user: "user:alice", version: 1 })).statusCode).toBe(204);
