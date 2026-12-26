@@ -89,6 +89,13 @@ describe('compose.coolify.yaml (OP-465)', () => {
     }
   });
 
+  it('gives only Keycloak the outgoing mail network and the email password', () => {
+    const withMail = Object.keys(doc.services).filter((n) => (doc.services[n]!.networks as string[] | undefined)?.includes('mail'));
+    const withPassword = Object.keys(doc.services).filter((n) => JSON.stringify(doc.services[n]!.secrets ?? []).includes('smtp_password'));
+    expect(withMail).toEqual(['keycloak']);
+    expect(withPassword).toEqual(['keycloak']);
+  });
+
   it('fails without a pin for an image', () => {
     const { IMAGE_SAMPLE: _, ...rest } = pins;
     expect(() => buildCoolify(read('compose.base.yaml'), read('compose.services.yaml'), rest)).toThrow(/IMAGE_SAMPLE/);

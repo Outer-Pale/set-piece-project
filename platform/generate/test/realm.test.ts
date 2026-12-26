@@ -46,6 +46,10 @@ describe('REQ-5.2 realm.json', () => {
     expect(realm.bruteForceProtected).toBe(true);
     expect(realm.passwordPolicy).toBe('length(12) and notUsername');
   });
+
+  it("names the email password from Keycloak's vault, never the password or a substitution that would store it", () => {
+    expect(realm.smtpServer.password).toBe('${vault.smtp-password}');
+  });
 });
 
 describe('REQ-5.2 realm.test.json', () => {
@@ -120,7 +124,7 @@ describe('REQ-5.2 realm.test.json', () => {
         }
       };
       walk(r);
-      for (const x of values) expect(String(x)).toMatch(/^\$\((file|env):/);
+      for (const x of values) expect(String(x)).toMatch(/^\$(\((file|env):|\{vault\.)/);
     }
     expect(JSON.stringify(testRealm)).toContain('$(file:UTF-8:/run/secrets/');
   });

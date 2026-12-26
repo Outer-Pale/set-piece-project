@@ -53,7 +53,7 @@ k4_token() {
 
 check K-4-init "keycloak-init applied the test realm and keycloak-init-check passed" k4_init
 check E-1 "realm setpiece has organisation $K4_ALIAS with tenant_id $K4_TENANT and member test-dev" k4_e1
-check E-2 "keycloak is on idp only" test "$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' setpiece-keycloak-1)" = "setpiece_idp "
+check E-2 "keycloak is on idp, and mail to send email, only" test "$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}} {{end}}' setpiece-keycloak-1)" = "setpiece_idp setpiece_mail "
 _tok=$(k4_token)
 echo "decoded token: $(jq -c '{header: .header, claims: (.claims | {iss, aud, azp, client_id, typ, organization, sub})}' <<< "$_tok" 2>/dev/null || echo "$_tok")"
 check K-4-typ "header typ is at+jwt" jq -e '.header.typ == "at+jwt"' <<< "$_tok"

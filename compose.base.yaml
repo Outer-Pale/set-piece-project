@@ -28,6 +28,8 @@ networks:
   data:
     internal: true
   ops: {}
+  # Keycloak's way out, for the emails it sends. Nothing else joins it: idp has no route off the host.
+  mail: {}
 
 secrets:
   kong_tls.crt:
@@ -59,6 +61,8 @@ secrets:
     file: ./secrets/keycloak_test_user_password
   keycloak_alpha_web_secret:
     file: ./secrets/keycloak_alpha_web_secret
+  smtp_password:
+    file: ./secrets/smtp_password
   grafana_admin_password:
     file: ./secrets/grafana_admin_password
   kafka_admin:
@@ -335,12 +339,16 @@ services:
   keycloak:
     image: quay.io/keycloak/keycloak@sha256:7e66a96e4739239070aeaf72e4c5decf0f7f682cfc725b9f7ea2b336eaba38b3 # quay.io/keycloak/keycloak:26.8.2
     logging: *fluent
-    networks: [idp]
+    networks: [idp, mail]
     # Keycloak only takes a config file whose name ends in .conf.
     command: ["--config-file=/run/secrets/keycloak.conf", "start"]
     secrets:
       - source: keycloak_conf
         target: keycloak.conf
+      # The realm names its email password ${vault.smtp-password}, and Keycloak's file vault reads that from
+      # <realm>_<key>, so the password is in no database, export or admin API answer. Empty: no password.
+      - source: smtp_password
+        target: /run/secrets/vault/setpiece_smtp-password
     environment:
       JAVA_OPTS_KC_HEAP: -Xms256m -Xmx768m
       # The public URL is every token's `iss` (design-checkpoint 4.12); edge-auth checks it (KEYCLOAK_ISSUER).
@@ -348,6 +356,8 @@ services:
       KC_HOSTNAME: ${PUBLIC_URL:-https://localhost}
       # Plan 03-13 (D-13): POSTGRES_RESERVED.keycloak; Keycloak's default of 100 would take every connection.
       KC_DB_POOL_MAX_SIZE: "20"
+      KC_VAULT: file
+      KC_VAULT_DIR: /run/secrets/vault
     depends_on:
       postgres:
         condition: service_healthy
@@ -383,6 +393,11 @@ services:
       PUBLIC_URL: ${PUBLIC_URL:-https://localhost}
       # The alpha session helper's origin, for its client in both realms (OP-415, OP-463); 127.0.0.1:4000 locally.
       ALPHA_WEB_ORIGIN: ${ALPHA_WEB_ORIGIN:-http://localhost:4000}
+      # The realm's email settings; without SMTP_HOST it sends none. The password is the supplied secret smtp_password.
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_FROM: ${SMTP_FROM:-}
     volumes:
       - ./keycloak:/config/keycloak:ro
     tmpfs: [/tmp]
