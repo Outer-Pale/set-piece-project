@@ -246,6 +246,8 @@ importers:
 
   contracts/edge-auth: {}
 
+  contracts/people: {}
+
   contracts/permissions: {}
 
   contracts/sample: {}
@@ -281,6 +283,40 @@ importers:
       yaml:
         specifier: ^2.9.1
         version: 2.9.1
+    devDependencies:
+      '@outer-pale/chassis-eslint-config':
+        specifier: 'catalog:'
+        version: 0.12.1(eslint@10.17.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@5.9.3)
+      '@outer-pale/chassis-testing':
+        specifier: 'catalog:'
+        version: 0.12.1(@testcontainers/postgresql@12.2.1(bare-buffer@3.7.4)(supports-color@7.2.0))(vitest@5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1)))
+      '@outer-pale/chassis-tsconfig':
+        specifier: 'catalog:'
+        version: 0.12.1
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.12
+      eslint:
+        specifier: 'catalog:'
+        version: 10.17.0(jiti@2.7.0)(supports-color@7.2.0)
+      typescript:
+        specifier: 'catalog:'
+        version: 5.9.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(vite@8.4.1(@types/node@26.6.12)(jiti@2.7.0)(yaml@2.9.1))
+
+  services/people:
+    dependencies:
+      '@outer-pale/chassis-core':
+        specifier: 'catalog:'
+        version: 0.12.1(supports-color@7.2.0)
+      '@outer-pale/chassis-http':
+        specifier: 'catalog:'
+        version: 0.12.1(@outer-pale/chassis-db@0.12.1(supports-color@7.2.0))(supports-color@7.2.0)
+      typebox:
+        specifier: 'catalog:'
+        version: 1.4.9
     devDependencies:
       '@outer-pale/chassis-eslint-config':
         specifier: 'catalog:'
