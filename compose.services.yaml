@@ -61,7 +61,56 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: 459647e82502fb3518bf96efb64d7c628490ba0da84edace4eb11709b0de6307
+      setpiece.config-hash: b3dddc76b33e831afc6759d6138c55cb5357fb160d2a9ccfa3fac42f92992554
+  people:
+    image: ${IMAGE_PEOPLE:?}
+    restart: unless-stopped
+    networks:
+      - services
+      - idp
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SERVICE_NAME: people
+      OTEL_METRIC_EXPORT_INTERVAL: "15000"
+      AUTH__ISSUER: http://edge-auth:8080
+      AUTH__JWKS_URL: http://edge-auth:8080/.well-known/jwks.json
+    healthcheck:
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - /app/node_modules/@outer-pale/chassis-core/bin/health.js
+      interval: 5s
+      retries: 3
+      start_period: 60s
+    stop_grace_period: 30s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
+        fluentd-async: "true"
+        fluentd-request-ack: "true"
+        mode: non-blocking
+        tag: people
+    secrets:
+      - source: keycloak_people_secret
+        target: /run/secrets/chassis/keycloak_people_secret
+    volumes:
+      - type: bind
+        source: ./platform/index.json
+        target: /etc/chassis/platform/index.json
+        read_only: true
+    labels:
+      setpiece.config-hash: 5e34bc23e6d1ef88b01287fbe033c112881cbbdc476b371b47ca6ede38fc2656
   permissions:
     image: ${IMAGE_PERMISSIONS:?}
     restart: unless-stopped
@@ -488,8 +537,10 @@ services:
       setpiece.config-hash: dbaa68ec2ad180885b952ed5700633f9e26b69bb6ed41e94f095a07fe5abe68c
   kong:
     labels:
-      setpiece.config-hash: f505f6745514d656140921de2c3c9b013a046a6a6cec2e9992dac52de78c5c88
+      setpiece.config-hash: e26dc6703b13ef7e50893e383a4f16709f910e14b2835acbe93406332c164a58
     depends_on:
+      people:
+        condition: service_healthy
       sample:
         condition: service_healthy
   pg-init-services:

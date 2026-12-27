@@ -68,6 +68,9 @@ test('kong-service-only-routes: no service-only or onBehalfOf route is reachable
     assert.equal(Object.hasOwn(clientRoutes, `${r.method} ${r.path}`), false, `${r.method} ${r.path} is in edge-auth/clients.json routes`);
   }
 
+  // people: whether a person is active is for services only, so the loop above covered it.
+  assert.ok(names.includes('people GET /v1/people/{id}/active'), 'the people active check is not declared service-only');
+
   // Kong has no upstream for permissions at all: it is reached on the services network only.
   assert.doesNotMatch(read('kong/kong.yaml'), /^\s*host:\s*permissions\s*$/m);
 });

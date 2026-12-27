@@ -9,6 +9,7 @@ otel-collector-health
 otel-hostmetrics
 otel-hostmetrics-health
 otel-lgtm
+people
 permissions
 postgres
 sample

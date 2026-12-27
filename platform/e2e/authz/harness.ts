@@ -633,14 +633,14 @@ export async function hostLogin(username: string): Promise<HostUser> {
   return { username, sub: claims.sub, tenantId: ids[0] as string, token, exp: claims.exp };
 }
 
-/** A fetch made from inside the sample container (services network), for permissions, which is not behind Kong. The request goes in on stdin. */
+/** A fetch made from inside the sample container (services network), for the routes that are not behind Kong. The request goes in on stdin. */
 const INSIDE_FETCH = [
   'let s="";process.stdin.on("data",(d)=>{s+=d}).on("end",async()=>{const r=JSON.parse(s);const t=performance.now();',
   "const res=await fetch(r.url,{method:r.method,headers:r.headers,body:r.body});const text=await res.text();",
   "process.stdout.write(JSON.stringify({status:res.status,headers:[...res.headers],text,ms:performance.now()-t}))})",
 ].join("");
 
-function insideSample(url: string, method: string, headers: Record<string, string>, body?: unknown): Reply {
+export function insideSample(url: string, method: string, headers: Record<string, string>, body?: unknown): Reply {
   const req = { url, method, headers, ...(body === undefined ? {} : { body: JSON.stringify(body) }) };
   const r = compose(["exec", "-T", "sample", "/nodejs/bin/node", "-e", INSIDE_FETCH], JSON.stringify(req));
   if (r.status !== 0) throw new Error(`the request from inside the sample container failed (${r.status}): ${r.stderr.slice(-300)}`);

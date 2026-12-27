@@ -18,7 +18,7 @@ const text = buildCoolify(read('compose.base.yaml'), read('compose.services.yaml
 const doc = parse(text) as { name?: string; services: Record<string, Svc>; secrets: Record<string, { file: string }> };
 
 describe('compose.coolify.yaml (OP-465)', () => {
-  it('has every base and generated service, plus setup, the alpha helper and the backup', () => {
+  it('has every base and generated service but people, plus setup, the alpha helper and the backup', () => {
     const want = [
       ...Object.keys((parse(read('compose.base.yaml')) as { services: object }).services),
       ...Object.keys((parse(read('compose.services.yaml')) as { services: object }).services),
@@ -26,7 +26,9 @@ describe('compose.coolify.yaml (OP-465)', () => {
       'session',
       'backup',
     ];
-    expect(Object.keys(doc.services).sort()).toEqual([...new Set(want)].sort());
+    // people's image is not public yet (plan 2.4 adds it), so nothing may wait for it either.
+    expect(Object.keys(doc.services).sort()).toEqual([...new Set(want)].filter((n) => n !== 'people').sort());
+    for (const svc of Object.values(doc.services)) expect(Object.keys((svc.depends_on as object | undefined) ?? {})).not.toContain('people');
   });
 
   it('needs no scripts/compose: no config-hash labels and no IMAGE_ variable without a default', () => {
