@@ -103,9 +103,6 @@ export function access(): Authz {
   return current;
 }
 
-/** How many grants one call to permissions asks for: the most it gives. */
-const GRANTS_PER_PAGE = 500;
-
 /** One page of the grants on an object, in the relations the model lets be granted. A `nextPageToken` means there are more. */
 const GrantPage = Type.Object({
   items: Type.Array(Type.Object({ relation: Type.Union([Type.Literal("tenant"), Type.Literal("owner"), Type.Literal("viewer")]), user: Type.String({ minLength: 1 }) })),
@@ -116,11 +113,12 @@ const GrantPage = Type.Object({
  * The grants on one object, from permissions' `GET /v1/grants`. That call names no person, so the route must check first
  * that the caller may see them. A list that cannot be had or understood throws (503, retryable); it is never read as "nobody".
  */
-export async function grantsOn(request: Parameters<RouteDeclaration["handler"]>[0], object: string, pageToken?: string): Promise<Static<typeof GrantPage>> {
+export async function grantsOn(request: Parameters<RouteDeclaration["handler"]>[0], object: string, page: { pageSize: number; pageToken?: string }): Promise<Static<typeof GrantPage>> {
   if (permissions === undefined) throw new Error("authz is not open: call openAuthz() before serving requests");
   const { outbound, tokens } = permissions;
+  const { pageSize, pageToken } = page;
   const deadline = (request as { [CHASSIS_DEADLINE]?: number })[CHASSIS_DEADLINE] ?? Date.now() + 3_000;
-  const query = new URLSearchParams({ object, pageSize: String(GRANTS_PER_PAGE), ...(pageToken === undefined ? {} : { pageToken }) });
+  const query = new URLSearchParams({ object, pageSize: String(pageSize), ...(pageToken === undefined ? {} : { pageToken }) });
   const unavailable = (why: string) =>
     new ProblemException(problem("authz-unavailable", 503, { detail: `the list of who has access could not be read (${why})`, retryable: true }));
   let response;
@@ -139,14 +137,14 @@ export async function grantsOn(request: Parameters<RouteDeclaration["handler"]>[
   // The object is this service's own, so the only part of the query a caller can get wrong is the page token.
   if (response.status === 400 && pageToken !== undefined) throw new ProblemException(problem("invalid-page-token", 400));
   if (response.status !== 200) throw unavailable(`permissions answered ${response.status}`);
-  let page: unknown;
+  let answer: unknown;
   try {
-    page = JSON.parse(response.body.toString("utf8"));
+    answer = JSON.parse(response.body.toString("utf8"));
   } catch {
     throw unavailable("the answer is not JSON");
   }
-  if (!Value.Check(GrantPage, page)) throw unavailable("the answer has an unexpected shape");
-  return page;
+  if (!Value.Check(GrantPage, answer)) throw unavailable("the answer has an unexpected shape");
+  return answer;
 }
 
 /** Reads the OpenFGA key and the client secret the platform mounts for this service. */

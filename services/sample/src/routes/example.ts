@@ -173,12 +173,14 @@ export const createExample: RouteDeclaration = {
 };
 
 const Person = Type.String({ pattern: "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$" });
+/** The most grants permissions gives in one call. */
+const MAX_HOLDERS = 500;
 const Holder = Type.Object({ user: Type.String(), relation: Type.Union([Type.Literal("owner"), Type.Literal("viewer")]) });
 
 /**
  * `GET /v1/examples/{id}/holders`: who has access to an example, the owner first, for its owner only (ADR 0022, note of
  * 25 December 2026). The caller must hold `can_share`; the check runs before permissions is asked, because permissions
- * checks only the calling service. The example's link to its organisation is a grant too, and is left out. A
+ * checks only the calling service. The example's link to its organisation is a grant too, and is left out, so a page can hold one fewer than `pageSize`. A
  * `nextPageToken` means there are more; a list that cannot be read is a retryable 503, never an empty one.
  */
 export const listHolders: RouteDeclaration = {
@@ -189,14 +191,17 @@ export const listHolders: RouteDeclaration = {
   idempotent: "optional",
   schema: {
     params: Type.Object({ id: Id }),
-    query: Type.Object({ pageToken: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })) }),
+    query: Type.Object({
+      pageSize: Type.Optional(Type.Integer({ minimum: 1, maximum: MAX_HOLDERS, default: MAX_HOLDERS })),
+      pageToken: Type.Optional(Type.String({ minLength: 1, maxLength: 4096 })),
+    }),
     response: { 200: Type.Object({ items: Type.Array(Holder), nextPageToken: Type.Optional(Type.String()) }) },
   },
   handler: async (request) => {
     const { id } = request.params as { id: string };
-    const { pageToken } = request.query as { pageToken?: string };
+    const { pageSize = MAX_HOLDERS, pageToken } = request.query as { pageSize?: number; pageToken?: string };
     await access().requireStored(request, "can_share", { aggregate: examples, id });
-    const { items, nextPageToken } = await grantsOn(request, `${EXAMPLE_TYPE}:${id}`, pageToken);
+    const { items, nextPageToken } = await grantsOn(request, `${EXAMPLE_TYPE}:${id}`, { pageSize, ...(pageToken === undefined ? {} : { pageToken }) });
     return {
       items: items.filter((g) => g.relation !== "tenant").map((g) => ({ user: g.user.replace(/^user:/, ""), relation: g.relation })),
       ...(nextPageToken === undefined ? {} : { nextPageToken }),

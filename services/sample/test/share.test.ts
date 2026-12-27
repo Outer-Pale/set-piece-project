@@ -231,6 +231,10 @@ describe("share", () => {
       expect((await holders(OWNER, id)).json()).toEqual({ items: [{ user: OWNER, relation: "owner" }], nextPageToken: "a+b/c=&d" });
       await holders(OWNER, id, `?pageToken=${encodeURIComponent("a+b/c=&d")}`);
       expect(rig.lists.at(-1)?.get("pageToken")).toBe("a+b/c=&d");
+      expect(rig.lists.at(-1)?.get("pageSize")).toBe("500");
+      await holders(OWNER, id, "?pageSize=2");
+      expect(rig.lists.at(-1)?.get("pageSize")).toBe("2");
+      expect((await holders(OWNER, id, "?pageSize=501")).statusCode).toBe(400);
       expect(rig.lists.at(-1)?.get("object")).toBe(`${EXAMPLE_TYPE}:${id}`);
       rig.listAnswer = { status: 400, body: { code: "invalid-page-token", status: 400 } };
       const bad = await holders(OWNER, id, "?pageToken=forged");
