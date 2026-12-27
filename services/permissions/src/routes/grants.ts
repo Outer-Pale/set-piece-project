@@ -5,7 +5,7 @@ import { ProblemException, problem, type RouteDeclaration } from "@outer-pale/ch
 import Type, { type TSchema } from "typebox";
 import { applyDeps, applyStored, validateBeforeStore } from "../apply.ts";
 import { db } from "../db.ts";
-import { ownsType, platformIndex } from "../ownership.ts";
+import { ownsType, platformIndex, tenantOutside } from "../ownership.ts";
 import { storeRelationship } from "../store.ts";
 
 /**
@@ -30,8 +30,8 @@ interface WriteBody {
 const callerName = (request: { caller?: { sub?: string } }): string => (request.caller?.sub ?? "").replace(/^svc:/, "");
 
 /**
- * The write path shared by grants and revokes (D-18, D-20, D-21): refuse a type the calling service does not own (403,
- * nothing stored), refuse a grant the model cannot hold (422, nothing stored; M14), store the version in one
+ * The write path shared by grants and revokes (D-18, D-20, D-21): refuse a type the calling service does not own or a
+ * relationship that names another organisation (403, nothing stored), refuse a grant the model cannot hold (422, nothing stored; M14), store the version in one
  * transaction, then apply the stored op to OpenFGA after commit. 204 when
  * stored, and also when the stored version is already as new or newer.
  */
@@ -51,6 +51,8 @@ export function writeRoute(op: "grant" | "revoke", path: string, body: TSchema):
         throw new ProblemException(problem("forbidden", 403, { detail: `${caller} does not own the type of ${object}` }));
       }
       const key = { object, relation, subject: user };
+      const outside = tenantOutside(request.caller?.tenant, key);
+      if (outside !== undefined) throw new ProblemException(problem("forbidden", 403, { detail: `${outside} is not the caller's organisation` }));
       // Grants only: OpenFGA deletes a tuple without checking it against the model, so a revoke of a tuple an older
       // model allowed must still go through.
       if (op === "grant") await validateBeforeStore(applyDeps(), request, key);
