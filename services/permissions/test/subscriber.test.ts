@@ -241,4 +241,18 @@ describe("subscriber", { timeout: 40_000 }, () => {
     expect(await events(obj)).toHaveLength(1);
     expect(await parked(obj)).toBe("0");
   });
+
+  it("subscriber-settles-revoke: a late grant command that applies a stored revoke clears its pending mark", async () => {
+    const obj = object();
+    const ctx = { caller: { tenant: TENANT, sub: "svc:sample", client_id: "svc:sample" } };
+    const key = { object: obj, relation: "owner", subject: `user:${PERSON}` };
+    await storeRelationship(db, ctx, { ...key, version: 1, op: "grant" });
+    await storeRelationship(db, ctx, { ...key, version: 3, op: "revoke" });
+    const pending = () => q(`select revoke_pending from relationship_version where object = '${obj}'`);
+    expect(await pending()).toBe("t");
+    const id = await send("sample", obj, 2);
+    await until(() => inbox(id), (v) => v === "1", "the late grant's inbox row");
+    expect(await versions(obj)).toBe("3:revoke");
+    expect(await pending()).toBe("f");
+  });
 });

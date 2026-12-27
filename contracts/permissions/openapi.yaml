@@ -43,6 +43,63 @@ info:
 openapi: 3.1.0
 paths:
   /v1/grants:
+    get:
+      operationId: getV1Grants
+      parameters:
+        - in: query
+          name: object
+          required: true
+          schema:
+            maxLength: 256
+            minLength: 3
+            pattern: ^[^:#@\s]+:[^#@\s]+$
+            type: string
+        - in: query
+          name: pageSize
+          required: false
+          schema:
+            default: 100
+            maximum: 500
+            minimum: 1
+            type: integer
+        - in: query
+          name: pageToken
+          required: false
+          schema:
+            maxLength: 4096
+            minLength: 1
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  items:
+                    items:
+                      properties:
+                        relation:
+                          type: string
+                        user:
+                          type: string
+                      required:
+                        - relation
+                        - user
+                      type: object
+                    type: array
+                  nextPageToken:
+                    type: string
+                required:
+                  - items
+                type: object
+          description: Response 200
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Problem
+      x-chassis-list: true
     post:
       operationId: postV1Grants
       requestBody:

@@ -4,7 +4,7 @@ import { messageContext, type EventsSubscription, type OutsideHandler } from "@o
 import { applyDeps, applyStored, validateBeforeStore } from "./apply.ts";
 import { db } from "./db.ts";
 import { ownsType, platformIndex, tenantOutside } from "./ownership.ts";
-import { storeRelationship } from "./store.ts";
+import { settleRevoke, storeRelationship } from "./store.ts";
 
 /**
  * The topics this service subscribes to, each with its handlers. The service owns this file: a recopy of the template keeps it.
@@ -60,7 +60,7 @@ export const handleGrant: OutsideHandler = async ({ message, connection, commit 
   const ctx = messageContext(envelope);
   await validateBeforeStore(applyDeps(), ctx, key);
   await storeRelationship(db(), ctx, { ...key, version: command.version, op: "grant" });
-  await applyStored(applyDeps(), ctx, key);
+  await settleRevoke(db(), ctx, key, await applyStored(applyDeps(), ctx, key));
   await commit(connection);
 };
 

@@ -57,7 +57,7 @@ test('kong-service-only-routes: no service-only or onBehalfOf route is reachable
 
   const serviceOnly = routes.filter((r) => r.callers === 'service' || r.acceptsOnBehalfOf === true);
   const names = serviceOnly.map((r) => `${r.service} ${r.method} ${r.path}`);
-  for (const want of ['permissions POST /v1/grants', 'permissions POST /v1/revokes', 'edge-auth POST /v1/service-tokens']) {
+  for (const want of ['permissions GET /v1/grants', 'permissions POST /v1/grants', 'permissions POST /v1/revokes', 'edge-auth POST /v1/service-tokens']) {
     assert.ok(names.includes(want), `${want} is not declared as a service-only route: ${names.join(', ')}`);
   }
 

@@ -21,7 +21,7 @@ const unavailable = () =>
 /**
  * Applies what the version store holds to OpenFGA, after the store's transaction has committed and with none open
  * (D-21; design-checkpoint 4.2, 4.5b). It reads the stored `(version, op)` and applies that op, not the request's, so a
- * late or repeated request converges on the newest state; a grant ignores a duplicate and a revoke a missing tuple.
+ * late or repeated request converges on the newest state, and returns it; a grant ignores a duplicate and a revoke a missing tuple.
  * A failure answers 503 with `retryable: true` (504 when the request's time is spent); the caller retries the same write,
  * which stores nothing new and applies again.
  */
@@ -59,7 +59,7 @@ export async function validateBeforeStore(deps: ApplyDeps, ctx: TxContext, key: 
   }
 }
 
-export async function applyStored(deps: ApplyDeps, ctx: TxContext, key: RelationshipKey): Promise<void> {
+export async function applyStored(deps: ApplyDeps, ctx: TxContext, key: RelationshipKey): Promise<StoredOp> {
   const stored = await deps.readStored(ctx, key);
   if (stored === undefined) throw new Error(`no stored version for ${key.object}#${key.relation}@${key.subject}`);
   const remainingMs = remaining(deps, ctx);
@@ -72,6 +72,7 @@ export async function applyStored(deps: ApplyDeps, ctx: TxContext, key: Relation
   } catch (e) {
     passOrUnavailable(e);
   }
+  return stored;
 }
 
 let current: ApplyDeps | undefined;

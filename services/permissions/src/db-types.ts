@@ -24,6 +24,7 @@ export interface RelationshipVersion {
   object: string;
   op: string;
   relation: string;
+  revoke_pending: Generated<boolean>;
   subject: string;
   tenant_id: string;
   version: Int8;

@@ -18,6 +18,7 @@ import { useApply } from "../src/apply.ts";
 import type { DB } from "../src/db-types.ts";
 import { openDb } from "../src/db.ts";
 import { usePlatformIndex } from "../src/ownership.ts";
+import { usePageTokenKey } from "../src/routes/list-grants.ts";
 import { routes } from "../src/routes/index.ts";
 import { readStored, relationshipId } from "../src/store.ts";
 
@@ -47,6 +48,8 @@ describe("routes", () => {
   });
   const post = async (path: string, headers: Record<string, string>, payload: Record<string, unknown>) =>
     app.inject({ method: "POST", url: path, headers, payload });
+  const list = async (headers: Record<string, string>, query: Record<string, string>) =>
+    app.inject({ method: "GET", url: "/v1/grants", headers, query });
   const versions = async (obj: string) =>
     pg.admin(`select version || ':' || op from relationship_version where object = '${obj}' order by relation, subject`, "permissions");
   const aggregates = async (obj: string) => pg.admin(`select count(*) from relationships where object = '${obj}'`, "permissions");
@@ -67,6 +70,7 @@ describe("routes", () => {
     outbound = createOutbound({ targets: { openfga: { url: fake.url } }, report: () => undefined });
     db = openDb({ service: "permissions", settings, password: pg.password });
     usePlatformIndex({ ownedTypes: { sample: ["sample_example"], "sample-sink": ["sample_sink_item"] } });
+    usePageTokenKey(pg.password);
     useApply({
       readStored: (ctx, key) => readStored(db, ctx, key),
       openfga: { outbound, settings: { url: fake.url, storeId: "store-test", modelId: "model-test" }, key: KEY },
@@ -199,5 +203,130 @@ describe("routes", () => {
     expect(published[0]?.ce_authtype).toBe("app_user");
     expect(published[0]?.ce_authid).toBe(PERSON);
     expect(claims(published[0]?.ce_authclaims)).toEqual({ via: "sample" });
+  });
+
+  // Plan 2.6: GET /v1/grants lists who holds an item, for the service that owns its type only.
+  it("list-grants: the owning service gets every grant in force on the object, a revoked one left out", async () => {
+    const obj = object();
+    const other = object();
+    const sample = await service("sample");
+    for (const [relation, user] of [["viewer", "user:carol"], ["viewer", "user:bob"], ["owner", "user:alice"]]) {
+      expect((await post("/v1/grants", sample, { object: obj, relation, user, version: 1 })).statusCode).toBe(204);
+    }
+    expect((await post("/v1/grants", sample, { object: other, relation: "viewer", user: "user:dave", version: 1 })).statusCode).toBe(204);
+    expect((await post("/v1/revokes", sample, { object: obj, relation: "viewer", user: "user:carol", version: 2, key: "d".repeat(64) })).statusCode).toBe(204);
+    const res = await list(sample, { object: obj });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({
+      items: [
+        { relation: "owner", user: "user:alice" },
+        { relation: "viewer", user: "user:bob" },
+      ],
+    });
+  });
+
+  it("list-grants-revoke-pending: someone whose revoke OpenFGA has not applied stays listed until the retried revoke goes through", async () => {
+    const obj = object();
+    const sample = await service("sample");
+    expect((await post("/v1/grants", sample, { object: obj, relation: "viewer", user: "user:bob", version: 1 })).statusCode).toBe(204);
+    const body = { object: obj, relation: "viewer", user: "user:bob", version: 2, key: "e".repeat(64) };
+    const before = fake.requests().length;
+    fake.failNext(10, "503");
+    expect((await post("/v1/revokes", sample, body)).statusCode).toBe(503);
+    fake.failNext(0, "503");
+    expect(fake.requests().length).toBeGreaterThan(before);
+    expect(await versions(obj)).toBe("2:revoke");
+    expect((await list(sample, { object: obj })).json()).toEqual({ items: [{ relation: "viewer", user: "user:bob" }] });
+    expect((await post("/v1/revokes", sample, body)).statusCode).toBe(204);
+    expect((await list(sample, { object: obj })).json()).toEqual({ items: [] });
+  });
+
+  it("list-grants-revoke-settled-by-another: a late grant or an older revoke that applies a stored revoke also takes the person off the list", async () => {
+    const sample = await service("sample");
+    const late: [string, Record<string, unknown>][] = [
+      ["/v1/grants", { version: 2 }],
+      ["/v1/revokes", { version: 2, key: "f".repeat(64) }],
+    ];
+    for (const [path, extra] of late) {
+      const obj = object();
+      const tuple = { object: obj, relation: "viewer", user: "user:bob" };
+      expect((await post("/v1/grants", sample, { ...tuple, version: 1 })).statusCode).toBe(204);
+      fake.failNext(10, "503");
+      expect((await post("/v1/revokes", sample, { ...tuple, version: 3, key: "e".repeat(64) })).statusCode).toBe(503);
+      fake.failNext(0, "503");
+      expect((await list(sample, { object: obj })).json<{ items: unknown[] }>().items).toHaveLength(1);
+      expect((await post(path, sample, { ...tuple, ...extra })).statusCode).toBe(204);
+      expect((await list(sample, { object: obj })).json()).toEqual({ items: [] });
+    }
+  });
+
+  it("list-grants-revoke-of-nobody: a failed revoke of someone with no access does not list them", async () => {
+    const sample = await service("sample");
+    const obj = object();
+    const tuple = { object: obj, relation: "viewer", user: "user:bob" };
+    const failedRevoke = async (version: number) => {
+      fake.failNext(10, "503");
+      expect((await post("/v1/revokes", sample, { ...tuple, version, key: "e".repeat(64) })).statusCode).toBe(503);
+      fake.failNext(0, "503");
+      expect((await list(sample, { object: obj })).json()).toEqual({ items: [] });
+    };
+    await failedRevoke(2);
+    // Granted, removed for good, then removed again.
+    expect((await post("/v1/grants", sample, { ...tuple, version: 3 })).statusCode).toBe(204);
+    expect((await post("/v1/revokes", sample, { ...tuple, version: 4, key: "f".repeat(64) })).statusCode).toBe(204);
+    await failedRevoke(5);
+  });
+
+  it("list-grants-foreign-type-403: a service that does not own the type gets 403, and so does a person", async () => {
+    const obj = object();
+    expect((await post("/v1/grants", await service("sample"), { object: obj, relation: "owner", user: "user:alice", version: 1 })).statusCode).toBe(204);
+    for (const headers of [await service("sample-sink"), await service("unknown"), await person()]) {
+      const res = await list(headers, { object: obj });
+      expect(res.statusCode).toBe(403);
+      expect(res.json()).toMatchObject({ code: "forbidden" });
+      expect(res.body).not.toContain("alice");
+    }
+  });
+
+  it("list-grants-other-tenant: the owning service asking for another tenant gets an empty list", async () => {
+    const obj = object();
+    expect((await post("/v1/grants", await service("sample"), { object: obj, relation: "owner", user: "user:alice", version: 1 })).statusCode).toBe(204);
+    const elsewhere = await mintInternalToken(
+      { aud: "permissions", tenant: "66666666-6666-4666-8666-666666666666", sub: "svc:sample", client_id: "svc:sample" },
+      { jwks },
+    );
+    const res = await list({ "x-chassis-internal-token": elsewhere }, { object: obj });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ items: [] });
+  });
+
+  it("list-grants-pages: pages cover every grant once, and only the last has no nextPageToken", async () => {
+    const obj = object();
+    const sample = await service("sample");
+    const users = ["user:a", "user:B", "user:c", "user:d-1", "user:é"];
+    for (const user of users) expect((await post("/v1/grants", sample, { object: obj, relation: "viewer", user, version: 1 })).statusCode).toBe(204);
+    const seen: string[] = [];
+    const sizes: number[] = [];
+    let pageToken: string | undefined;
+    do {
+      const res = await list(sample, { object: obj, pageSize: "2", ...(pageToken === undefined ? {} : { pageToken }) });
+      expect(res.statusCode).toBe(200);
+      const page = res.json<{ items: { user: string }[]; nextPageToken?: string }>();
+      seen.push(...page.items.map((g) => g.user));
+      sizes.push(page.items.length);
+      pageToken = page.nextPageToken;
+    } while (pageToken !== undefined && sizes.length < 10);
+    expect(sizes).toEqual([2, 2, 1]);
+    expect([...seen].sort()).toEqual([...users].sort());
+    // A page that is exactly full is still the last one.
+    expect((await list(sample, { object: obj, pageSize: "5" })).json()).not.toHaveProperty("nextPageToken");
+  });
+
+  it("list-grants-bad-request: no object, a malformed one, a page size out of range or a made-up page token gets 400", async () => {
+    const sample = await service("sample");
+    const obj = object();
+    for (const query of [{}, { object: "sample_example" }, { object: obj, pageSize: "0" }, { object: obj, pageSize: "501" }, { object: obj, pageToken: "x.y" }]) {
+      expect((await list(sample, query as Record<string, string>)).statusCode, JSON.stringify(query)).toBe(400);
+    }
   });
 });

@@ -38,5 +38,12 @@ describe("authz: the creator owns", () => {
     expect(bobRead.body).toMatchObject({ id, access: { change: false, share: false } });
     const bobList = await s.call(bob, "GET", "/v1/examples", "/v1/examples");
     expect((bobList.body as { id: string }[]).find((e) => e.id === id)).toMatchObject({ access: { change: false, share: false } });
+    // Plan 2.6: sample, which owns the type, can list who holds the example; the grants are those the requests above made.
+    const token = await s.serviceToken({ sub: "svc:sample", aud: "permissions", tenant: TENANT_A.id });
+    const held = await s.callPermissions(token, "GET", `/v1/grants?object=sample_example:${id}`);
+    expect(held.status, JSON.stringify(held.body)).toBe(200);
+    const { items } = held.body as { items: { relation: string; user: string }[] };
+    expect(items).toContainEqual({ relation: "owner", user: `user:${anne.sub}` });
+    expect(items).toContainEqual({ relation: "viewer", user: `user:${bob.sub}` });
   });
 });

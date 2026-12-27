@@ -6,7 +6,7 @@ import Type, { type TSchema } from "typebox";
 import { applyDeps, applyStored, validateBeforeStore } from "../apply.ts";
 import { db } from "../db.ts";
 import { ownsType, platformIndex, tenantOutside } from "../ownership.ts";
-import { storeRelationship } from "../store.ts";
+import { settleRevoke, storeRelationship } from "../store.ts";
 
 /**
  * A body schema chassis-authz ships in `schemas/bodies/` (D-16): the same file the sender is built against, so the two
@@ -29,6 +29,14 @@ interface WriteBody {
 /** The calling service's name: the token's `sub` is `svc:<name>` on a `callers: "service"` route. */
 const callerName = (request: { caller?: { sub?: string } }): string => (request.caller?.sub ?? "").replace(/^svc:/, "");
 
+/** Refuses (403) a caller that does not own the type of `object` (D-20). */
+export function requireOwner(request: { caller?: { sub?: string } }, object: string): void {
+  const caller = callerName(request);
+  if (!ownsType(platformIndex(), caller, object)) {
+    throw new ProblemException(problem("forbidden", 403, { detail: `${caller} does not own the type of ${object}` }));
+  }
+}
+
 /**
  * The write path shared by grants and revokes (D-18, D-20, D-21): refuse a type the calling service does not own or a
  * relationship that names another organisation (403, nothing stored), refuse a grant the model cannot hold (422, nothing stored; M14), store the version in one
@@ -46,10 +54,7 @@ export function writeRoute(op: "grant" | "revoke", path: string, body: TSchema):
     schema: { body, response: { 204: Type.Null() } },
     handler: async (request, reply) => {
       const { object, relation, user, version } = request.body as WriteBody;
-      const caller = callerName(request);
-      if (!ownsType(platformIndex(), caller, object)) {
-        throw new ProblemException(problem("forbidden", 403, { detail: `${caller} does not own the type of ${object}` }));
-      }
+      requireOwner(request, object);
       const key = { object, relation, subject: user };
       const outside = tenantOutside(request.caller?.tenant, key);
       if (outside !== undefined) throw new ProblemException(problem("forbidden", 403, { detail: `${outside} is not the caller's organisation` }));
@@ -57,7 +62,7 @@ export function writeRoute(op: "grant" | "revoke", path: string, body: TSchema):
       // model allowed must still go through.
       if (op === "grant") await validateBeforeStore(applyDeps(), request, key);
       await storeRelationship(db(), request, { ...key, version, op });
-      await applyStored(applyDeps(), request, key);
+      await settleRevoke(db(), request, key, await applyStored(applyDeps(), request, key));
       reply.code(204);
       return null;
     },
