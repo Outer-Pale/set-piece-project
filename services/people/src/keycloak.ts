@@ -91,18 +91,20 @@ export function createKeycloak({ outbound, secret }: { outbound: Outbound; secre
   return {
     async members(tenant, deadline) {
       const org = await organization(tenant, deadline);
-      const all: Member[] = [];
-      for (;;) {
-        const page = parse(Type.Array(Member), await get(`/${org}/members?first=${all.length}&max=${MEMBERS_PER_CALL}`, deadline), "members");
-        all.push(...page);
+      // By id, because someone joining between two calls moves the others along, and one of them comes back twice.
+      const all = new Map<string, Member>();
+      for (let first = 0; ; first += MEMBERS_PER_CALL) {
+        const page = parse(Type.Array(Member), await get(`/${org}/members?first=${first}&max=${MEMBERS_PER_CALL}`, deadline), "members");
+        for (const member of page) all.set(member.id, member);
         if (page.length < MEMBERS_PER_CALL) break;
       }
       // With too few rights Keycloak answers 200 and an empty list. The caller is a member, so nobody at all is a fault.
-      if (all.length === 0) throw new KeycloakFault("members: none returned, which can mean missing rights");
-      return all;
+      if (all.size === 0) throw new KeycloakFault("members: none returned, which can mean missing rights");
+      return [...all.values()];
     },
     async member(tenant, person, deadline) {
       const response = await get(`/${await organization(tenant, deadline)}/members/${encodeURIComponent(person)}`, deadline);
+      // Only an outsider is a 404: with too few rights Keycloak 26.8.2 answers 403 here, tried on the real one.
       return response.status === 404 ? undefined : parse(Member, response, "member");
     },
   };
