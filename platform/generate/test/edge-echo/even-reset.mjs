@@ -195,6 +195,8 @@ test('jit-even-reset-others: signing in, other actions and opening the form are 
 
 // Last, because it uses up this address's resets. Kong runs one worker here.
 test('of a burst of resets at one moment, however the path is spelt, five reach Keycloak, and the address then gets 429', { skip }, async () => {
+  // Kong counts by the clock minute, and the burst's answers take 4 s: start where both fit in one.
+  while (new Date().getSeconds() > 45) await sleep(500);
   const seen = (await received()).length;
   const spellings = [RESET, RESET.replace('reset', '%72eset'), RESET.replace('/reset', '/./reset'), RESET.replace('/reset', '//reset')];
   await Promise.all(Array.from({ length: 40 }, (_, i) => post(spellings[i % spellings.length])));
