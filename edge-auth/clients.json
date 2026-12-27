@@ -25,6 +25,11 @@
       "service": "sample",
       "timeoutMs": 15000
     },
+    "GET /v1/examples/{id}/holders": {
+      "callers": "person",
+      "service": "sample",
+      "timeoutMs": 15000
+    },
     "GET /v1/people": {
       "callers": "person",
       "service": "people",

@@ -2,7 +2,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { authz, OPENFGA_KEY_SECRET, type Authz, type AuthzSettingsType } from "@outer-pale/chassis-authz";
-import { createOutbound, serviceTokens, type ChassisLogger, type Outbound, type OutboundSettingsType } from "@outer-pale/chassis-core";
+import { createOutbound, OutboundDeadline, serviceTokens, type ChassisLogger, type Outbound, type OutboundSettingsType, type ServiceTokens } from "@outer-pale/chassis-core";
+import { CHASSIS_DEADLINE, INTERNAL_TOKEN_HEADER, problem, ProblemException, type RouteDeclaration } from "@outer-pale/chassis-http";
+import Type, { type Static } from "typebox";
+import { Value } from "typebox/value";
 
 /** The OpenFGA type of the example aggregate: the service's name in underscore form, then the aggregate (D-20). */
 export const EXAMPLE_TYPE = "sample_example";
@@ -51,6 +54,7 @@ export const registration = authz({
 });
 
 let current: Authz | undefined;
+let permissions: { outbound: Outbound; tokens: ServiceTokens } | undefined;
 
 export interface OpenAuthzOptions {
   /** The loaded `authz` settings: where OpenFGA is, and the store and model ids from fga-init. */
@@ -78,6 +82,7 @@ export function openAuthz(opts: OpenAuthzOptions): Authz {
     report: (r) => opts.logger.warn({ event: r.event, target: r.target }, `breaker open for ${r.target}`),
   });
   const tokens = serviceTokens({ outbound, service: "sample", secret: opts.clientSecret });
+  permissions = { outbound, tokens };
   current = authz({
     service: "sample",
     outbound,
@@ -96,6 +101,50 @@ export function openAuthz(opts: OpenAuthzOptions): Authz {
 export function access(): Authz {
   if (current === undefined) throw new Error("authz is not open: call openAuthz() before serving requests");
   return current;
+}
+
+/** One page of the grants on an object, in the relations the model lets be granted. A `nextPageToken` means there are more. */
+const GrantPage = Type.Object({
+  items: Type.Array(Type.Object({ relation: Type.Union([Type.Literal("tenant"), Type.Literal("owner"), Type.Literal("viewer")]), user: Type.String({ minLength: 1 }) })),
+  nextPageToken: Type.Optional(Type.String({ minLength: 1 })),
+});
+
+/**
+ * The grants on one object, from permissions' `GET /v1/grants`. That call names no person, so the route must check first
+ * that the caller may see them. A list that cannot be had or understood throws (503, retryable); it is never read as "nobody".
+ */
+export async function grantsOn(request: Parameters<RouteDeclaration["handler"]>[0], object: string, page: { pageSize: number; pageToken?: string }): Promise<Static<typeof GrantPage>> {
+  if (permissions === undefined) throw new Error("authz is not open: call openAuthz() before serving requests");
+  const { outbound, tokens } = permissions;
+  const { pageSize, pageToken } = page;
+  const deadline = (request as { [CHASSIS_DEADLINE]?: number })[CHASSIS_DEADLINE] ?? Date.now() + 3_000;
+  const query = new URLSearchParams({ object, pageSize: String(pageSize), ...(pageToken === undefined ? {} : { pageToken }) });
+  const unavailable = (why: string) =>
+    new ProblemException(problem("authz-unavailable", 503, { detail: `the list of who has access could not be read (${why})`, retryable: true }));
+  let response;
+  try {
+    const token = await tokens.get("permissions", request.caller?.tenant ?? "");
+    response = await outbound.request("permissions", {
+      method: "GET",
+      path: `/v1/grants?${query.toString()}`,
+      headers: { [INTERNAL_TOKEN_HEADER]: token, accept: "application/json", "x-chassis-correlation-id": request.correlationId ?? request.id },
+      remainingMs: deadline - Date.now(),
+    });
+  } catch (error) {
+    if (error instanceof OutboundDeadline) throw new ProblemException(problem("deadline-exceeded", 504, { retryable: false }));
+    throw unavailable("permissions unavailable");
+  }
+  // The object is this service's own, so the only part of the query a caller can get wrong is the page token.
+  if (response.status === 400 && pageToken !== undefined) throw new ProblemException(problem("invalid-page-token", 400));
+  if (response.status !== 200) throw unavailable(`permissions answered ${response.status}`);
+  let answer: unknown;
+  try {
+    answer = JSON.parse(response.body.toString("utf8"));
+  } catch {
+    throw unavailable("the answer is not JSON");
+  }
+  if (!Value.Check(GrantPage, answer)) throw unavailable("the answer has an unexpected shape");
+  return answer;
 }
 
 /** Reads the OpenFGA key and the client secret the platform mounts for this service. */
