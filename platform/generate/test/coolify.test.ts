@@ -10,6 +10,7 @@ const pins = {
   IMAGE_INIT: 'ghcr.io/outer-pale/setpiece-init@sha256:aaaa',
   IMAGE_EDGE_AUTH: 'ghcr.io/outer-pale/edge-auth@sha256:bbbb',
   IMAGE_PERMISSIONS: 'ghcr.io/outer-pale/permissions@sha256:cccc',
+  IMAGE_PEOPLE: 'ghcr.io/outer-pale/people@sha256:ffff',
   IMAGE_SAMPLE: 'ghcr.io/outer-pale/sample@sha256:dddd',
   IMAGE_SAMPLE_SINK: 'ghcr.io/outer-pale/sample-sink@sha256:eeee',
 };
@@ -18,7 +19,7 @@ const text = buildCoolify(read('compose.base.yaml'), read('compose.services.yaml
 const doc = parse(text) as { name?: string; services: Record<string, Svc>; secrets: Record<string, { file: string }> };
 
 describe('compose.coolify.yaml (OP-465)', () => {
-  it('has every base and generated service but people, plus setup, the alpha helper and the backup', () => {
+  it('has every base and generated service, plus setup, the alpha helper and the backup', () => {
     const want = [
       ...Object.keys((parse(read('compose.base.yaml')) as { services: object }).services),
       ...Object.keys((parse(read('compose.services.yaml')) as { services: object }).services),
@@ -26,9 +27,7 @@ describe('compose.coolify.yaml (OP-465)', () => {
       'session',
       'backup',
     ];
-    // people's image is not public yet (plan 2.4 adds it), so nothing may wait for it either.
-    expect(Object.keys(doc.services).sort()).toEqual([...new Set(want)].filter((n) => n !== 'people').sort());
-    for (const svc of Object.values(doc.services)) expect(Object.keys((svc.depends_on as object | undefined) ?? {})).not.toContain('people');
+    expect(Object.keys(doc.services).sort()).toEqual([...new Set(want)].sort());
   });
 
   it('needs no scripts/compose: no config-hash labels and no IMAGE_ variable without a default', () => {
