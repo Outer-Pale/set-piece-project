@@ -198,7 +198,7 @@ export const listHolders: RouteDeclaration = {
     await access().requireStored(request, "can_share", { aggregate: examples, id });
     const { items, nextPageToken } = await grantsOn(request, `${EXAMPLE_TYPE}:${id}`, pageToken);
     return {
-      items: items.filter((g) => g.relation === "owner" || g.relation === "viewer").map((g) => ({ user: g.user.replace(/^user:/, ""), relation: g.relation })),
+      items: items.filter((g) => g.relation !== "tenant").map((g) => ({ user: g.user.replace(/^user:/, ""), relation: g.relation })),
       ...(nextPageToken === undefined ? {} : { nextPageToken }),
     };
   },

@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 import { authz, OPENFGA_KEY_SECRET, type Authz, type AuthzSettingsType } from "@outer-pale/chassis-authz";
 import { createOutbound, OutboundDeadline, serviceTokens, type ChassisLogger, type Outbound, type OutboundSettingsType, type ServiceTokens } from "@outer-pale/chassis-core";
 import { CHASSIS_DEADLINE, INTERNAL_TOKEN_HEADER, problem, ProblemException, type RouteDeclaration } from "@outer-pale/chassis-http";
+import Type, { type Static } from "typebox";
+import { Value } from "typebox/value";
 
 /** The OpenFGA type of the example aggregate: the service's name in underscore form, then the aggregate (D-20). */
 export const EXAMPLE_TYPE = "sample_example";
@@ -104,17 +106,17 @@ export function access(): Authz {
 /** How many grants one call to permissions asks for: the most it gives. */
 const GRANTS_PER_PAGE = 500;
 
-/** One page of the grants on an object. A `nextPageToken` means there are more. */
-export interface GrantPage {
-  readonly items: readonly { readonly relation: string; readonly user: string }[];
-  readonly nextPageToken?: string;
-}
+/** One page of the grants on an object, in the relations the model lets be granted. A `nextPageToken` means there are more. */
+const GrantPage = Type.Object({
+  items: Type.Array(Type.Object({ relation: Type.Union([Type.Literal("tenant"), Type.Literal("owner"), Type.Literal("viewer")]), user: Type.String({ minLength: 1 }) })),
+  nextPageToken: Type.Optional(Type.String({ minLength: 1 })),
+});
 
 /**
  * The grants on one object, from permissions' `GET /v1/grants`. That call names no person, so the route must check first
- * that the caller may see them. A list that cannot be had throws (503, retryable); it is never read as "nobody".
+ * that the caller may see them. A list that cannot be had or understood throws (503, retryable); it is never read as "nobody".
  */
-export async function grantsOn(request: Parameters<RouteDeclaration["handler"]>[0], object: string, pageToken?: string): Promise<GrantPage> {
+export async function grantsOn(request: Parameters<RouteDeclaration["handler"]>[0], object: string, pageToken?: string): Promise<Static<typeof GrantPage>> {
   if (permissions === undefined) throw new Error("authz is not open: call openAuthz() before serving requests");
   const { outbound, tokens } = permissions;
   const deadline = (request as { [CHASSIS_DEADLINE]?: number })[CHASSIS_DEADLINE] ?? Date.now() + 3_000;
@@ -137,7 +139,14 @@ export async function grantsOn(request: Parameters<RouteDeclaration["handler"]>[
   // The object is this service's own, so the only part of the query a caller can get wrong is the page token.
   if (response.status === 400 && pageToken !== undefined) throw new ProblemException(problem("invalid-page-token", 400));
   if (response.status !== 200) throw unavailable(`permissions answered ${response.status}`);
-  return JSON.parse(response.body.toString("utf8")) as GrantPage;
+  let page: unknown;
+  try {
+    page = JSON.parse(response.body.toString("utf8"));
+  } catch {
+    throw unavailable("the answer is not JSON");
+  }
+  if (!Value.Check(GrantPage, page)) throw unavailable("the answer has an unexpected shape");
+  return page;
 }
 
 /** Reads the OpenFGA key and the client secret the platform mounts for this service. */

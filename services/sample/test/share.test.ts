@@ -250,6 +250,13 @@ describe("share", () => {
         expect(res.statusCode, String(status)).toBe(503);
         expect(res.json(), String(status)).toMatchObject({ code: "authz-unavailable", retryable: true });
       }
+      const odd = [undefined, null, {}, { items: null }, { items: [{}] }, { items: [{ relation: "Owner", user: `user:${OWNER}` }] }, { items: [], nextPageToken: null }];
+      for (const body of odd) {
+        rig.listAnswer = { status: 200, body };
+        const res = await holders(OWNER, id);
+        expect(res.statusCode, JSON.stringify(body)).toBe(503);
+        expect(res.json(), JSON.stringify(body)).toMatchObject({ code: "authz-unavailable", retryable: true });
+      }
     } finally {
       rig.listAnswer = undefined;
     }
