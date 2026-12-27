@@ -17,7 +17,7 @@ function scratch(): void {
   cpSync(join(import.meta.dirname, 'fixtures/compose.base.fixture.yaml'), join(root, 'compose.base.yaml'));
   mkdirSync(join(root, 'fga'), { recursive: true });
   cpSync(join(repoRoot, 'fga/base.fga'), join(root, 'fga/base.fga'));
-  for (const svc of ['sample', 'sample-sink', 'permissions']) {
+  for (const svc of ['sample', 'sample-sink', 'permissions', 'people']) {
     mkdirSync(join(root, 'contracts', svc), { recursive: true });
     cpSync(join(repoRoot, 'contracts', svc, 'declarations.json'), join(root, 'contracts', svc, 'declarations.json'));
     const model = join('services', svc, 'src/authz/model.fga');

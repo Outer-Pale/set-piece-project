@@ -103,6 +103,61 @@ describe("share", () => {
     expect(await version(id)).toBe(2);
   });
 
+  // Plan 2.8: only an active colleague can be shared with, and only the people service can say who is one.
+  it("share-stranger-refused: an id that is no active colleague's is refused, points at /user and stores nothing", async () => {
+    const { id, etag } = await shared();
+    const stranger = randomUUID();
+    rig.strangers.add(stranger);
+    const sent = rig.grants.length;
+    const res = await share(OWNER, id, etag, stranger);
+    expect(res.statusCode).toBe(400);
+    expect(res.json()).toMatchObject({ code: "validation-failed", retryable: false, errors: [{ pointer: "/user" }] });
+    expect(rig.grants).toHaveLength(sent);
+    expect((await readOutbox(pg, "sample")).filter((r) => r.kind === "command" && r.aggregateid === id)).toHaveLength(3);
+    expect(await version(id)).toBe(2);
+  });
+
+  it.each([
+    ["people answers 503, as when Keycloak is down", { status: 503, body: { code: "unavailable", retryable: true } }],
+    ["people refuses sample's token", { status: 403, body: { code: "forbidden" } }],
+    ["people answers 200 with something else", { status: 200, body: { active: "no" } }],
+  ])("share-people-unknown-503: when %s, sharing is a retryable 503, and the same request works afterwards", async (_when, answer) => {
+    const { id, etag } = await shared();
+    const idem = key();
+    rig.peopleAnswer = answer;
+    try {
+      const res = await share(OWNER, id, etag, OTHER, idem);
+      expect(res.statusCode).toBe(503);
+      expect(res.json()).toMatchObject({ code: "unavailable", retryable: true });
+      expect(await version(id)).toBe(2);
+    } finally {
+      rig.peopleAnswer = undefined;
+    }
+    expect((await share(OWNER, id, etag, OTHER, idem)).statusCode).toBe(200);
+  });
+
+  it("people-down-rest-works: with people down, opening, listing, who has access and unsharing still work and never ask it", async () => {
+    const { id, etag } = await shared();
+    const asked = rig.peopleAsked.length;
+    rig.peopleAnswer = { status: 503 };
+    try {
+      for (const url of [`/v1/examples/${id}`, "/v1/examples", `/v1/examples/${id}/holders`]) {
+        expect((await app.inject({ method: "GET", url, headers: await as(OWNER) })).statusCode, url).toBe(200);
+      }
+      expect((await unshare(id, VIEWER, { "if-match": etag, "idempotency-key": key() })).statusCode).toBe(200);
+    } finally {
+      rig.peopleAnswer = undefined;
+    }
+    expect(rig.peopleAsked).toHaveLength(asked);
+  });
+
+  it("share-refused-first: someone who may not share learns nothing about an id", async () => {
+    const { id, etag } = await shared();
+    const asked = rig.peopleAsked.length;
+    expect((await share(VIEWER, id, etag, randomUUID())).statusCode).toBe(403);
+    expect(rig.peopleAsked).toHaveLength(asked);
+  });
+
   it("unshare-forged-if-match-412: a stale If-Match gets 412, no revoke is sent and nothing changes", async () => {
     const { id } = await shared();
     const sent = rig.revokes.length;

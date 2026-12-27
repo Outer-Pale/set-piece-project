@@ -152,7 +152,7 @@ describe("authz", () => {
         authz: { model: string; relations: { type: string; relation: string; sensitive: boolean }[] };
         events: { commandTargets: string[]; audits: { type: string }[] };
       };
-      expect(declarations.calls).toEqual(["permissions"]);
+      expect(declarations.calls).toEqual(["people", "permissions"]);
       expect(declarations.events.commandTargets).toContain("permissions");
       expect(declarations.events.audits.map((a) => a.type)).toContain("sample.audit.refusal.v1");
       expect(declarations.authz.model).toBe("src/authz/model.fga");

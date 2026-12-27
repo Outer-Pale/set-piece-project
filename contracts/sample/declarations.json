@@ -35,6 +35,7 @@
     ]
   },
   "calls": [
+    "people",
     "permissions"
   ],
   "database": {
@@ -189,6 +190,7 @@
   },
   "uses": [
     "edge-auth",
+    "people",
     "permissions"
   ]
 }

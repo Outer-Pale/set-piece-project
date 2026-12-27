@@ -1003,6 +1003,8 @@ services:
     depends_on:
       edge-auth:
         condition: service_healthy
+      people:
+        condition: service_healthy
       permissions:
         condition: service_healthy
       sample-connector:

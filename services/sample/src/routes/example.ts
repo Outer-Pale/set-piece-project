@@ -1,9 +1,9 @@
 import type { GrantTrxExtras } from "@outer-pale/chassis-authz";
 import { NotFoundError } from "@outer-pale/chassis-db";
-import { ifMatch, setEtag, type RouteDeclaration } from "@outer-pale/chassis-http";
+import { ifMatch, problem, ProblemException, setEtag, type RouteDeclaration } from "@outer-pale/chassis-http";
 import type { EventsTrx } from "@outer-pale/chassis-events";
 import Type from "typebox";
-import { access, EXAMPLE_TYPE, grantsOn } from "../authz.ts";
+import { access, EXAMPLE_TYPE, grantsOn, isActiveColleague } from "../authz.ts";
 import type { DB } from "../db-types.ts";
 import { db, examples } from "../db.ts";
 import { exampleChanged, exampleCreated, exampleDeleted } from "../events/example.ts";
@@ -211,8 +211,9 @@ export const listHolders: RouteDeclaration = {
 
 /**
  * `POST /v1/examples/{id}/viewers`: shares an example with another person of the tenant, who may then read it (D-31).
- * Only someone who may share (`can_share`) can; the check runs before the transaction. `If-Match` and `Idempotency-Key`
- * are required. The share is a change of the example (one changed event, Pitfall 4) and a viewer grant in the same
+ * Only someone who may share (`can_share`) can, and only with an active colleague: anyone else is a 400 that points at
+ * `/user`, and a 503 means people could not say. Both checks run before the transaction. `If-Match` and
+ * `Idempotency-Key` are required. The share is a change of the example (one changed event, Pitfall 4) and a viewer grant in the same
  * transaction: a command on cmd.permissions, and the direct call to permissions after commit (D-13).
  */
 export const shareExample: RouteDeclaration = {
@@ -227,6 +228,10 @@ export const shareExample: RouteDeclaration = {
     const { user } = request.body as { user: string };
     const expected = ifMatch(request);
     await access().requireStored(request, "can_share", { aggregate: examples, id });
+    if (!(await isActiveColleague(request, user))) {
+      const errors = [{ pointer: "/user", detail: "not an active colleague" }];
+      throw new ProblemException(problem("validation-failed", 400, { detail: "The person has no active account in your organisation.", errors }));
+    }
     return db().tx(request, async (plain) => {
       const trx = plain as EventsTrx<DB> & GrantTrxExtras;
       const changed = await trx.change(examples, id, expected, () => ({}));

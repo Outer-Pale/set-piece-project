@@ -116,6 +116,7 @@ describe("linkTenants beside other writers", { timeout: 60_000 }, () => {
     const authz = openAuthz({
       settings: { url: rig.fake.url, storeId: "store-test", modelId: "model-test" },
       permissionsUrl: "http://127.0.0.1:1",
+      peopleUrl: "http://127.0.0.1:1",
       edgeAuthUrl: "http://127.0.0.1:1",
       key: "test-openfga-key",
       clientSecret: "test-client-secret",

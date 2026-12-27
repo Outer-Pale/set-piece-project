@@ -17,11 +17,11 @@ const routes = [...realRoutes, ...fixtureRoutes];
 const service = defineService({
   name: "sample",
   config: { schema: Config, file: new URL("../../config/config.yaml", import.meta.url).pathname },
-  uses: ["edge-auth", "permissions"],
+  uses: ["edge-auth", "people", "permissions"],
   http: { routes: routeMeta(routes) },
   database: { poolMax: 10 },
   events: ev.declaration,
-  authz: registration.declaration,
+  authz: { ...registration.declaration, calls: [...registration.declaration.calls, "people"] },
 });
 
 const { config, logger, lifecycle } = await service.start();
@@ -31,6 +31,7 @@ const authz = openAuthz({
   settings: settings.authz,
   outbound: settings.outbound,
   permissionsUrl: settings.uses.permissions.url,
+  peopleUrl: settings.uses.people.url,
   edgeAuthUrl: settings.uses["edge-auth"].url,
   ...readAuthzSecrets(),
   logger,

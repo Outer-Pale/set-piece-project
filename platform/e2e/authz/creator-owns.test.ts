@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
 import { dump, etagVersion, person, psql, startStack, TENANT_A, within, type Stack } from "./harness.ts";
 
@@ -51,5 +52,19 @@ describe("authz: the creator owns", () => {
     expect(seen.status, JSON.stringify(seen.body)).toBe(200);
     expect(seen.body).toEqual({ items: [{ user: anne.sub, relation: "owner" }, { user: bob.sub, relation: "viewer" }] });
     expect((await holders(bob)).status).toBe(403);
+  });
+
+  // Plan 2.8. On a full stack this asks the real people service and Keycloak, with a real service token.
+  it("share-stranger-refused: a made-up id can't be shared with, and the example doesn't change", async () => {
+    onTestFailed(() => dump(s));
+    const anne = person(TENANT_A);
+    const created = await s.create(anne);
+    const { id } = created.body as { id: string };
+    const stranger = { sub: randomUUID(), tenant: TENANT_A };
+    s.strangers?.add(stranger.sub);
+    const share = await s.share(anne, id, stranger, etagVersion(created));
+    expect(share.status, JSON.stringify(share.body)).toBe(400);
+    expect(share.body).toMatchObject({ code: "validation-failed", errors: [{ pointer: "/user" }] });
+    expect(s.version(id)).toBe(etagVersion(created));
   });
 });

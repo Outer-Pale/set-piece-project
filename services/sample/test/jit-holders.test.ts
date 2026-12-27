@@ -104,6 +104,7 @@ describe("holders beside failing neighbours", { timeout: 30_000 }, () => {
     const authz = openAuthz({
       settings: { url: fake.url, storeId: "store-test", modelId: "model-test" },
       permissionsUrl: permissions.url,
+      peopleUrl: "http://127.0.0.1:1",
       edgeAuthUrl: edgeAuth.url,
       key: "test-openfga-key",
       clientSecret: "test-client-secret",

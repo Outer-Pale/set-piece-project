@@ -33,7 +33,7 @@ expects() {
     postgres) echo "every service reports not ready and Kong answers 503; after restart they recover without a restart" ;;
     openfga) echo "checks fail closed with a retryable 503 and sample stays in Kong; after restart they answer 200" ;;
     edge-auth) echo "Kong answers 503; after restart requests reach sample again" ;;
-    keycloak) echo "a token issued before the stop still reaches sample" ;;
+    keycloak) echo "a token issued before the stop still reaches sample; sharing answers a retryable 503, and unsharing works" ;;
   esac
 }
 

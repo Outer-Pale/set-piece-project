@@ -343,6 +343,8 @@ export interface Stack {
   permissionsCalls: Recorder;
   /** Between sample and OpenFGA (`authz.url`). */
   openfga: Recorder;
+  /** CI only: ids the stand-in people service calls no active colleague. Everyone else is one: no Keycloak runs there. */
+  strangers?: Set<string>;
   /** A person's request to sample, through edge-auth's /v1/authorize as Kong would send it. */
   call(who: Person, method: string, route: string, path: string, init?: { body?: unknown; headers?: Record<string, string> }): Promise<Reply>;
   /** Creates an example as `who` (201 expected by the caller); returns the response. */
@@ -422,6 +424,12 @@ export async function startStack(): Promise<Stack> {
   const permissionsCalls = await startRecorder(`http://127.0.0.1:${permissions.port}`);
   const permissionsSwitch = await startSwitch(permissionsCalls.port);
   const openfga = await startRecorder(OPENFGA_URL);
+  const strangers = new Set<string>();
+  const people: Server = createHttpServer((req, res) => {
+    const id = /^\/v1\/people\/([^/]+)\/active$/.exec(req.url ?? "")?.[1] ?? "";
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ active: !strangers.has(id) }));
+  });
+  await new Promise<void>((r) => people.listen(0, "127.0.0.1", r));
   const sample = await startService(
     "sample",
     [],
@@ -429,6 +437,7 @@ export async function startStack(): Promise<Stack> {
       ...common,
       AUTHZ__URL: `http://127.0.0.1:${openfga.port}`,
       USES__PERMISSIONS__URL: `http://127.0.0.1:${permissionsSwitch.port}`,
+      USES__PEOPLE__URL: `http://127.0.0.1:${(people.address() as AddressInfo).port}`,
       USES__EDGE_AUTH__URL: `http://127.0.0.1:${edge.port}`,
       // RES-04, finding S-1 (ADR 0020): the permissions target's breaker at S-1's starting values, stated here so the values
       // the breaker test proves are visible in the test, not inherited silently. They equal the chassis defaults; never lower.
@@ -490,6 +499,7 @@ export async function startStack(): Promise<Stack> {
     permissionsSwitch,
     permissionsCalls,
     openfga,
+    strangers,
     call,
     ...exampleCalls(call),
     version: (id) => Number(psql("sample", `select version from examples where id = '${id}'`)),
@@ -522,6 +532,7 @@ export async function startStack(): Promise<Stack> {
       ),
     async stop() {
       await stop(sample);
+      await new Promise((r) => people.close(r));
       await permissionsSwitch.close();
       await permissionsCalls.close();
       await openfga.close();
