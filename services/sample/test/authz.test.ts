@@ -70,9 +70,14 @@ describe("authz", () => {
     // The grant went both ways: a command on cmd.permissions in the create's transaction, and the direct call after commit.
     expect(rig.grants).toContainEqual(expect.objectContaining({ object, relation: "owner", user: `user:${OWNER}`, version: 1 }));
     const commands = (await readOutbox(pg, "sample")).filter((r) => r.kind === "command" && r.aggregateid === id);
-    expect(commands).toHaveLength(1);
-    expect(commands[0]).toMatchObject({ type: "permissions.grant.v1", topic: "cmd.permissions" });
-    expect(commands[0]?.payload).toMatchObject({ object, relation: "owner", user: `user:${OWNER}` });
+    expect(commands.map((c) => ({ type: c.type, topic: c.topic }))).toEqual(Array(2).fill({ type: "permissions.grant.v1", topic: "cmd.permissions" }));
+    // Plan 2.5: the second grant links the example to its creator's organisation, and the row is marked as linked.
+    const link = { object, relation: "tenant", user: `tenant:${TENANT}`, version: 1 };
+    expect(rig.grants).toContainEqual(expect.objectContaining(link));
+    expect(commands.map((c) => c.payload)).toEqual(
+      expect.arrayContaining([expect.objectContaining({ object, relation: "owner", user: `user:${OWNER}` }), expect.objectContaining(link)]),
+    );
+    expect(await pg.admin(`select tenant_linked from examples where id = '${id}'`, "sample")).toBe("t");
 
     const mine = await app.inject({ method: "GET", url: `/v1/examples/${id}`, headers: await as(OWNER) });
     expect(mine.statusCode).toBe(200);

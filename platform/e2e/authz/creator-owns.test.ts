@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
-import { dump, etagVersion, person, startStack, TENANT_A, within, type Stack } from "./harness.ts";
+import { dump, etagVersion, person, psql, startStack, TENANT_A, within, type Stack } from "./harness.ts";
 
 // D-13, S2: the creator of an example owns it at once (the direct grant to permissions after commit), and nobody else of
 // the tenant may read it until it is shared.
@@ -19,6 +19,9 @@ describe("authz: the creator owns", () => {
     const created = await s.create(anne);
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const { id } = created.body as { id: string };
+    // Plan 2.5: the example is linked to its organisation, under the real model and through permissions' own-tenant check.
+    const link = `select subject || ' ' || op from relationship_version where object = 'sample_example:${id}' and relation = 'tenant'`;
+    expect(await within(10_000, async () => psql("permissions", link) === `tenant:${TENANT_A.id} grant`)).toBe(true);
     const read = await s.read(anne, id);
     expect(read.status).toBe(200);
     // B5 (OP-416): the owner's reads say she may change and share it, on the one example and in the list.

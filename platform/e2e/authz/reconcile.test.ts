@@ -33,7 +33,7 @@ describe("authz: reconcile counts where the store and OpenFGA disagree", () => {
     // The owner grant also travels as a permissions.grant.v1 command through the outbox, and permissions applies the
     // stored grant again when it handles that command. A delete before then is undone by that apply, so wait until
     // permissions' inbox holds the command: its inbox row commits only after the apply.
-    const command = psql("sample", `select id from chassis_outbox where type = 'permissions.grant.v1' and payload->>'object' = '${owner.object}'`);
+    const command = psql("sample", `select id from chassis_outbox where type = 'permissions.grant.v1' and payload->>'object' = '${owner.object}' and payload->>'relation' = 'owner'`);
     expect(command).not.toBe("");
     expect(await within(60_000, async () => psql("permissions", `select count(*) from chassis_inbox where id = '${command}'`) === "1")).toBe(true);
 
