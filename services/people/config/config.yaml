@@ -1,0 +1,4 @@
+# Settings of people. Every setting has a default in src/config.ts; an environment variable
+# overrides a setting (keycloakUrl is KEYCLOAK_URL, auth.jwksUrl is AUTH__JWKS_URL).
+# Secrets are never written here: the Keycloak login is the file /run/secrets/chassis/keycloak_people_secret.
+{}

@@ -1,0 +1,24 @@
+# syntax=docker/dockerfile:1
+# Build from the workspace root, with the package token as a BuildKit secret (spec REQ-3.3):
+#   docker build -f services/people/Dockerfile --secret id=npm,env=NPM_TOKEN .
+# The token reaches the build only through the secret mount and is never written to a layer.
+
+FROM node:26-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389 AS build
+WORKDIR /repo
+RUN npm install --global pnpm@12.25.1
+COPY . .
+RUN --mount=type=secret,id=npm \
+    printf '//npm.pkg.github.com/:_authToken=%s\n' "$(cat /run/secrets/npm)" > /tmp/npmrc \
+    && NPM_CONFIG_USERCONFIG=/tmp/npmrc pnpm --filter people deploy --prod /out \
+    ; status=$? ; rm -f /tmp/npmrc ; exit $status
+
+# The chassis base image, built and signed by base-image.yml from tag v0.1.8 (run 47133391858), as the template pins it
+# (skeleton review M26).
+FROM ghcr.io/outer-pale/chassis-base@sha256:c28435683f9605cf596c785ee8b142396a652a0198203772f6b9e1e03c23c1a4
+WORKDIR /app
+COPY --from=build /out/ /app/
+USER nonroot
+EXPOSE 8080
+HEALTHCHECK --interval=5s --timeout=3s --start-period=60s --retries=3 \
+    CMD ["/nodejs/bin/node", "/app/node_modules/@outer-pale/chassis-core/bin/health.js"]
+CMD ["--import", "@outer-pale/chassis-core/register", "/app/src/main.ts"]

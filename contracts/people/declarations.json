@@ -1,0 +1,35 @@
+{
+  "calls": [],
+  "http": {
+    "port": 8080,
+    "routes": [
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "GET",
+        "path": "/v1/people",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "service",
+        "idempotent": true,
+        "method": "GET",
+        "path": "/v1/people/{id}/active",
+        "public": false,
+        "timeoutMs": 15000
+      }
+    ]
+  },
+  "schemaVersion": 1,
+  "secrets": [
+    "keycloak_people_secret"
+  ],
+  "service": {
+    "chassisVersion": "0.12.1",
+    "name": "people"
+  },
+  "uses": []
+}

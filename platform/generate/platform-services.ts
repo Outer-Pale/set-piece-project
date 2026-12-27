@@ -44,6 +44,9 @@ export const PLATFORM_SERVICES: Record<string, PlatformService> = {
     secrets: ['edge_auth_signing_key'],
     hashFiles: ['deploy/tenants.yaml', 'edge-auth/clients.json'],
   },
+  // The one service besides edge-auth on Keycloak's network (ADR 0014, note of 25 Dec 2026). No dependsOn: it starts and
+  // answers 503 with Keycloak down.
+  people: { networks: ['services', 'idp'], hashFiles: [] },
   // Kong reads kong.yaml from the base file's mount; only the hash label is added here.
   kong: { labelsOnly: true, hashFiles: ['kong/kong.yaml'] },
 };
