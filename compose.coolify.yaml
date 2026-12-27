@@ -60,6 +60,8 @@ services:
       retries: 6
       start_period: 20s
     depends_on:
+      people:
+        condition: service_healthy
       sample:
         condition: service_healthy
   postgres:
@@ -771,6 +773,53 @@ services:
         source: ./edge-auth/clients.json
         target: /etc/edge-auth/clients.json
         read_only: true
+      - type: bind
+        source: ./platform/index.json
+        target: /etc/chassis/platform/index.json
+        read_only: true
+  people:
+    image: ${IMAGE_PEOPLE:-ghcr.io/outer-pale/people@sha256:a3dfae41c3c3e45db45ef99098c87f8b196f4dc30a976b1492827886404a9724}
+    restart: unless-stopped
+    networks:
+      - services
+      - idp
+    environment:
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://otel-collector:4318
+      OTEL_SERVICE_NAME: people
+      OTEL_METRIC_EXPORT_INTERVAL: "15000"
+      AUTH__ISSUER: http://edge-auth:8080
+      AUTH__JWKS_URL: http://edge-auth:8080/.well-known/jwks.json
+    healthcheck:
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - /app/node_modules/@outer-pale/chassis-core/bin/health.js
+      interval: 5s
+      retries: 3
+      start_period: 60s
+    stop_grace_period: 30s
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: 65532:65532
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
+        fluentd-async: "true"
+        fluentd-request-ack: "true"
+        mode: non-blocking
+        tag: people
+    secrets:
+      - source: keycloak_people_secret
+        target: /run/secrets/chassis/keycloak_people_secret
+    volumes:
       - type: bind
         source: ./platform/index.json
         target: /etc/chassis/platform/index.json

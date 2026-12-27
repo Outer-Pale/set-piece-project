@@ -77,6 +77,11 @@ pass "/auth/me names the person and organisation"
 code=$(curl -sS -o /dev/null -w '%{http_code}' -H "Cookie: $c2" -H 'x-setpiece-csrf: 1' "http://$session:8080/api/v1/examples")
 [ "$code" = 200 ] || fail "/api/v1/examples answered $code"
 pass "/api reaches sample through Kong"
+# people reads Keycloak with its own login, so this also proves that login and its network (plan 2.4).
+curl -sS -H "Cookie: $c2" -H 'x-setpiece-csrf: 1' "http://$session:8080/api/v1/people" > "$d/people"
+jq -e --arg id "$(jq -r .personId <<< "$me")" --arg email "$user@example.test" 'any(.items[]; .id == $id and .email == $email)' "$d/people" > /dev/null ||
+  fail "/api/v1/people does not list $user: $(head -c 500 "$d/people")"
+pass "/api/v1/people lists the person"
 if [ -n "$person" ]; then
   api() { curl -fsS -H "Cookie: $c2" -H 'x-setpiece-csrf: 1' -H "Origin: $alpha" "http://$session:8080$1" "${@:2}"; }
   me_id=$(api /auth/me | jq -er .personId)
@@ -118,7 +123,7 @@ if [ "$net" = "$p" ]; then
     const s = require("net").connect({ host: process.argv[1], port: +process.argv[2], timeout: 3000 });
     s.on("connect", () => process.exit(0)); s.on("error", () => process.exit(1)); s.on("timeout", () => process.exit(1));' "$1" "$2"; }
   probe kong 8000 || fail "Kong is not reachable on Coolify's network"
-  for t in connect:8083 keycloak:8080 keycloak:9000 postgres:5432 kafka:9093 edge-auth:8080 sample:8080; do
+  for t in connect:8083 keycloak:8080 keycloak:9000 postgres:5432 kafka:9093 edge-auth:8080 sample:8080 people:8080; do
     ! probe "${t%:*}" "${t#*:}" || fail "$t is reachable from Coolify's network"
   done
   others=$(docker network inspect -f '{{range .Containers}}{{.Name}} {{end}}' "$p")
