@@ -94,9 +94,9 @@ describe("subscriber", { timeout: 40_000 }, () => {
     });
     return ((await res.json()) as { allowed: boolean }).allowed;
   };
-  const send = async (source: string, obj: string, version: number) => {
+  const send = async (source: string, obj: string, version: number, link: { relation: string; user: string } = { relation: "owner", user: `user:${PERSON}` }) => {
     const envelope = grantEnvelope({ source, tenant: TENANT, person: PERSON });
-    await produce(kafka, TOPIC, obj, envelope, { object: obj, relation: "owner", user: `user:${PERSON}`, version, actor: { type: "app_user", id: PERSON } });
+    await produce(kafka, TOPIC, obj, envelope, { object: obj, ...link, version, actor: { type: "app_user", id: PERSON } });
     return envelope.id;
   };
 
@@ -166,6 +166,26 @@ describe("subscriber", { timeout: 40_000 }, () => {
       type: "permissions.audit.refusal.v1",
       payload: { action: "grant", object: obj, reason: "type not owned by sample-sink" },
     });
+  });
+
+  it("subscriber-foreign-tenant-audited: a link to another organisation is committed with an audit, not stored or applied; one to the envelope's own lands", async () => {
+    const obj = object();
+    const ceId = await send("sample", obj, 1, { relation: "tenant", user: `tenant:${PERSON}` });
+    await until(() => inbox(ceId), (c) => c === "1", "the inbox row");
+    expect(await versions(obj)).toBe("");
+    expect(writes(obj)).toHaveLength(0);
+    expect(await parked(obj)).toBe("0");
+    const rows = await events(obj);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      type: "permissions.audit.refusal.v1",
+      payload: { action: "grant", object: obj, reason: `tenant:${PERSON} is not the caller's organisation` },
+    });
+
+    const own = object();
+    const ownId = await send("sample", own, 1, { relation: "tenant", user: `tenant:${TENANT}` });
+    await until(() => inbox(ownId), (c) => c === "1", "the inbox row of the own link");
+    expect(await versions(own)).toBe("1:grant");
   });
 
   // The next two share one record: it is parked while OpenFGA fails, then the retry timer lands it.

@@ -29,7 +29,7 @@ describe("authz: a lost grant arrives through the outbox", () => {
       s.permissionsSwitch.pass();
     }
     expect(created.status, JSON.stringify(created.body)).toBe(201);
-    expect(countLog(s.sample, DIRECT_GRANT_FAILED) - failedBefore).toBe(1);
+    expect(countLog(s.sample, DIRECT_GRANT_FAILED) - failedBefore).toBe(2); // the owner grant and the organisation link (plan 2.5)
     const { id } = created.body as { id: string };
     expect(await within(OUTBOX_WINDOW_MS, async () => (await s.read(anne, id)).status === 200)).toBe(true);
   });

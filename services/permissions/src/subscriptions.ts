@@ -3,7 +3,7 @@ import { GRANT_COMMAND, PERMISSIONS_SCHEMAS_DIR, REFUSAL_ACTION } from "@outer-p
 import { messageContext, type EventsSubscription, type OutsideHandler } from "@outer-pale/chassis-events";
 import { applyDeps, applyStored, validateBeforeStore } from "./apply.ts";
 import { db } from "./db.ts";
-import { ownsType, platformIndex } from "./ownership.ts";
+import { ownsType, platformIndex, tenantOutside } from "./ownership.ts";
 import { settleRevoke, storeRelationship } from "./store.ts";
 
 /**
@@ -27,7 +27,8 @@ interface GrantCommand {
  * The outbox path of a grant (D-20, D-22; design-checkpoint 4.2 "outsideTransaction mode"). It runs with no transaction
  * open, after the chassis checks (sender, type, schema, inbox) and under the key's session lock.
  *
- * - A sender that does not own the object's type (by the stamped `ce_source`, an exact `ownedTypes` lookup) is refused:
+ * - A sender that does not own the object's type (by the stamped `ce_source`, an exact `ownedTypes` lookup), or a
+ *   relationship that names an organisation other than the envelope's `tenantid`, is refused:
  *   the record is committed with a `permissions.audit.refusal.v1` record and nothing is stored or applied. A refusal is not
  *   a failure, so it is neither parked nor reported, and no final-refusal marker is needed (nothing is thrown).
  * - A relationship the model cannot hold is refused before anything is stored (M14): validateBeforeStore throws 422
@@ -40,17 +41,23 @@ interface GrantCommand {
 export const handleGrant: OutsideHandler = async ({ message, connection, commit }) => {
   const { envelope } = message;
   const command = message.data as GrantCommand;
-  if (!ownsType(platformIndex(), envelope.source, command.object)) {
+  const key = { object: command.object, relation: command.relation, subject: command.user };
+  const outside = tenantOutside(envelope.tenantid, key);
+  const reason = !ownsType(platformIndex(), envelope.source, command.object)
+    ? `type not owned by ${envelope.source}`
+    : outside === undefined
+      ? undefined
+      : `${outside} is not the caller's organisation`;
+  if (reason !== undefined) {
     await commit(connection, {
       audit: {
         action: REFUSAL_ACTION,
-        payload: { action: "grant", object: command.object, reason: `type not owned by ${envelope.source}` },
+        payload: { action: "grant", object: command.object, reason },
       },
     });
     return;
   }
   const ctx = messageContext(envelope);
-  const key = { object: command.object, relation: command.relation, subject: command.user };
   await validateBeforeStore(applyDeps(), ctx, key);
   await storeRelationship(db(), ctx, { ...key, version: command.version, op: "grant" });
   await settleRevoke(db(), ctx, key, await applyStored(applyDeps(), ctx, key));

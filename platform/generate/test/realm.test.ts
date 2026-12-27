@@ -36,11 +36,29 @@ describe('REQ-5.2 realm.json', () => {
     expect(pick(realm)).toEqual(expected);
   });
 
-  it('has no users and only the edge and alpha clients, with Keycloak\'s admin-cli kept off the password grant', () => {
-    expect(realm.users).toBeUndefined();
+  it('has no people and only the edge, alpha and people-service clients, with Keycloak\'s admin-cli kept off the password grant', () => {
+    expect(realm.users.map((u: any) => u.username)).toEqual(['service-account-setpiece-people']);
     // OP-463: the alpha's client is in the deployed realm too, so a deployed platform can sign people in to it.
-    expect(realm.clients.map((c: any) => c.clientId)).toEqual(['setpiece-edge', 'admin-cli', 'setpiece-alpha-web']);
+    expect(realm.clients.map((c: any) => c.clientId)).toEqual(['setpiece-edge', 'admin-cli', 'setpiece-alpha-web', 'setpiece-people']);
     expect(realm.clients[1]).toEqual({ clientId: 'admin-cli', publicClient: true, directAccessGrantsEnabled: false });
+  });
+
+  it('gives the people service a login that can only read, with no sign-in flow and no edge audience (plan 2.2)', () => {
+    const people = realm.clients.find((c: any) => c.clientId === 'setpiece-people');
+    expect(people).toMatchObject({
+      publicClient: false,
+      secret: '$(file:UTF-8:/run/secrets/keycloak-people-secret)',
+      standardFlowEnabled: false,
+      directAccessGrantsEnabled: false,
+      serviceAccountsEnabled: true,
+      defaultClientScopes: ['basic', 'kc-admin-api'],
+    });
+    expect(realm.users[0]).toEqual({
+      username: 'service-account-setpiece-people',
+      enabled: true,
+      serviceAccountClientId: 'setpiece-people',
+      clientRoles: { 'realm-management': ['view-organizations', 'view-users'] },
+    });
   });
 
   it('locks out repeated wrong passwords and refuses short ones (skeleton review M2)', () => {
@@ -72,12 +90,12 @@ describe('REQ-5.2 realm.test.json', () => {
   });
 
   it('adds the test clients and the negative organizations', () => {
-    expect(testRealm.clients.map((c: any) => c.clientId)).toEqual(['setpiece-edge', 'admin-cli', 'setpiece-alpha-web', 'setpiece-test', 'setpiece-other']);
-    const test = testRealm.clients[3];
+    expect(testRealm.clients.map((c: any) => c.clientId)).toEqual(['setpiece-edge', 'admin-cli', 'setpiece-alpha-web', 'setpiece-people', 'setpiece-test', 'setpiece-other']);
+    const test = testRealm.clients[4];
     expect(test.directAccessGrantsEnabled).toBe(true);
     expect(test.attributes['access.token.lifespan']).toBe('30');
     expect(test.defaultClientScopes).toContain('setpiece-edge-claims');
-    expect(testRealm.clients[4].defaultClientScopes).not.toContain('setpiece-edge-claims');
+    expect(testRealm.clients[5].defaultClientScopes).not.toContain('setpiece-edge-claims');
     const orgs = Object.fromEntries(testRealm.organizations.map((o: any) => [o.alias, o]));
     expect(orgs['unknown-tenant']).toBeDefined();
     expect(orgs['nil-tenant'].attributes.tenant_id).toEqual(['00000000-0000-0000-0000-000000000000']);
@@ -147,6 +165,9 @@ describe('REQ-5.2 realm.test.json', () => {
 describe('REQ-5.4 shared edge scope', () => {
   const edgeScope = 'setpiece-edge-claims';
   // setpiece-other is the deliberate exception: its tokens must lack the edge audience.
+  // admin-cli is Keycloak's own, listed only to turn its password grant off; setpiece-people reads Keycloak's admin API.
+  // Neither token names the edge in `aud`, so the edge refuses both.
+  const notForTheEdge = ['admin-cli', 'setpiece-people'];
   const exceptions = ['setpiece-other'];
 
   it.each([['realm.json', realm], ['realm.test.json', testRealm]])('%s: the scope carries the audience mapper', (_n, r: any) => {
@@ -157,8 +178,7 @@ describe('REQ-5.4 shared edge scope', () => {
   // The session-note client_id mapper emitted nothing for a person (realm job), so the claim is a
   // hardcoded mapper on each client; this keeps a new client from missing it.
   it.each([['realm.json', realm], ['realm.test.json', testRealm]])('%s: every client has a client_id claim equal to its own id', (_n, r: any) => {
-    // admin-cli is Keycloak's own client, listed only to turn its password grant off; the edge refuses its tokens (no aud).
-    const wrong = r.clients.filter((c: any) => c.clientId !== 'admin-cli').filter((c: any) => {
+    const wrong = r.clients.filter((c: any) => !notForTheEdge.includes(c.clientId)).filter((c: any) => {
       const m = (c.protocolMappers ?? []).find((x: any) => x.config['claim.name'] === 'client_id');
       return m?.config['claim.value'] !== c.clientId || m.protocolMapper !== 'oidc-hardcoded-claim-mapper';
     });
@@ -166,7 +186,7 @@ describe('REQ-5.4 shared edge scope', () => {
   });
 
   it.each([['realm.json', realm], ['realm.test.json', testRealm]])('%s: every client lists the scope (the audience mapper)', (_n, r: any) => {
-    const missing = r.clients.filter((c: any) => c.clientId !== 'admin-cli' && !exceptions.includes(c.clientId) && !c.defaultClientScopes.includes(edgeScope));
+    const missing = r.clients.filter((c: any) => !notForTheEdge.includes(c.clientId) && !exceptions.includes(c.clientId) && !c.defaultClientScopes.includes(edgeScope));
     expect(missing.map((c: any) => c.clientId)).toEqual([]);
   });
 });

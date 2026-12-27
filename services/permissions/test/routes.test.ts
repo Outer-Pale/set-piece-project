@@ -121,6 +121,23 @@ describe("routes", () => {
     expect(tuples(obj)).toHaveLength(0);
   });
 
+  it("routes-tenant-link: an item is linked to the caller's own organisation, and to no other (403, nothing stored)", async () => {
+    const own = object();
+    const link = { relation: "tenant", version: 1 };
+    expect((await post("/v1/grants", await service("sample"), { ...link, object: own, user: `tenant:${TENANT}` })).statusCode).toBe(204);
+    expect(await versions(own)).toBe("1:grant");
+
+    const foreign = object();
+    const refused = await post("/v1/grants", await service("sample"), { ...link, object: foreign, user: `tenant:${PERSON}` });
+    expect(refused.statusCode).toBe(403);
+    expect(refused.json()).toMatchObject({ code: "forbidden" });
+    const revoke = await post("/v1/revokes", await service("sample"), { ...link, object: foreign, user: `tenant:${PERSON}`, version: 2, key: "d".repeat(64) });
+    expect(revoke.statusCode).toBe(403);
+    expect(await versions(foreign)).toBe("");
+    expect(await events(foreign)).toHaveLength(0);
+    expect(tuples(foreign)).toHaveLength(0);
+  });
+
   it("routes-wildcard-422: a grant to every user (user:*) gets 422 and nothing is stored, published or applied (skeleton review L20)", async () => {
     const obj = object();
     const before = fake.requests().length;

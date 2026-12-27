@@ -156,7 +156,8 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
     emailTheme: THEME_NAME,
     smtpServer: SMTP_SERVER,
     clientScopes: [basicScope, edgeScope, organizationScope],
-    clients: [edgeClient, { clientId: 'admin-cli', publicClient: true, directAccessGrantsEnabled: false }, alphaWebClient(edgeClient)],
+    clients: [edgeClient, { clientId: 'admin-cli', publicClient: true, directAccessGrantsEnabled: false }, alphaWebClient(edgeClient), PEOPLE_CLIENT],
+    users: [PEOPLE_SERVICE_ACCOUNT],
     organizations: tenants.tenants.map((t) => ({
       alias: t.alias,
       name: t.name,
@@ -165,6 +166,33 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
     })),
   };
 }
+
+/** Plan 2.2: the people service's own login, the one exception to ADR 0014's "services never talk to the identity
+ * provider" (its note of 25 Dec 2026). It has no sign-in flow and no edge audience, so edge-auth refuses its token. */
+export const PEOPLE_CLIENT_ID = 'setpiece-people';
+export const PEOPLE_SECRET_SUBSTITUTION = '$(file:UTF-8:/run/secrets/keycloak-people-secret)';
+const PEOPLE_CLIENT = {
+  clientId: PEOPLE_CLIENT_ID,
+  name: PEOPLE_CLIENT_ID,
+  enabled: true,
+  protocol: 'openid-connect',
+  publicClient: false,
+  clientAuthenticatorType: 'client-secret',
+  secret: PEOPLE_SECRET_SUBSTITUTION,
+  standardFlowEnabled: false,
+  directAccessGrantsEnabled: false,
+  serviceAccountsEnabled: true,
+  // Keycloak's own scope. Since 26.8.2 its admin API answers 401 to a token without it.
+  defaultClientScopes: [BASIC_SCOPE_NAME, 'kc-admin-api'],
+};
+/** Both roles are needed: with only view-organizations the member list is refused, and with query-users in place of
+ * view-users it comes back empty. Neither can change anything (keycloak/init/people-login-check.sh). */
+const PEOPLE_SERVICE_ACCOUNT = {
+  username: `service-account-${PEOPLE_CLIENT_ID}`,
+  enabled: true,
+  serviceAccountClientId: PEOPLE_CLIENT_ID,
+  clientRoles: { 'realm-management': ['view-organizations', 'view-users'] },
+};
 
 export const TEST_CLIENT_ID = 'setpiece-test';
 export const OTHER_CLIENT_ID = 'setpiece-other';
@@ -285,5 +313,5 @@ export function buildTestRealm(tenants: Tenants): Record<string, unknown> {
     credentials: [{ type: 'password', value: TEST_PASSWORD_SUBSTITUTION, temporary: false }],
   }));
 
-  return { ...realm, clients: [...realm.clients, testClient, otherClient], organizations, users };
+  return { ...realm, clients: [...realm.clients, testClient, otherClient], organizations, users: [...realm.users, ...users] };
 }
