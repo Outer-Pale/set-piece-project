@@ -156,6 +156,15 @@
         "auth": "internal",
         "callers": "person",
         "idempotent": true,
+        "method": "GET",
+        "path": "/v1/examples/{id}/holders",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
         "method": "POST",
         "path": "/v1/examples/{id}/viewers",
         "public": false,

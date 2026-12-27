@@ -187,6 +187,75 @@ describe("share", () => {
     expect(viewers.find((i) => i.id === id)).toBeDefined();
   });
 
+  const holders = async (sub: string, id: string, query = "") =>
+    app.inject({ method: "GET", url: `/v1/examples/${id}/holders${query}`, headers: await as(sub) });
+
+  // Plan 2.7: only the owner sees who has access (ADR 0022, note of 25 December 2026).
+  it("holders-owner: the owner gets the owner and every viewer, and not the organisation link", async () => {
+    const { id, etag } = await shared();
+    expect((await share(OWNER, id, etag, OTHER)).statusCode).toBe(200);
+    const res = await holders(OWNER, id);
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({
+      items: [
+        { user: OWNER, relation: "owner" },
+        { user: VIEWER, relation: "viewer" },
+        { user: OTHER, relation: "viewer" },
+      ],
+    });
+  });
+
+  it("holders-after-unshare: someone whose share was taken away is no longer listed", async () => {
+    const { id, etag } = await shared();
+    expect((await unshare(id, VIEWER, { "if-match": etag, "idempotency-key": key() })).statusCode).toBe(200);
+    expect((await holders(OWNER, id)).json()).toEqual({ items: [{ user: OWNER, relation: "owner" }] });
+  });
+
+  it("holders-refused: a viewer and a stranger get 403, an unknown example 404, and permissions is never asked", async () => {
+    const { id } = await shared();
+    const asked = rig.lists.length;
+    for (const sub of [VIEWER, OTHER]) {
+      const res = await holders(sub, id);
+      expect(res.statusCode).toBe(403);
+      expect(res.json()).toMatchObject({ code: "forbidden" });
+      expect(res.body).not.toContain(OWNER);
+    }
+    expect((await holders(OWNER, randomUUID())).statusCode).toBe(404);
+    expect(rig.lists).toHaveLength(asked);
+  });
+
+  it("holders-pages: a cut-short list says so, and its token gets the rest", async () => {
+    const { id } = await shared();
+    rig.listAnswer = { status: 200, body: { items: [{ relation: "owner", user: `user:${OWNER}` }], nextPageToken: "a+b/c=&d" } };
+    try {
+      expect((await holders(OWNER, id)).json()).toEqual({ items: [{ user: OWNER, relation: "owner" }], nextPageToken: "a+b/c=&d" });
+      await holders(OWNER, id, `?pageToken=${encodeURIComponent("a+b/c=&d")}`);
+      expect(rig.lists.at(-1)?.get("pageToken")).toBe("a+b/c=&d");
+      expect(rig.lists.at(-1)?.get("object")).toBe(`${EXAMPLE_TYPE}:${id}`);
+      rig.listAnswer = { status: 400, body: { code: "invalid-page-token", status: 400 } };
+      const bad = await holders(OWNER, id, "?pageToken=forged");
+      expect(bad.statusCode).toBe(400);
+      expect(bad.json()).toMatchObject({ code: "invalid-page-token" });
+    } finally {
+      rig.listAnswer = undefined;
+    }
+  });
+
+  it("holders-fails: when permissions can't answer the list is a retryable 503, never empty", async () => {
+    const { id } = await shared();
+    try {
+      for (const status of [401, 403, 404, 500, 503]) {
+        rig.listAnswer = { status, body: { code: "x", status } };
+        const res = await holders(OWNER, id);
+        expect(res.statusCode, String(status)).toBe(503);
+        expect(res.json(), String(status)).toMatchObject({ code: "authz-unavailable", retryable: true });
+      }
+    } finally {
+      rig.listAnswer = undefined;
+    }
+    expect((await holders(OWNER, id)).statusCode).toBe(200);
+  });
+
   // Last in the file: any breaker the failures open reaches no later test. Each URL gets its own failure queue, armed only
   // when `allowed` is called, so the failure lands on the access check and not on the read check before it.
   it("access-fails-closed: when the access check cannot be made the read is a retryable 503, never false", async () => {

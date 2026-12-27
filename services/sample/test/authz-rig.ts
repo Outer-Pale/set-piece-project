@@ -20,6 +20,10 @@ export interface AuthzRig {
   readonly revokes: Record<string, unknown>[];
   /** The status the stub permissions answers the next revokes with: 204 (the default) removes the tuples, anything else fails. */
   revokeStatus: number;
+  /** The queries of the lists of grants the stub permissions was asked for, in order, failed ones included. */
+  readonly lists: URLSearchParams[];
+  /** What the stub permissions answers the next lists with: undefined (the default) is the grants it holds, by the page. */
+  listAnswer: { status: number; body?: unknown } | undefined;
   readonly authz: Authz;
   stop(): Promise<void>;
 }
@@ -58,11 +62,28 @@ export async function startAuthzRig(): Promise<AuthzRig> {
   const fake = await startFakeOpenFga({ storeId: "store-test", modelId: "model-test", presharedKey: "test-openfga-key" });
   const grants: Record<string, unknown>[] = [];
   const revokes: Record<string, unknown>[] = [];
-  const state = { revokeStatus: 204 };
+  const lists: URLSearchParams[] = [];
+  const state: { revokeStatus: number; listAnswer: AuthzRig["listAnswer"] } = { revokeStatus: 204, listAnswer: undefined };
+  /** The grants in force, in the order GET /v1/grants gives them: by relation, then user. */
+  const held = (object: string) =>
+    grants
+      .filter((g) => g.object === object)
+      .filter((g) => !revokes.some((r) => r.object === object && r.relation === g.relation && r.user === g.user && Number(r.version) >= Number(g.version)))
+      .map((g) => ({ relation: String(g.relation), user: String(g.user) }))
+      .sort((a, b) => (`${a.relation} ${a.user}` < `${b.relation} ${b.user}` ? -1 : 1));
   const edgeAuth = await listen((method, path) =>
     method === "POST" && path === "/v1/service-tokens" ? { status: 200, body: { access_token: "stub-service-token", expires_in: 60 } } : { status: 404 },
   );
   const permissions = await listen((method, path, body) => {
+    if (method === "GET" && path.startsWith("/v1/grants?")) {
+      const query = new URLSearchParams(path.slice(path.indexOf("?")));
+      lists.push(query);
+      if (state.listAnswer !== undefined) return state.listAnswer;
+      const from = Number(query.get("pageToken") ?? 0);
+      const to = from + Number(query.get("pageSize") ?? 100);
+      const all = held(query.get("object") ?? "");
+      return { status: 200, body: { items: all.slice(from, to), ...(all.length > to ? { nextPageToken: String(to) } : {}) } };
+    }
     const tuple = body as { user: string; relation: string; object: string };
     if (method === "POST" && path === "/v1/grants") {
       grants.push(body as Record<string, unknown>);
@@ -94,6 +115,13 @@ export async function startAuthzRig(): Promise<AuthzRig> {
     },
     set revokeStatus(status: number) {
       state.revokeStatus = status;
+    },
+    lists,
+    get listAnswer() {
+      return state.listAnswer;
+    },
+    set listAnswer(answer: AuthzRig["listAnswer"]) {
+      state.listAnswer = answer;
     },
     authz,
     stop: async () => {

@@ -45,5 +45,11 @@ describe("authz: the creator owns", () => {
     const { items } = held.body as { items: { relation: string; user: string }[] };
     expect(items).toContainEqual({ relation: "owner", user: `user:${anne.sub}` });
     expect(items).toContainEqual({ relation: "viewer", user: `user:${bob.sub}` });
+    // Plan 2.7: through sample, anne sees the same two people, without the organisation link; bob, a viewer, is refused.
+    const holders = (who: typeof anne) => s.call(who, "GET", "/v1/examples/{id}/holders", `/v1/examples/${id}/holders`);
+    const seen = await holders(anne);
+    expect(seen.status, JSON.stringify(seen.body)).toBe(200);
+    expect(seen.body).toEqual({ items: [{ user: anne.sub, relation: "owner" }, { user: bob.sub, relation: "viewer" }] });
+    expect((await holders(bob)).status).toBe(403);
   });
 });
