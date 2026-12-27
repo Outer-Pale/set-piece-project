@@ -2,9 +2,9 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { authz, OPENFGA_KEY_SECRET, type Authz, type AuthzSettingsType } from "@outer-pale/chassis-authz";
-import { createOutbound, OutboundDeadline, serviceTokens, type ChassisLogger, type Outbound, type OutboundSettingsType, type ServiceTokens } from "@outer-pale/chassis-core";
+import { createOutbound, OutboundDeadline, serviceTokens, type ChassisLogger, type Outbound, type OutboundResponse, type OutboundSettingsType, type ServiceTokens } from "@outer-pale/chassis-core";
 import { CHASSIS_DEADLINE, INTERNAL_TOKEN_HEADER, problem, ProblemException, type RouteDeclaration } from "@outer-pale/chassis-http";
-import Type, { type Static } from "typebox";
+import Type, { type Static, type TSchema } from "typebox";
 import { Value } from "typebox/value";
 
 /** The OpenFGA type of the example aggregate: the service's name in underscore form, then the aggregate (D-20). */
@@ -54,15 +54,16 @@ export const registration = authz({
 });
 
 let current: Authz | undefined;
-let permissions: { outbound: Outbound; tokens: ServiceTokens } | undefined;
+let others: { outbound: Outbound; tokens: ServiceTokens } | undefined;
 
 export interface OpenAuthzOptions {
   /** The loaded `authz` settings: where OpenFGA is, and the store and model ids from fga-init. */
   settings: AuthzSettingsType;
   /** The loaded `outbound` settings: breaker, bulkhead and retries per target (S-1). */
   outbound?: OutboundSettingsType;
-  /** `uses.permissions.url` and `uses.edge-auth.url`. */
+  /** `uses.permissions.url`, `uses.people.url` and `uses.edge-auth.url`. */
   permissionsUrl: string;
+  peopleUrl: string;
   edgeAuthUrl: string;
   /** The OpenFGA preshared key and the service's client secret (see {@link readAuthzSecrets}). */
   key: string;
@@ -71,18 +72,23 @@ export interface OpenAuthzOptions {
 }
 
 /**
- * Builds the authz the routes use: one outbound client with the `openfga`, `permissions` and `edgeAuth` targets (each
- * behind its own breaker), service tokens from edge-auth, and `authz()`. It makes no call, so the service starts and is
+ * Builds the authz the routes use: one outbound client with the `openfga`, `permissions`, `people` and `edgeAuth` targets
+ * (each behind its own breaker), service tokens from edge-auth, and `authz()`. It makes no call, so the service starts and is
  * ready with OpenFGA down; checks then fail closed with 503 (R-6, D-12). Pass the result to `openDb({ authz })`.
  */
 export function openAuthz(opts: OpenAuthzOptions): Authz {
   const outbound = createOutbound({
-    targets: { openfga: { url: opts.settings.url }, permissions: { url: opts.permissionsUrl }, edgeAuth: { url: opts.edgeAuthUrl } },
+    targets: {
+      openfga: { url: opts.settings.url },
+      permissions: { url: opts.permissionsUrl },
+      people: { url: opts.peopleUrl },
+      edgeAuth: { url: opts.edgeAuthUrl },
+    },
     ...(opts.outbound === undefined ? {} : { settings: opts.outbound }),
     report: (r) => opts.logger.warn({ event: r.event, target: r.target }, `breaker open for ${r.target}`),
   });
   const tokens = serviceTokens({ outbound, service: "sample", secret: opts.clientSecret });
-  permissions = { outbound, tokens };
+  others = { outbound, tokens };
   current = authz({
     service: "sample",
     outbound,
@@ -103,6 +109,42 @@ export function access(): Authz {
   return current;
 }
 
+type Request = Parameters<RouteDeclaration["handler"]>[0];
+/** Makes the 503 for an answer that could not be had or understood. */
+type Unavailable = (why: string) => ProblemException;
+
+/** Asks another service with a service token for the caller's tenant, inside the request's deadline. No answer throws. */
+async function ask(request: Request, target: "permissions" | "people", path: string, unavailable: Unavailable): Promise<OutboundResponse> {
+  if (others === undefined) throw new Error("authz is not open: call openAuthz() before serving requests");
+  const { outbound, tokens } = others;
+  const deadline = (request as { [CHASSIS_DEADLINE]?: number })[CHASSIS_DEADLINE] ?? Date.now() + 3_000;
+  try {
+    const token = await tokens.get(target, request.caller?.tenant ?? "");
+    return await outbound.request(target, {
+      method: "GET",
+      path,
+      headers: { [INTERNAL_TOKEN_HEADER]: token, accept: "application/json", "x-chassis-correlation-id": request.correlationId ?? request.id },
+      remainingMs: deadline - Date.now(),
+    });
+  } catch (error) {
+    if (error instanceof OutboundDeadline) throw new ProblemException(problem("deadline-exceeded", 504, { retryable: false }));
+    throw unavailable(`${target} unavailable`);
+  }
+}
+
+/** The body of a 200 in the shape asked for; anything else throws. */
+function understood<S extends TSchema>(schema: S, target: string, response: OutboundResponse, unavailable: Unavailable): Static<S> {
+  if (response.status !== 200) throw unavailable(`${target} answered ${response.status}`);
+  let answer: unknown;
+  try {
+    answer = JSON.parse(response.body.toString("utf8"));
+  } catch {
+    throw unavailable("the answer is not JSON");
+  }
+  if (!Value.Check(schema, answer)) throw unavailable("the answer has an unexpected shape");
+  return answer as Static<S>;
+}
+
 /** One page of the grants on an object, in the relations the model lets be granted. A `nextPageToken` means there are more. */
 const GrantPage = Type.Object({
   items: Type.Array(Type.Object({ relation: Type.Union([Type.Literal("tenant"), Type.Literal("owner"), Type.Literal("viewer")]), user: Type.String({ minLength: 1 }) })),
@@ -113,38 +155,26 @@ const GrantPage = Type.Object({
  * The grants on one object, from permissions' `GET /v1/grants`. That call names no person, so the route must check first
  * that the caller may see them. A list that cannot be had or understood throws (503, retryable); it is never read as "nobody".
  */
-export async function grantsOn(request: Parameters<RouteDeclaration["handler"]>[0], object: string, page: { pageSize: number; pageToken?: string }): Promise<Static<typeof GrantPage>> {
-  if (permissions === undefined) throw new Error("authz is not open: call openAuthz() before serving requests");
-  const { outbound, tokens } = permissions;
+export async function grantsOn(request: Request, object: string, page: { pageSize: number; pageToken?: string }): Promise<Static<typeof GrantPage>> {
   const { pageSize, pageToken } = page;
-  const deadline = (request as { [CHASSIS_DEADLINE]?: number })[CHASSIS_DEADLINE] ?? Date.now() + 3_000;
   const query = new URLSearchParams({ object, pageSize: String(pageSize), ...(pageToken === undefined ? {} : { pageToken }) });
-  const unavailable = (why: string) =>
+  const unavailable: Unavailable = (why) =>
     new ProblemException(problem("authz-unavailable", 503, { detail: `the list of who has access could not be read (${why})`, retryable: true }));
-  let response;
-  try {
-    const token = await tokens.get("permissions", request.caller?.tenant ?? "");
-    response = await outbound.request("permissions", {
-      method: "GET",
-      path: `/v1/grants?${query.toString()}`,
-      headers: { [INTERNAL_TOKEN_HEADER]: token, accept: "application/json", "x-chassis-correlation-id": request.correlationId ?? request.id },
-      remainingMs: deadline - Date.now(),
-    });
-  } catch (error) {
-    if (error instanceof OutboundDeadline) throw new ProblemException(problem("deadline-exceeded", 504, { retryable: false }));
-    throw unavailable("permissions unavailable");
-  }
+  const response = await ask(request, "permissions", `/v1/grants?${query.toString()}`, unavailable);
   // The object is this service's own, so the only part of the query a caller can get wrong is the page token.
   if (response.status === 400 && pageToken !== undefined) throw new ProblemException(problem("invalid-page-token", 400));
-  if (response.status !== 200) throw unavailable(`permissions answered ${response.status}`);
-  let answer: unknown;
-  try {
-    answer = JSON.parse(response.body.toString("utf8"));
-  } catch {
-    throw unavailable("the answer is not JSON");
-  }
-  if (!Value.Check(GrantPage, answer)) throw unavailable("the answer has an unexpected shape");
-  return answer;
+  return understood(GrantPage, "permissions", response, unavailable);
+}
+
+/**
+ * Whether the person is an active member of the caller's organisation, from people's `GET /v1/people/{id}/active`. An
+ * answer that cannot be had or understood, as when Keycloak is down, throws (503, retryable); it is never read as "no".
+ */
+export async function isActiveColleague(request: Request, person: string): Promise<boolean> {
+  const unavailable: Unavailable = (why) =>
+    new ProblemException(problem("unavailable", 503, { detail: `whether this person is an active colleague could not be checked (${why})`, retryable: true }));
+  const response = await ask(request, "people", `/v1/people/${encodeURIComponent(person)}/active`, unavailable);
+  return understood(Type.Object({ active: Type.Boolean() }), "people", response, unavailable).active;
 }
 
 /** Reads the OpenFGA key and the client secret the platform mounts for this service. */

@@ -61,7 +61,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: b3dddc76b33e831afc6759d6138c55cb5357fb160d2a9ccfa3fac42f92992554
+      setpiece.config-hash: b19d181178ef6d47af087faf26810d1351e594e4b60bac5044431464735a1e76
   people:
     image: ${IMAGE_PEOPLE:?}
     restart: unless-stopped
@@ -292,6 +292,8 @@ services:
         tag: sample
     depends_on:
       edge-auth:
+        condition: service_healthy
+      people:
         condition: service_healthy
       permissions:
         condition: service_healthy

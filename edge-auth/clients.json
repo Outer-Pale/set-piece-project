@@ -1,6 +1,7 @@
 {
   "calls": {
     "sample": [
+      "people",
       "permissions"
     ]
   },

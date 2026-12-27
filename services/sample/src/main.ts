@@ -15,11 +15,12 @@ const service = defineService({
   name: "sample",
   config: { schema: Config, file: new URL("../config/config.yaml", import.meta.url).pathname },
   // OpenFGA is not here: it is reached through the authz.url setting, and is never a start-up dependency (R-6).
-  uses: ["edge-auth", "permissions"],
+  uses: ["edge-auth", "people", "permissions"],
   http: { routes: routeMeta(routes) },
   database: { poolMax: 10 },
   events: ev.declaration,
-  authz: registration.declaration,
+  // The chassis takes the services this one gets tokens for from here, and authz() names only permissions.
+  authz: { ...registration.declaration, calls: [...registration.declaration.calls, "people"] },
 });
 
 // The service is ready once it listens and its database is reachable and migrated; /livez and /readyz exist from the start.
@@ -32,6 +33,7 @@ const authz = openAuthz({
   settings: settings.authz,
   outbound: settings.outbound,
   permissionsUrl: settings.uses.permissions.url,
+  peopleUrl: settings.uses.people.url,
   edgeAuthUrl: settings.uses["edge-auth"].url,
   ...readAuthzSecrets(),
   logger,

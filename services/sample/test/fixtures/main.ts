@@ -31,6 +31,7 @@ const authz = openAuthz({
   settings: settings.authz,
   outbound: settings.outbound,
   permissionsUrl: settings.uses.permissions.url,
+  peopleUrl: settings.uses.people.url,
   edgeAuthUrl: settings.uses["edge-auth"].url,
   ...readAuthzSecrets(),
   logger,

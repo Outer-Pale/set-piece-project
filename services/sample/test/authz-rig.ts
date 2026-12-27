@@ -11,7 +11,7 @@ const COMPUTED: Record<string, readonly string[]> = {
   viewer: ["viewer", "can_read"],
 };
 
-/** A fake OpenFGA, a stub edge-auth (service tokens) and a stub permissions (grants and revokes), and the service's authz over them. */
+/** A fake OpenFGA, a stub edge-auth (service tokens), a stub permissions (grants and revokes) and a stub people, and the service's authz over them. */
 export interface AuthzRig {
   readonly fake: FakeOpenFga;
   /** The bodies of the grants the stub permissions received, in order. */
@@ -24,6 +24,12 @@ export interface AuthzRig {
   readonly lists: URLSearchParams[];
   /** What the stub permissions answers the next lists with: undefined (the default) is the grants it holds, by the page. */
   listAnswer: { status: number; body?: unknown } | undefined;
+  /** The ids the stub people service calls no active colleague; everyone else is one. */
+  readonly strangers: Set<string>;
+  /** What the stub people service answers next: undefined (the default) goes by `strangers`. */
+  peopleAnswer: { status: number; body?: unknown } | undefined;
+  /** The paths the stub people service was asked for, in order, failed ones included. */
+  readonly peopleAsked: string[];
   readonly authz: Authz;
   stop(): Promise<void>;
 }
@@ -63,7 +69,13 @@ export async function startAuthzRig(): Promise<AuthzRig> {
   const grants: Record<string, unknown>[] = [];
   const revokes: Record<string, unknown>[] = [];
   const lists: URLSearchParams[] = [];
-  const state: { revokeStatus: number; listAnswer: AuthzRig["listAnswer"] } = { revokeStatus: 204, listAnswer: undefined };
+  const strangers = new Set<string>();
+  const peopleAsked: string[] = [];
+  const state: { revokeStatus: number; listAnswer: AuthzRig["listAnswer"]; peopleAnswer: AuthzRig["peopleAnswer"] } = {
+    revokeStatus: 204,
+    listAnswer: undefined,
+    peopleAnswer: undefined,
+  };
   /** The grants in force, in the order GET /v1/grants gives them: by relation, then user. */
   const held = (object: string) =>
     grants
@@ -98,9 +110,16 @@ export async function startAuthzRig(): Promise<AuthzRig> {
     }
     return { status: 404 };
   });
+  const people = await listen((_method, path) => {
+    peopleAsked.push(path);
+    const id = /^\/v1\/people\/([^/]+)\/active$/.exec(path)?.[1];
+    if (id === undefined) return { status: 404 };
+    return state.peopleAnswer ?? { status: 200, body: { active: !strangers.has(id) } };
+  });
   const authz = openAuthz({
     settings: { url: fake.url, storeId: "store-test", modelId: "model-test" },
     permissionsUrl: permissions.url,
+    peopleUrl: people.url,
     edgeAuthUrl: edgeAuth.url,
     key: "test-openfga-key",
     clientSecret: "test-client-secret",
@@ -123,8 +142,17 @@ export async function startAuthzRig(): Promise<AuthzRig> {
     set listAnswer(answer: AuthzRig["listAnswer"]) {
       state.listAnswer = answer;
     },
+    strangers,
+    get peopleAnswer() {
+      return state.peopleAnswer;
+    },
+    set peopleAnswer(answer: AuthzRig["peopleAnswer"]) {
+      state.peopleAnswer = answer;
+    },
+    peopleAsked,
     authz,
     stop: async () => {
+      await people.stop();
       await permissions.stop();
       await edgeAuth.stop();
       await fake.stop();
