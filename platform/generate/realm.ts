@@ -245,6 +245,9 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
     // link lasts 30 minutes: Keycloak's 5 is short for a slow email.
     resetPasswordAllowed: '$(env:RESET_PASSWORD_ALLOWED:-false)',
     actionTokenGeneratedByUserLifespan: 1800,
+    // Plan 3.6: how long the page that sets up two-step sign-in works (the one for a new password too), 30 minutes. After
+    // Keycloak's 5 it starts again from the password with a new code to scan, and someone may have an app to install first.
+    accessCodeLifespanUserAction: 1800,
     // Plan 3.4: how long an emailed invite works, 7 days. Keycloak has one setting for every email an admin sends, so an
     // admin's password reset must ask for a shorter one of its own.
     actionTokenGeneratedByAdminLifespan: 604800,

@@ -230,7 +230,7 @@ straight away, because until then their password is enough to set it up. Once th
 2. List how they sign in, as under [A lost phone](#a-lost-phone). There must be one line that starts with `otp`.
 
 If there are two, remove both, have them change their password, end their sessions and restart Keycloak again. Then they set it
-up again.
+up again. Do all of this for each admin made later in the app too, and after a lost phone.
 
 ### A lost phone
 

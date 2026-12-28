@@ -79,6 +79,10 @@ describe('REQ-5.2 realm.json', () => {
     for (const e of Object.values(flows).flat() as any[]) if (e.authenticatorConfig) expect(configs).toContain(e.authenticatorConfig);
   });
 
+  it('gives someone half an hour to set up an app', () => {
+    expect(realm.accessCodeLifespanUserAction).toBe(1800);
+  });
+
   it('counts the code for as long as a session can last, and the password not at all', () => {
     expect(realm.ssoSessionMaxLifespan).toBeUndefined(); // Keycloak's default, 10 hours
     const config = Object.fromEntries(realm.authenticatorConfig.map((c: any) => [c.alias, c.config]));
