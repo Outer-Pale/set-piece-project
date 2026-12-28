@@ -36,6 +36,21 @@ describe("authorize -> chassis-http verifier", () => {
     expect(decodeJwt(result.internalToken)).not.toHaveProperty("act");
   });
 
+  // Plan 3.6. What Keycloak writes was seen with keycloak/init/two-step-check.mjs.
+  it.each([
+    ["a password alone", { acr: "1", amr: [] }, "openid organization"],
+    ["the code", { acr: "1", amr: ["otp"] }, "openid organization two-step"],
+    ["an app set up when asked for two steps", { acr: "2", amr: [] }, "openid organization two-step"],
+    ["both", { acr: "2", amr: ["otp"] }, "openid organization two-step"],
+    ["claims of another shape", { acr: 2, amr: "otp" }, "openid organization"],
+    ["a scope of that name, with a password alone", { acr: "1", scope: "openid two-step" }, "openid"],
+    ["the code and no scope", { amr: ["otp"], scope: "" }, "two-step"],
+  ])("a session that used %s", async (_name, claims, scope) => {
+    const result = await authorize(input(await keycloakToken(w.keycloak, { claims })), w.deps);
+    if (!result.ok) throw new Error("expected ok");
+    expect(decodeJwt(result.internalToken)["scope"]).toBe(scope);
+  });
+
   it("the token is addressed to the route's service and refused by another", async () => {
     const result = await authorize(input(await keycloakToken(w.keycloak)), w.deps);
     if (!result.ok) throw new Error("expected ok");

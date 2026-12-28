@@ -102,6 +102,26 @@ Built in 3.5, in `people` (`services/people/src/routes/members.ts`), for admins 
 
 The proof on the whole stack is `members-on-the-stack` in `platform/e2e/authz/members.test.ts`, which the `authz-stack` workflow runs.
 
+## Two-step sign-in
+
+Built in 3.6. An admin's powers need a session in which the person used two-step sign-in: their password, and a code from an authenticator app.
+
+**What is refused.** Every admin route, in `people` and in `sample`, answers 403 `two-step-needed` to an admin whose session didn't use it. That includes a session from before they became an admin. Someone who isn't an admin gets the audited 403 `forbidden` first, so the code tells them nothing. `GET /v1/people/me` doesn't ask for it: the app needs to show an admin the way in.
+
+**How a service knows.** Keycloak writes two claims in the access token. `acr` is `2` when the app asked for two steps (`acr_values=2`) and got them, setting up an app included. `amr` holds `otp` when a code was used at any sign-in. Either one makes `edge-auth` put the word `two-step` in the internal token's `scope`, which services already receive; a Keycloak scope of that name is dropped. Both claims stay for as long as Keycloak's session can last, 10 hours, so a refresh keeps them.
+
+**How someone gets there.** The app sends an admin who was refused to Keycloak with `acr_values=2` and `prompt=login`. They give their password again, then a code, or set up an app if they have none. From then on every sign-in asks them for a code, whoever started it.
+
+**What can't switch it off** (`keycloak/init/two-step-check.mjs` tries each on a real Keycloak, in the `realm` workflow):
+
+- "Forgotten your password?" asks for the code before a new password. Keycloak's own flow would instead let whoever holds the mailbox set up a new app ("Reset OTP"), so the realm has a flow of its own, as it does for the browser.
+- An admin's password reset changes only the password, and signs nobody in.
+- Adding a second app asks for a code from the first, and nobody can remove an app from the browser. A lost phone needs the operator: `docs/coolify.md`, "A lost phone".
+
+**A changed realm file** keeps Keycloak's other required actions only because `keycloak/init/import.sh` sets `IMPORT_MANAGED_REQUIRED_ACTION=no-delete`.
+
+**For the security review (3.13).** Until an admin has set up an app, their password alone is enough to set one up, and so is their mailbox, by way of a password reset. So an admin should set it up as soon as they are made one. The same holds after the operator removes a lost phone.
+
 ## Transferring an item
 
 Built in 3.11, in `sample` (`services/sample/src/routes/transfer.ts`). Both routes need an admin of the caller's organisation: `can_transfer_examples` on `tenant`, `sample`'s own relation, refused with an audited 403 before anything about the person or the example is said.

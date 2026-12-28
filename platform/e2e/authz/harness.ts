@@ -1,5 +1,5 @@
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, type KeyObject, randomUUID, sign } from "node:crypto";
+import { createHash, createHmac, createPrivateKey, createPublicKey, generateKeyPairSync, type KeyObject, randomUUID, sign } from "node:crypto";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer, type Server } from "node:http";
 import { request as httpsRequest } from "node:https";
@@ -468,6 +468,7 @@ export async function startStack(): Promise<Stack> {
         azp: "setpiece-test",
         scope: "openid organization",
         organization: { [who.tenant.alias]: { tenant_id: [who.tenant.id] } },
+        amr: ["otp"], // everyone here signed in with two steps, as an admin must (plan 3.6)
       },
     });
 
@@ -602,6 +603,8 @@ interface HostUser {
   tenantId: string;
   token: string;
   exp: number;
+  /** Only in a session that used two-step sign-in, which a refresh keeps (see useTwoSteps). */
+  refresh?: string;
 }
 
 let hostUsers: HostUser[] = [];
@@ -647,12 +650,18 @@ export function hostHttps(method: string, path: string, headers: Record<string, 
 
 /** A test user's access token through Kong's public token route, as scripts/edge-check fetches it (so `iss` is the public URL). */
 export async function hostLogin(username: string): Promise<HostUser> {
-  const password = readFileSync(HOST.passwordFile(), "utf8").replace(/\r?\n$/, "");
-  const form = new URLSearchParams({ client_id: "setpiece-test", username, password, grant_type: "password", scope: "openid organization" });
-  const r = await hostHttps("POST", "/realms/setpiece/protocol/openid-connect/token", { "content-type": "application/x-www-form-urlencoded" }, form.toString());
+  return hostTokens(username, { grant_type: "password", username, password: hostPassword(), scope: "openid organization" });
+}
+
+const hostPassword = () => readFileSync(HOST.passwordFile(), "utf8").replace(/\r?\n$/, "");
+const FORM = { "content-type": "application/x-www-form-urlencoded" };
+
+async function hostTokens(username: string, grant: Record<string, string>): Promise<HostUser> {
+  const form = new URLSearchParams({ client_id: "setpiece-test", ...grant });
+  const r = await hostHttps("POST", "/realms/setpiece/protocol/openid-connect/token", FORM, form.toString());
   // The status only: a token response can echo the request.
   if (r.status !== 200) throw new Error(`the token request for ${username} answered ${r.status}`);
-  const token = (r.body as { access_token: string }).access_token;
+  const { access_token: token, refresh_token: refresh } = r.body as { access_token: string; refresh_token: string };
   const claims = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as {
     sub: string;
     exp: number;
@@ -660,7 +669,65 @@ export async function hostLogin(username: string): Promise<HostUser> {
   };
   const ids = Object.values(claims.organization ?? {}).flatMap((o) => o.tenant_id ?? []);
   if (ids.length !== 1) throw new Error(`${username}'s token names ${ids.length} tenant ids; one is needed`);
-  return { username, sub: claims.sub, tenantId: ids[0] as string, token, exp: claims.exp };
+  return { username, sub: claims.sub, tenantId: ids[0] as string, token, exp: claims.exp, ...(grant["grant_type"] === "password" ? {} : { refresh }) };
+}
+
+/**
+ * From here on `who` calls in a session that used two-step sign-in, as an admin must (plan 3.6). On the host a password grant
+ * can't make one, so this signs in as a browser would and sets up an app, then removes the app: the session stays, and the
+ * password alone still signs them in elsewhere. In CI everyone's token already says so.
+ */
+export async function useTwoSteps(who: Person): Promise<void> {
+  if (!ON_HOST) return;
+  const i = hostUsers.findIndex((u) => u.sub === who.sub);
+  const { username } = hostUsers[i] as HostUser;
+  const back = new URL("/two-step", HOST.baseUrl()).href;
+  const cookies = new Map<string, string>();
+  const go = async (path: string, form?: Record<string, string>): Promise<{ html: string; url: URL }> => {
+    const cookie = [...cookies].map(([k, v]) => `${k}=${v}`).join("; ");
+    const r = await hostHttps(form ? "POST" : "GET", path, { cookie, ...(form && FORM) }, form && new URLSearchParams(form).toString());
+    for (const [, k, v] of r.headers.getSetCookie().map((c) => /^([^=]+)=([^;]*)/.exec(c)!)) cookies.set(k!, v!);
+    const to = r.headers.get("location");
+    const url = new URL(to ?? path, HOST.baseUrl());
+    return to === null || url.href.startsWith(back) ? { html: String(r.body), url } : go(url.href);
+  };
+  const action = (html: string) => /<form[^>]*action="([^"]+)"/.exec(html)?.[1]?.replaceAll("&amp;", "&") ?? "";
+
+  const verifier = randomUUID() + randomUUID();
+  const ask = {
+    client_id: "setpiece-test", response_type: "code", scope: "openid organization", redirect_uri: back, acr_values: "2",
+    code_challenge: createHash("sha256").update(verifier).digest("base64url"), code_challenge_method: "S256",
+  };
+  let at = await go(`/realms/setpiece/protocol/openid-connect/auth?${new URLSearchParams(ask).toString()}`);
+  for (let n = 0; n < 2 && at.html.includes('id="kc-form-login"'); n++) at = await go(action(at.html), { username, password: hostPassword(), credentialId: "" });
+  const key = /name="totpSecret" value="([^"]+)"/.exec(at.html)?.[1];
+  if (key === undefined) throw new Error(`${username} was not shown how to set up two-step sign-in`);
+  at = await go(action(at.html), { totp: codeFor(key), totpSecret: key, userLabel: "" });
+  const code = at.url.searchParams.get("code");
+  if (code === null) throw new Error(`${username}'s two-step sign-in did not finish`);
+  hostUsers[i] = await hostTokens(username, { grant_type: "authorization_code", code, redirect_uri: back, code_verifier: verifier });
+
+  kcadm(`app=$($k get users/${who.sub}/credentials -r setpiece --fields type,id --format csv --noquotes | sed -n 's/^otp,//p')
+$k delete "users/${who.sub}/credentials/$app" -r setpiece`);
+}
+
+/** What an authenticator app shows for `key` now (RFC 6238). */
+function codeFor(key: string): string {
+  const count = Buffer.alloc(8);
+  count.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
+  const mac = createHmac("sha1", key).update(count).digest();
+  return String((mac.readUInt32BE(mac[19]! & 15) & 0x7fffffff) % 1_000_000).padStart(6, "0");
+}
+
+/** On the host: runs `script` in the keycloak container, where `$k` is kcadm.sh signed in as Keycloak's admin. */
+export function kcadm(script: string): void {
+  const password = readFileSync(`${ROOT}secrets/keycloak_admin_password`, "utf8");
+  const r = compose(["exec", "-T", "keycloak", "bash", "-s"], `set -e
+k=/opt/keycloak/bin/kcadm.sh
+$k config credentials --server http://localhost:8080 --realm master --user admin --password '${password}'
+${script}
+`);
+  if (r.status !== 0) throw new Error(`kcadm failed (${r.status}): ${r.stderr.slice(-300)}`);
 }
 
 /** A fetch made from inside the sample container (services network), for the routes that are not behind Kong. The request goes in on stdin. */
@@ -704,7 +771,7 @@ async function startHostStack(): Promise<Stack> {
     if (user === undefined) throw new Error("not a host test user");
     // The test client's tokens live 30 s: fetch a new one 5 s before the old one runs out.
     if (user.exp * 1000 - Date.now() > 5_000) return user.token;
-    hostUsers[i] = await hostLogin(user.username);
+    hostUsers[i] = await (user.refresh === undefined ? hostLogin(user.username) : hostTokens(user.username, { grant_type: "refresh_token", refresh_token: user.refresh }));
     return (hostUsers[i] as HostUser).token;
   };
   const call: Stack["call"] = async (who, method, _route, path, init = {}) =>

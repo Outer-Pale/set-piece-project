@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
-import { dump, hostHttps, person, type Person, type Stack, startStack, TENANT_A, within } from "./harness.ts";
+import { dump, hostHttps, person, type Person, type Stack, startStack, TENANT_A, useTwoSteps, within } from "./harness.ts";
 import { HOST, ON_HOST } from "./target.ts";
 
 const { MAILBOX_URL, FIRST_ADMIN } = process.env;
@@ -41,14 +41,21 @@ describe("authz: an admin changes accounts and admins", () => {
     // Ten at once, because each of Kong's workers finds out for itself that people is up.
     expect(await within(30_000, async () => (await Promise.all(Array.from({ length: 10 }, () => isAdmin(ada)))).every((is) => is === true))).toBe(true);
 
+    // With a password alone an admin changes nothing (plan 3.6). Someone who isn't one hears only that.
+    expect(await change(ada, "deactivate", bob)).toEqual({ status: 403, code: "two-step-needed" });
+    await useTwoSteps(ada);
+
     // One admin: nobody can take that away.
-    expect(await change(bob, "deactivate", ada)).toMatchObject({ status: 403 });
+    expect(await change(bob, "deactivate", ada)).toEqual({ status: 403, code: "forbidden" });
     expect(await change(ada, "remove-admin", ada)).toEqual({ status: 409, code: "last-admin" });
     expect(await change(ada, "deactivate", ada)).toEqual({ status: 409, code: "last-admin" });
 
     // Two admins who each remove the other at once: one stays.
     expect((await change(ada, "make-admin", bob)).status).toBe(200);
     expect(await within(30_000, async () => (await isAdmin(bob)) === true)).toBe(true);
+    // Bob signed in before he was an admin, with a password alone.
+    expect(await change(bob, "remove-admin", ada)).toEqual({ status: 403, code: "two-step-needed" });
+    await useTwoSteps(bob);
     const removed = await Promise.all([change(ada, "remove-admin", bob), change(bob, "remove-admin", ada)]);
     expect(removed.map((r) => r.status).sort(), JSON.stringify(removed)).toEqual([200, 403]);
     if (removed[1]!.status === 200) {

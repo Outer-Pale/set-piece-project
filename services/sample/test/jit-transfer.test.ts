@@ -43,7 +43,7 @@ describe("jit transfer", { timeout: 60_000 }, () => {
   let bob: string;
 
   const as = async (sub: string, extra: Record<string, string> = {}, tenant = TENANT) => ({
-    "x-chassis-internal-token": await mintInternalToken({ aud: "sample", tenant, sub }, { jwks }),
+    "x-chassis-internal-token": await mintInternalToken({ aud: "sample", tenant, sub, scope: "two-step" }, { jwks }),
     ...extra,
   });
   const key = () => `transfer-${randomUUID()}`;
