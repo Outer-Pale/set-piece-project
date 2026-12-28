@@ -1,20 +1,25 @@
 <#--
-  Keycloak 26.8.2's keycloak.v2 register.ftl, with two changes (plan 3.4). Only an invite opens this page. The person signs in
-  with the email address they were invited at, so it is sent as their username too, and the username is asked for only when
-  Keycloak refuses that. The second password field has its own label, because "New password again" is wrong here.
+  Keycloak 26.8.2's keycloak.v2 register.ftl, with these changes (plan 3.4). Only an invite opens this page.
+  - The email address is the invited one and can't be changed: Keycloak refuses any other.
+  - The person signs in with it, so it is sent as their username too. The username is asked for only once Keycloak refuses that.
+  - The second password field has its own label, because "New password again" is wrong here.
 -->
 <#import "template.ftl" as layout>
 <#import "field.ftl" as field>
 <#import "user-profile-commons.ftl" as userProfileCommons>
 <#import "register-commons.ftl" as registerCommons>
 <#import "password-validation.ftl" as validator>
-<#assign invitedEmail = "">
-<#list profile.attributes as attribute><#if attribute.name == "email"><#assign invitedEmail = attribute.value!""></#if></#list>
-<#assign emailIsUsername = invitedEmail != "" && !messagesPerField.existsError("username")>
-<#if emailIsUsername>
-    <#-- user-profile-commons.ftl shows a field for each attribute here. -->
-    <#global profile = {"attributes": profile.attributes?filter(a -> a.name != "username"), "html5DataAnnotations": profile.html5DataAnnotations}>
-</#if>
+<#assign invitedEmail = "" typedUsername = "">
+<#list profile.attributes as attribute>
+    <#if attribute.name == "email"><#assign invitedEmail = attribute.value!""></#if>
+    <#if attribute.name == "username"><#assign typedUsername = attribute.value!""></#if>
+</#list>
+<#assign emailIsUsername = (typedUsername == "" || typedUsername == invitedEmail) && !messagesPerField.existsError("username")>
+<#-- user-profile-commons.ftl shows a field for each attribute here. -->
+<#global profile = {
+    "attributes": profile.attributes?filter(a -> a.name != "email" && !(emailIsUsername && a.name == "username")),
+    "html5DataAnnotations": profile.html5DataAnnotations
+}>
 <@layout.registrationLayout displayMessage=messagesPerField.exists('global') displayRequiredFields=true; section>
 <!-- template: register.ftl -->
 
@@ -27,15 +32,16 @@
     <#elseif section = "form">
         <form id="kc-register-form" class="${properties.kcFormClass!}" action="${url.registrationAction}" method="post" novalidate="novalidate">
             <#if emailIsUsername><input type="hidden" name="username" value="${invitedEmail}"/></#if>
-            <@userProfileCommons.userProfileFormFields; callback, attribute>
-                <#if callback = "afterField">
-                <#-- render password fields just under the email -->
-                    <#if passwordRequired?? && attribute.name == 'email'>
-                        <@field.password name="password" required=true label=msg("password") autocomplete="new-password" />
-                        <@field.password name="password-confirm" required=true label=msg("invited.passwordConfirm") autocomplete="new-password" />
-                    </#if>
-                </#if>
-            </@userProfileCommons.userProfileFormFields>
+            <@field.group name="email" label=msg("email") error=messagesPerField.get("email")>
+                <span class="${properties.kcInputClass}">
+                    <input type="text" id="email" name="email" value="${invitedEmail}" autocomplete="username" readonly/>
+                </span>
+            </@field.group>
+            <#if passwordRequired??>
+                <@field.password name="password" required=true label=msg("password") autocomplete="new-password" />
+                <@field.password name="password-confirm" required=true label=msg("invited.passwordConfirm") autocomplete="new-password" />
+            </#if>
+            <@userProfileCommons.userProfileFormFields/>
 
             <@registerCommons.termsAcceptance/>
 

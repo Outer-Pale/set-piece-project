@@ -51,13 +51,17 @@ describe("invites", () => {
   it("sends an invite, lists it, and records who did it without the email address", async () => {
     const before = (await audits()).length;
     const sent = await send({ email: " Sam@Example.test ", firstName: " Sam ", lastName: "Shaw" });
-    const invite = { id: inviteId(1), name: "Sam Shaw", email: "sam@example.test", status: "invited", sentAt: "2027-01-15T08:00:00.000Z", expiresAt: "2027-01-22T08:00:00.000Z" };
+    const invite = { id: inviteId(1), status: "invited", sentAt: "2027-01-15T08:00:00.000Z", expiresAt: "2027-01-22T08:00:00.000Z" };
     expect(sent).toEqual({ status: 201, body: invite });
-    expect(await items()).toEqual([invite]);
+    expect(await items()).toEqual([{ ...invite, name: "Sam Shaw", email: "sam@example.test" }]);
     const written = (await audits()).slice(before);
     expect(written).toMatchObject([{ action: "send", invite: inviteId(1) }]);
     expect(JSON.stringify(written)).not.toContain("sam@");
     expect(s.lines.join("")).not.toContain("sam@");
+    // Keycloak is the only store of names and email addresses, so none is in the answer kept for a repeat of the request.
+    const kept = await pg.admin("select string_agg(i::text, ' ') from chassis_idempotency i", "people");
+    expect(kept).toContain(inviteId(1));
+    expect(kept).not.toMatch(/sam|shaw/i);
   });
 
   it("answers a repeat of the same request with the first answer, and sends one email", async () => {
@@ -101,12 +105,22 @@ describe("invites", () => {
   it("sends an invite again under a new id, open or expired, and the old id is gone", async () => {
     await send();
     const again = (n: number) => s.change("POST", `${INVITES}/${inviteId(n)}/resend`, {});
-    expect(await again(1)).toMatchObject({ status: 200, body: { id: inviteId(2), email: SAM.email, status: "invited" } });
+    expect(await again(1)).toMatchObject({ status: 200, body: { id: inviteId(2), status: "invited" } });
     expire();
     expect(await again(2)).toMatchObject({ status: 200, body: { id: inviteId(3), status: "invited" } });
     expect(await again(1)).toMatchObject({ status: 404, body: { code: "not-found" } });
     expect((await items()).map((i) => i["id"])).toEqual([inviteId(3)]);
     expect((await audits()).at(-1)).toMatchObject({ action: "resend", invite: inviteId(3), replaces: inviteId(2) });
+  });
+
+  it("does not send an invite again to an address that has an account by now", async () => {
+    await send();
+    const again = () => s.change("POST", `${INVITES}/${inviteId(1)}/resend`, {});
+    s.keycloak.outsiders.push({ id: id(21), username: "sam", enabled: true, email: SAM.email });
+    expect(await again()).toMatchObject({ status: 409, body: { code: "email-unavailable" } });
+    s.keycloak.members.get(TENANT_A)!.push(s.keycloak.outsiders.pop()!);
+    expect(await again()).toMatchObject({ status: 409, body: { code: "already-member", personId: id(21) } });
+    expect(s.keycloak.mail).toEqual([SAM.email]);
   });
 
   it("cancels an invite once, and the address can be invited again", async () => {

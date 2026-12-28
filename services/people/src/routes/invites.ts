@@ -1,4 +1,4 @@
-import { UpstreamError } from "@outer-pale/chassis-core";
+import { OutboundDeadline, UpstreamError } from "@outer-pale/chassis-core";
 import type { EventsTrx } from "@outer-pale/chassis-events";
 import { problem, ProblemException, type RouteDeclaration } from "@outer-pale/chassis-http";
 import Type from "typebox";
@@ -14,20 +14,21 @@ const Id = Type.Object({ id: Type.String({ pattern: "^[0-9a-f]{8}(-[0-9a-f]{4}){
 const Email = Type.String({ maxLength: 255, pattern: "^\\s*[^\\s@]+@[^\\s@]+\\s*$" });
 /** Not blank, and none of the characters Keycloak refuses in a name when the person types their own. */
 const Name = Type.String({ maxLength: 255, pattern: '^(?=.*\\S)[^<>&"$%!#?§;*~/\\\\|^=\\[\\]{}()\\u0000-\\u001f\\u007f]*$' });
-const Invite = Type.Object({
+/**
+ * An invite as the changes answer with it. It has no name or email address, because an answer is stored under its
+ * Idempotency-Key and Keycloak is the only store of those (ADR 0014, note of 25 Dec 2026).
+ */
+const Sent = Type.Object({
   id: Type.String(),
-  name: Type.Optional(Type.String()),
-  email: Type.String(),
   /** `expired`: its link ran out before it was used. */
   status: Type.Union([Type.Literal("invited"), Type.Literal("expired")]),
   sentAt: Type.String({ format: "date-time" }),
   expiresAt: Type.String({ format: "date-time" }),
 });
+const Invite = Type.Object({ ...Sent.properties, name: Type.Optional(Type.String()), email: Type.String() });
 
 const show = (invite: KeycloakInvite) => ({
   id: invite.id,
-  ...fullName(invite),
-  email: invite.email,
   status: invite.status === "PENDING" ? ("invited" as const) : ("expired" as const),
   sentAt: new Date(invite.sentDate * 1000).toISOString(),
   expiresAt: new Date(invite.expiresAt * 1000).toISOString(),
@@ -50,7 +51,7 @@ interface Turn {
 /**
  * Makes one change to the organisation's invites, and its audit record. One at a time in each organisation (src/turns.ts).
  * Keycloak's change comes first and can't be undone by the transaction, so when the record can't be stored the change stands,
- * and trying again finds it. The transaction is open meanwhile, so the answer is stored under the request's Idempotency-Key.
+ * and trying again finds it. A change that ends after its request was answered with a 504 has no record either. The transaction is open meanwhile, so the answer is stored under the request's Idempotency-Key.
  */
 async function change<T>(request: Request, { keycloak, authz }: Runtime, make: (turn: Turn) => Promise<{ body: T; audit: InviteAudit }>): Promise<T> {
   await requireAdmin(request, authz);
@@ -66,10 +67,28 @@ async function change<T>(request: Request, { keycloak, authz }: Runtime, make: (
   );
 }
 
-/** The invite now at `email`, once Keycloak says it was sent. */
-async function sentTo({ keycloak, tenant, deadline }: Turn, email: string): Promise<KeycloakInvite> {
-  const invite = await keycloak.inviteTo(tenant, email, deadline);
-  if (invite === undefined) throw gone();
+/** Refuses an email address that has an account already. Keycloak would email that account a link to join as it is. */
+async function refuseAccount({ keycloak, tenant, deadline }: Turn, email: string): Promise<void> {
+  const account = await keycloak.accountWithEmail(email, deadline);
+  if (account === undefined) return;
+  const member = await keycloak.member(tenant, account, deadline);
+  if (member === undefined) throw refused("email-unavailable", "This email address can't be invited.");
+  if (!member.enabled) throw refused("member-deactivated", "This email address belongs to someone who was deactivated.", member.id);
+  throw refused("already-member", "This email address belongs to someone in your organisation.", member.id);
+}
+
+/**
+ * Waits for `send`, and gives the invite now at `email`, or Keycloak's reason for not sending. `old` is the invite it replaces.
+ * When Keycloak's answer is lost, or the new invite can't be found, the email may have gone: that is a 504, never a failure.
+ */
+async function sent<R extends string>({ keycloak, tenant, deadline, sending }: Turn, email: string, old: string | undefined, send: Promise<"sent" | R>): Promise<KeycloakInvite | R> {
+  const answer = await sending(send).catch((error: unknown) => {
+    if (error instanceof UpstreamError) return "sent" as const;
+    throw error;
+  });
+  if (answer !== "sent") return answer;
+  const invite = await keycloak.inviteTo(tenant, email, deadline).catch(() => undefined);
+  if (invite === undefined || invite.id === old) throw new OutboundDeadline("keycloak");
   return invite;
 }
 
@@ -90,7 +109,7 @@ export const listInvites = (runtime: () => Runtime): RouteDeclaration => ({
     const { keycloak, secret, authz } = runtime();
     await requireAdmin(request, authz);
     return page(request, secret, "invites page token", async () =>
-      (await askKeycloak(request, (tenant, deadline) => keycloak.invites(tenant, deadline))).map(show),
+      (await askKeycloak(request, (tenant, deadline) => keycloak.invites(tenant, deadline))).map((i) => ({ ...show(i), ...fullName(i), email: i.email })),
     );
   },
 });
@@ -108,35 +127,24 @@ export const sendInvite = (runtime: () => Runtime): RouteDeclaration => ({
   auth: "internal",
   callers: "person",
   idempotent: "required",
-  schema: { body: Type.Object({ email: Email, firstName: Name, lastName: Name }), response: { 201: Invite } },
+  schema: { body: Type.Object({ email: Email, firstName: Name, lastName: Name }), response: { 201: Sent } },
   handler: (request, reply) => {
     const body = request.body as { email: string; firstName: string; lastName: string };
     // Keycloak keeps email addresses in lower case.
     const to = { email: body.email.trim().toLowerCase(), firstName: body.firstName.trim(), lastName: body.lastName.trim() };
     return change(request, runtime(), async (turn) => {
       const { keycloak, tenant, deadline } = turn;
-      const account = await keycloak.accountWithEmail(to.email, deadline);
-      if (account !== undefined) {
-        const member = await keycloak.member(tenant, account, deadline);
-        if (member === undefined) throw refused("email-unavailable", "This email address can't be invited.");
-        if (!member.enabled) throw refused("member-deactivated", "This email address belongs to someone who was deactivated.", member.id);
-        throw refused("already-member", "This email address belongs to someone in your organisation.", member.id);
-      }
+      await refuseAccount(turn, to.email);
       const invited = () => refused("already-invited", "This email address has an invite that still works.");
-      if ((await keycloak.inviteTo(tenant, to.email, deadline))?.status === "PENDING") throw invited();
-      try {
-        const answer = await turn.sending(keycloak.sendInvite(tenant, to, deadline));
-        if (answer === "unsent") throw notSent();
-        if (answer === "taken") throw invited();
-        if (answer === "invalid") {
-          const errors = [{ pointer: "/email", detail: "not an email address" }];
-          throw new ProblemException(problem("validation-failed", 400, { detail: "The request failed validation.", errors }));
-        }
-      } catch (error) {
-        // Keycloak gave no answer, so look whether the invite is there before saying that it failed.
-        if (!(error instanceof UpstreamError) || (await keycloak.inviteTo(tenant, to.email, deadline))?.status !== "PENDING") throw error;
+      const old = await keycloak.inviteTo(tenant, to.email, deadline);
+      if (old?.status === "PENDING") throw invited();
+      const invite = await sent(turn, to.email, old?.id, keycloak.sendInvite(tenant, to, deadline));
+      if (invite === "unsent") throw notSent();
+      if (invite === "taken") throw invited();
+      if (invite === "invalid") {
+        const errors = [{ pointer: "/email", detail: "not an email address" }];
+        throw new ProblemException(problem("validation-failed", 400, { detail: "The request failed validation.", errors }));
       }
-      const invite = await sentTo(turn, to.email);
       reply.code(201);
       return { body: show(invite), audit: { action: "send", invite: invite.id } };
     });
@@ -145,7 +153,8 @@ export const sendInvite = (runtime: () => Runtime): RouteDeclaration => ({
 
 /**
  * `POST /v1/people/invites/{id}/resend`: emails a new link, and the old one stops working. For admins. The answer is the invite
- * under its new id. 404 when the invite was used, cancelled or sent again. `email-not-sent` (503) leaves the old link working.
+ * under its new id. 404 when the invite was used, cancelled or sent again. The 409s about an account are as
+ * for a new invite, for an address that got one since. `email-not-sent` (503) leaves the old link working.
  */
 export const resendInvite = (runtime: () => Runtime): RouteDeclaration => ({
   method: "POST",
@@ -153,7 +162,7 @@ export const resendInvite = (runtime: () => Runtime): RouteDeclaration => ({
   auth: "internal",
   callers: "person",
   idempotent: "required",
-  schema: { params: Id, body: Type.Object({}), response: { 200: Invite } },
+  schema: { params: Id, body: Type.Object({}), response: { 200: Sent } },
   handler: (request) => {
     const { id } = request.params as { id: string };
     return change(request, runtime(), async (turn) => {
@@ -161,15 +170,10 @@ export const resendInvite = (runtime: () => Runtime): RouteDeclaration => ({
       const old = await keycloak.invite(tenant, id, deadline);
       if (old === undefined) throw gone();
       const email = old.email.toLowerCase();
-      try {
-        const answer = await turn.sending(keycloak.resendInvite(tenant, id, deadline));
-        if (answer === "unsent") throw notSent();
-        if (answer === "gone") throw gone();
-      } catch (error) {
-        // Keycloak gave no answer. A new id means that it was sent.
-        if (!(error instanceof UpstreamError) || [undefined, id].includes((await keycloak.inviteTo(tenant, email, deadline))?.id)) throw error;
-      }
-      const invite = await sentTo(turn, email);
+      await refuseAccount(turn, email);
+      const invite = await sent(turn, email, id, keycloak.resendInvite(tenant, id, deadline));
+      if (invite === "unsent") throw notSent();
+      if (invite === "gone") throw gone();
       return { body: show(invite), audit: { action: "resend", invite: invite.id, replaces: id } };
     });
   },

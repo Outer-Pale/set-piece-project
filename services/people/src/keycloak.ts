@@ -13,6 +13,8 @@ const PER_CALL = 1000;
  * mail server (platform/generate/realm.ts, SMTP_TIMEOUT_MS).
  */
 const SEND_BUDGET_MS = 60_000;
+/** Keycloak's answer when the mail server did not take an invite. */
+const UNSENT = "500 Failed to send invite email";
 /** A token is replaced this long before it runs out. */
 const TOKEN_MARGIN_MS = 30_000;
 
@@ -66,7 +68,7 @@ export interface Keycloak {
    * which covers only what comes before the email.
    */
   sendInvite(tenant: string, to: { email: string; firstName: string; lastName: string }, deadline: number): Promise<"sent" | "invalid" | "taken" | "unsent">;
-  /** Emails a new link in place of the old one, under a new id. `unsent` keeps the old invite and its link. As slow as `sendInvite`. */
+  /** Emails a new link in place of the old one, under a new id. `gone`: it was used or cancelled, or its person has joined. `unsent` keeps the old invite and its link. As slow as `sendInvite`. */
   resendInvite(tenant: string, id: string, deadline: number): Promise<"sent" | "gone" | "unsent">;
   /** Stops an invite's link. `false` when there is no such invite. */
   cancelInvite(tenant: string, id: string, deadline: number): Promise<boolean>;
@@ -92,8 +94,10 @@ export function createKeycloak({ outbound, secret }: { outbound: Outbound; secre
     return body as Static<S>;
   };
 
-  const outcome = <T>(status: number, known: Record<number, T>, what: string): T => {
-    const meaning = known[status];
+  /** What an answer means, by status, or by status and Keycloak's message where one status has several causes. */
+  const outcome = <T>({ status, body }: OutboundResponse, known: Record<string, T>, what: string): T => {
+    const message = /"errorMessage":"([^"]*)"/.exec(body.toString("utf8"))?.[1];
+    const meaning = known[status] ?? known[`${status} ${message}`];
     if (meaning === undefined) throw new KeycloakFault(`${what}: HTTP ${status}`);
     return meaning;
   };
@@ -188,17 +192,17 @@ export function createKeycloak({ outbound, secret }: { outbound: Outbound; secre
     },
     async sendInvite(tenant, to, deadline) {
       const path = `${await organization(tenant, deadline)}/members/invite-user`;
-      const { status } = await call("POST", path, deadline, { form: to, budgetMs: SEND_BUDGET_MS });
-      return outcome(status, { 204: "sent", 400: "invalid", 409: "taken", 500: "unsent" }, "send invite");
+      const response = await call("POST", path, deadline, { form: to, budgetMs: SEND_BUDGET_MS });
+      return outcome(response, { 204: "sent", "400 Invalid email format": "invalid", 409: "taken", [UNSENT]: "unsent" }, "send invite");
     },
     async resendInvite(tenant, id, deadline) {
       const path = `${await organization(tenant, deadline)}/invitations/${encodeURIComponent(id)}/resend`;
-      const { status } = await call("POST", path, deadline, { budgetMs: SEND_BUDGET_MS });
-      return outcome(status, { 204: "sent", 404: "gone", 500: "unsent" }, "resend invite");
+      const response = await call("POST", path, deadline, { budgetMs: SEND_BUDGET_MS });
+      return outcome(response, { 204: "sent", 404: "gone", 409: "gone", [UNSENT]: "unsent" }, "resend invite");
     },
     async cancelInvite(tenant, id, deadline) {
-      const { status } = await call("DELETE", `${await organization(tenant, deadline)}/invitations/${encodeURIComponent(id)}`, deadline);
-      return outcome(status, { 204: true, 404: false }, "cancel invite");
+      const response = await call("DELETE", `${await organization(tenant, deadline)}/invitations/${encodeURIComponent(id)}`, deadline);
+      return outcome(response, { 204: true, 404: false }, "cancel invite");
     },
   };
 }

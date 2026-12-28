@@ -39,7 +39,7 @@ export async function askKeycloak<T>(request: Request, ask: (tenant: string, dea
     if (error instanceof OutboundDeadline) throw new ProblemException(problem("deadline-exceeded", 504, { retryable: false }));
     if (error instanceof KeycloakFault || error instanceof UpstreamError || error instanceof OutboundUnavailable) {
       request.log.error({ event: "keycloak.fault" }, error.message);
-      throw new ProblemException(problem("unavailable", 503, { retryable: true, detail: "People can't be looked up right now." }));
+      throw new ProblemException(problem("unavailable", 503, { retryable: true, detail: "Keycloak can't be reached right now." }));
     }
     throw error;
   }

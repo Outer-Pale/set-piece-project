@@ -17,8 +17,10 @@ Plan 3.3, 28 Dec 2026. Plan 3.4 built send, resend and cancel in `people` on it 
 
 Four routes in `people`, for admins only (`services/people/src/routes/invites.ts`): list, send, resend and cancel, at `/v1/people/invites`. The code and the reason for each refusal are in the comments there.
 
-- **One change at a time in each organisation** (`src/turns.ts`). When the email takes longer than the request may, the answer is 504 and the next change waits until Keycloak has finished, so trying again can't send a second link.
-- **An audit record for each change,** `people.audit.invite.v1`, with the invite's id and never the email address.
+- **One change at a time in each organisation** (`src/turns.ts`). When the email takes longer than the request may, the answer is 504 and the next change waits until Keycloak has finished (for a minute at most), so trying again can't send a second link.
+- **An audit record for each change,** `people.audit.invite.v1`, with the invite's id and never the email address. One gap: a change that ends after its request got a 504 has no record, and the retry answers 409 or 404.
+- **Send and resend answer without the name or email address,** because the answer is stored in `people`'s database under its Idempotency-Key, and Keycloak is the only store of those (ADR 0014). The list has them.
+- **A resend is refused when the address has an account by now,** with the same codes as a send. Keycloak would email that account a link to join as it is.
 - **The proof** that a cancelled, replaced or expired link stops is `invites-on-the-stack` in `platform/e2e/authz/invites.test.ts`, which the `authz-stack` workflow runs with a mailbox.
 - **For 3.5 and 3.6:** `requireAdmin`, `askKeycloak` and `page` in `src/routes/shared.ts`, and the idempotency store in `src/main.ts`. `manage-organizations` doesn't let `people` turn an account off, or add or remove a member.
 
@@ -56,8 +58,8 @@ The words, and the Keycloak key each one goes under in `keycloak/theme`, are in 
 - **The email has four texts:** `orgInviteBody` and `orgInviteBodyPersonalized` (used when both names are sent), each with an `Html` twin. `{0}` is the link, `{3}` the organisation, `{4}` how long it lasts.
 - **The page is Keycloak's registration form,** `register.ftl`. Its second password field reuses the New password page's label, "New password again", so the theme's copy uses `invited.passwordConfirm`. Compare that copy with Keycloak's own at each Keycloak upgrade.
 - **A link past its time shares its message with an old reset link,** so `link.expired.any` replaces words Harry has approved. That is Harry's to approve.
-- **The form asks for more than a password.** It wants a username and the person's name, and doesn't fill in the names the admin typed. The theme's copy of `register.ftl` sends the email address as the username and hides that field. The field comes back only when Keycloak refuses that username: someone has it, or it has a character such as `!`. The name is left to the person.
-- **Changing the email address on the form is refused,** so an invite can't be used for another address. Nobody can register without an invite.
+- **The form asks for more than a password.** It wants a username and the person's name, and doesn't fill in the names the admin typed. The theme's copy of `register.ftl` sends the email address as the username and hides that field. The field comes back when Keycloak refuses that username: someone has it, or it has a character such as `'`. The name is left to the person.
+- **The email address on the form can't be changed.** Keycloak refuses another one, and the theme's copy makes the field read-only, so an invite can't be used for another address. Nobody can register without an invite.
 - **"Forgotten your password?" is no way round a cancelled or expired invite:** there is no account to reset.
 - **Someone already signed in as another person** in that browser is refused only after filling in the form. An admin who tries their own invite will meet this.
 - **Two refusals on the form have fixed English words** with no key: "The invitation has expired or is no longer valid." and "Email does not match the invitation".

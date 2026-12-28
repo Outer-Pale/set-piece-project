@@ -137,10 +137,10 @@ paths:
                               type: string
                       required:
                         - id
-                        - email
                         - status
                         - sentAt
                         - expiresAt
+                        - email
                       type: object
                     type: array
                   nextPageToken:
@@ -187,14 +187,10 @@ paths:
             application/json:
               schema:
                 properties:
-                  email:
-                    type: string
                   expiresAt:
                     format: date-time
                     type: string
                   id:
-                    type: string
-                  name:
                     type: string
                   sentAt:
                     format: date-time
@@ -207,7 +203,6 @@ paths:
                         type: string
                 required:
                   - id
-                  - email
                   - status
                   - sentAt
                   - expiresAt
@@ -270,14 +265,10 @@ paths:
             application/json:
               schema:
                 properties:
-                  email:
-                    type: string
                   expiresAt:
                     format: date-time
                     type: string
                   id:
-                    type: string
-                  name:
                     type: string
                   sentAt:
                     format: date-time
@@ -290,7 +281,6 @@ paths:
                         type: string
                 required:
                   - id
-                  - email
                   - status
                   - sentAt
                   - expiresAt

@@ -192,7 +192,7 @@ const PEOPLE_CLIENT = {
 };
 /** The first two read: with only view-organizations the member list is refused, and with query-users in place of
  * view-users it comes back empty. manage-organizations sends and cancels invites (plan 3.4). Keycloak has no smaller role
- * for that: this one can also change or delete an organization, but not add or remove a member or touch an account
+ * for that: this one can also change or delete an organization and all its settings, but not add or remove a member or touch an account
  * (keycloak/init/people-login-check.sh). */
 const PEOPLE_SERVICE_ACCOUNT = {
   username: `service-account-${PEOPLE_CLIENT_ID}`,
