@@ -1,16 +1,23 @@
 import { createChassisLogger, createLifecycle, createOutbound } from "@outer-pale/chassis-core";
 import { http } from "@outer-pale/chassis-http";
-import { mintInternalToken, startTestJwks, TEST_ISSUER } from "@outer-pale/chassis-testing";
+import { mintInternalToken, startFakeOpenFga, startTestJwks, TEST_ISSUER } from "@outer-pale/chassis-testing";
+import { openAuthz } from "../../src/authz.ts";
 import { createKeycloak } from "../../src/keycloak.ts";
 import { createRoutes } from "../../src/routes/index.ts";
 import { SECRET, startFakeKeycloak, TENANT_A } from "./keycloak.ts";
 
-/** The service in front of a Keycloak at `url`, checking tokens against `jwksUrl`. */
-export async function buildApp(url: string, jwksUrl: string, lines: string[] = []) {
-  const outbound = createOutbound({ targets: { keycloak: { url } }, report: () => undefined });
+/** The OpenFGA every test app asks. */
+export const FGA = { storeId: "store", modelId: "model", presharedKey: "openfga-key" };
+
+/** The service in front of a Keycloak at `url` and an OpenFGA at `fgaUrl`, checking tokens against `jwksUrl`. */
+export async function buildApp(url: string, jwksUrl: string, lines: string[] = [], fgaUrl = "http://openfga.invalid") {
+  const outbound = createOutbound({ targets: { keycloak: { url }, openfga: { url: fgaUrl } }, report: () => undefined });
+  const logger = createChassisLogger({ service: "people", write: (line) => void lines.push(line) });
+  const { storeId, modelId, presharedKey: key } = FGA;
+  const authz = openAuthz({ outbound, settings: { url: fgaUrl, storeId, modelId }, key, clientSecret: "secret", logger });
   const app = await http({
-    routes: createRoutes({ keycloak: createKeycloak({ outbound, secret: SECRET }), secret: SECRET }),
-    logger: createChassisLogger({ service: "people", write: (line) => void lines.push(line) }),
+    routes: createRoutes({ keycloak: createKeycloak({ outbound, secret: SECRET }), secret: SECRET, authz }),
+    logger,
     auth: { audience: "people", issuer: TEST_ISSUER, jwksUrl },
     lifecycle: createLifecycle(),
   });
@@ -18,11 +25,15 @@ export async function buildApp(url: string, jwksUrl: string, lines: string[] = [
   return app;
 }
 
+/** The person `asPerson` calls as. */
+export const CALLER = "11111111-1111-4111-8111-111111111111";
+
 export async function startPeople() {
   const keycloak = await startFakeKeycloak();
   const jwks = await startTestJwks();
   const lines: string[] = [];
-  const app = await buildApp(keycloak.url, jwks.url, lines);
+  const openfga = await startFakeOpenFga(FGA);
+  const app = await buildApp(keycloak.url, jwks.url, lines, openfga.url);
   const get = async (url: string, claims: { sub: string; client_id: string; tenant: string }, headers: Record<string, string> = {}) => {
     const token = await mintInternalToken({ aud: "people", ...claims }, { jwks });
     const res = await app.inject({ method: "GET", url, headers: { "x-chassis-internal-token": token, ...headers } });
@@ -30,13 +41,15 @@ export async function startPeople() {
   };
   return {
     keycloak,
+    openfga,
     lines,
     asPerson: (url: string, tenant = TENANT_A, headers?: Record<string, string>) =>
-      get(url, { sub: "11111111-1111-4111-8111-111111111111", client_id: "setpiece-test", tenant }, headers),
+      get(url, { sub: CALLER, client_id: "setpiece-test", tenant }, headers),
     asService: (url: string, tenant = TENANT_A) => get(url, { sub: "svc:sample", client_id: "svc:sample", tenant }),
     close: async () => {
       await app.close();
       await jwks.close();
+      await openfga.stop();
       await keycloak.close();
     },
   };

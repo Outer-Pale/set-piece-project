@@ -36,6 +36,7 @@ The `coolify` workflow runs it as Coolify does on every change: `scripts/coolify
    | `IMAGE_EDGE_AUTH`, `IMAGE_PERMISSIONS`, `IMAGE_PEOPLE`, `IMAGE_SAMPLE`, `IMAGE_SAMPLE_SINK` | optional: the images to run. They default to `deploy/coolify-images.env`. To deploy a signed release, set them from its `release.json`. Don't set `IMAGE_PEOPLE` to an image built after 28 December 2026 while `compose.coolify.yaml` has no `people-migrate` service: `people` would never be ready, and the site would stay down |
    | `ALPHA_IMAGE_TAG` | optional: `main` by default, or `sha-<commit>` |
    | `SUPPORT_CONTACT` | optional: who people should ask for help, such as `Sam Lee (sam@example.com)`. It shows as typed on every sign-in page and in the alpha's error messages. Anyone who can open the sign-in page can read it, so give only a contact you are happy to make public. Without it, no contact shows |
+   | `FIRST_ADMIN` | the username of the person who becomes the organisation's first admin. See [The first admin](#the-first-admin) |
    | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_FROM` | optional: the account the platform sends email from. See [Email](#email) |
    | `ALERT_EMAIL_TO` | optional: who hears about alerts. See [Alerts by email](#alerts-by-email) |
    | `BACKUP_S3_ENDPOINT`, `BACKUP_S3_BUCKET`, `BACKUP_S3_REGION`, `BACKUP_AGE_RECIPIENT` | where the nightly backup goes: `docs/runbooks/backup-restore.md` |
@@ -199,6 +200,22 @@ above, then:
 kc set-password -r setpiece --username alice --new-password "$PASSWORD" --temporary
 unset PASSWORD
 ```
+
+### The first admin
+
+An admin manages the organisation's people in the app, and only an admin can make another one. The first comes from
+here, once the stack runs release 3's `people` image:
+
+1. Add the person, as above.
+2. In Coolify, set `FIRST_ADMIN` to their username, not their email address. Case doesn't matter.
+3. Redeploy. They are an admin within a couple of minutes. One `people.start_failed` line in the `people` log is normal:
+   Keycloak was still starting, and `people` tries again a minute later.
+
+This works once. After it has, another redeploy changes nothing: it doesn't restore an admin who was removed, and
+another name does nothing. If nobody active in the organisation has that username yet, the next deploy looks again, and the
+`people` log says `first_admin_missing` until then. Make the person before you set the variable, so nobody else can take
+the name. On a plain Docker host, put the variable in `.env` and run `scripts/up`. If the person was made after that, restart
+the container: `docker restart "$(docker ps -qf label=com.docker.compose.service=people)"`.
 
 ## What to know
 

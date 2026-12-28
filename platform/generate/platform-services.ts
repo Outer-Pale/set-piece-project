@@ -29,6 +29,8 @@ export type PlatformService = {
   /** Read-only bind mounts. */
   mounts?: Mount[];
   secrets?: string[];
+  /** Settings the operator gives as Compose variables. */
+  environment?: Record<string, string>;
   hashFiles: string[];
 };
 
@@ -45,8 +47,8 @@ export const PLATFORM_SERVICES: Record<string, PlatformService> = {
     hashFiles: ['deploy/tenants.yaml', 'edge-auth/clients.json'],
   },
   // The one service besides edge-auth on Keycloak's network (ADR 0014, note of 25 Dec 2026). No dependsOn: it starts and
-  // answers 503 with Keycloak down.
-  people: { networks: ['services', 'idp'], hashFiles: [] },
+  // answers 503 with Keycloak down. FIRST_ADMIN is the username of each organisation's first admin (plan 3.2).
+  people: { networks: ['services', 'idp'], environment: { FIRST_ADMIN: '${FIRST_ADMIN:-}' }, hashFiles: [] },
   // Kong reads kong.yaml from the base file's mount; only the hash label is added here.
   kong: { labelsOnly: true, hashFiles: ['kong/kong.yaml'] },
 };

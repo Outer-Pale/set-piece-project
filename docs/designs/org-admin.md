@@ -49,6 +49,13 @@ Alongside it, in this repository:
 
 **Built in 3.1.** `people` has a database with one row per organisation, `organisations`, whose id is the tenant id, so a grant on the row is a grant on `tenant:<id>`. It makes a missing row at start-up and publishes `people.organisation.created.v1`. The model has `admin` on `tenant`, and `can_manage_people` in `people`'s own module. Nobody is an admin yet and nothing checks for one: that is 3.2.
 
+**Built in 3.2.** The operator names the first admin by username in `FIRST_ADMIN` (`docs/coolify.md`), and `people` makes
+them one at start-up (`services/people/src/first-admin.ts`), as "For release 3" below says. The mark is
+`organisations.first_admin_made`, and the change publishes `people.organisation.changed.v1`; who got the role is in
+`permissions`' `permissions.relationship.granted.v1`. `GET /v1/people/me` answers `{ "admin": true }` or `false` by checking
+`can_manage_people`, so the app knows whether to show the admin pages. It protects nothing: each admin route makes its own
+check.
+
 ## Simpler designs weighed
 
 - **Link nothing, and give admins the power on the organisation itself.** `sample` would check something like `can_transfer_examples` on `tenant`, after reading the example under row-level security. It is safe, and it would make 2.5 unnecessary. The link is kept because chassis ADR 0008 (Z-3) says every item relates to its organisation, a refusal is then recorded against the item, and linking is cheapest now, while the only items are examples. The chassis change is needed either way.

@@ -14,6 +14,7 @@ const Token = Type.Object({ access_token: Type.String({ minLength: 1 }), expires
 const Organizations = Type.Array(Type.Object({ id: Type.String({ minLength: 1 }) }));
 const Member = Type.Object({
   id: Type.String({ minLength: 1 }),
+  username: Type.String({ minLength: 1 }),
   enabled: Type.Boolean(),
   firstName: Type.Optional(Type.String()),
   lastName: Type.Optional(Type.String()),
@@ -31,6 +32,8 @@ export interface Keycloak {
   members(tenant: string, deadline: number): Promise<Member[]>;
   /** One member of the tenant's organisation, or `undefined` when the person is not in it. */
   member(tenant: string, person: string, deadline: number): Promise<Member | undefined>;
+  /** The member with this username, or `undefined` when there is none. Too few rights look the same as none. */
+  memberNamed(tenant: string, username: string, deadline: number): Promise<Member | undefined>;
 }
 
 /**
@@ -106,6 +109,11 @@ export function createKeycloak({ outbound, secret }: { outbound: Outbound; secre
       const response = await get(`/${await organization(tenant, deadline)}/members/${encodeURIComponent(person)}`, deadline);
       // Only an outsider is a 404: with too few rights Keycloak 26.8.2 answers 403 here, tried on the real one.
       return response.status === 404 ? undefined : parse(Member, response, "member");
+    },
+    async memberNamed(tenant, username, deadline) {
+      const path = `/${await organization(tenant, deadline)}/members?search=${encodeURIComponent(username)}&exact=true&max=${MEMBERS_PER_CALL}`;
+      // An exact search also finds the people whose email, first name or last name this is. Keycloak keeps usernames in lower case.
+      return parse(Type.Array(Member), await get(path, deadline), "members").find((m) => m.username === username.toLowerCase());
     },
   };
 }

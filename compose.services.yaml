@@ -63,7 +63,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: 1e9358fad9ec1fdd7b0009e1cd2eb95e446a8812391aaccdbcb0f65a1ef71810
+      setpiece.config-hash: 4092155d4c8e3ff411e469a570cc55fcc73777fc4e0edd170fe5ffa84253956c
   people:
     image: ${IMAGE_PEOPLE:?}
     restart: unless-stopped
@@ -76,6 +76,7 @@ services:
       OTEL_METRIC_EXPORT_INTERVAL: "15000"
       AUTH__ISSUER: http://edge-auth:8080
       AUTH__JWKS_URL: http://edge-auth:8080/.well-known/jwks.json
+      FIRST_ADMIN: ${FIRST_ADMIN:-}
     healthcheck:
       test:
         - CMD
@@ -640,7 +641,7 @@ services:
       setpiece.config-hash: dbaa68ec2ad180885b952ed5700633f9e26b69bb6ed41e94f095a07fe5abe68c
   kong:
     labels:
-      setpiece.config-hash: e26dc6703b13ef7e50893e383a4f16709f910e14b2835acbe93406332c164a58
+      setpiece.config-hash: 62dcce21a72f2afc89a15f053e43b7e014679be0eac6040016ab6bde6fa35fb4
     depends_on:
       people:
         condition: service_healthy

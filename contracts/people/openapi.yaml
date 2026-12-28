@@ -91,6 +91,27 @@ paths:
                 $ref: "#/components/schemas/Problem"
           description: Problem
       x-chassis-list: true
+  /v1/people/me:
+    get:
+      operationId: getV1PeopleMe
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  admin:
+                    type: boolean
+                required:
+                  - admin
+                type: object
+          description: Response 200
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Problem
   /v1/people/{id}/active:
     get:
       operationId: getV1PeopleByIdActive

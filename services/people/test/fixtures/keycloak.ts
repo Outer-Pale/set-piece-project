@@ -68,6 +68,11 @@ export async function startFakeKeycloak(): Promise<FakeKeycloak> {
       const found = members.find((m) => m.id === person);
       return found === undefined ? json(res, 404, { error: "HTTP 404 Not Found" }) : json(res, 200, found);
     }
+    // An exact search matches the whole of a username, email, first name or last name.
+    const search = url.searchParams.get("exact") === "true" ? url.searchParams.get("search")?.toLowerCase() : undefined;
+    if (search !== undefined) {
+      return json(res, 200, members.filter((m) => [m.username, m.email, m.firstName, m.lastName].some((v) => v?.toLowerCase() === search)));
+    }
     const first = Number(url.searchParams.get("first") ?? 0);
     return json(res, 200, members.slice(first, first + Number(url.searchParams.get("max") ?? 10)));
   };

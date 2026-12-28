@@ -20,5 +20,7 @@ export const Config = Type.Object({
   outbound: OutboundSettings,
   /** Keycloak's address on the internal network. */
   keycloakUrl: Type.String({ default: "http://keycloak:8080", minLength: 1 }),
+  /** The username of the person made each organisation's first admin (src/first-admin.ts). Empty makes nobody one. */
+  firstAdmin: Type.String({ default: "" }),
   uses: Type.Object({ permissions: Use("http://permissions:8080"), "edge-auth": Use("http://edge-auth:8080") }, { default: {} }),
 });

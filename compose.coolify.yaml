@@ -793,6 +793,7 @@ services:
       OTEL_METRIC_EXPORT_INTERVAL: "15000"
       AUTH__ISSUER: http://edge-auth:8080
       AUTH__JWKS_URL: http://edge-auth:8080/.well-known/jwks.json
+      FIRST_ADMIN: ${FIRST_ADMIN:-}
       AUTHZ__STORE_ID: ${AUTHZ__STORE_ID:-}
       AUTHZ__MODEL_ID: ${AUTHZ__MODEL_ID:-}
     healthcheck:

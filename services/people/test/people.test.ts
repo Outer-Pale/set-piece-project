@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { startPeople } from "./fixtures/app.ts";
+import { CALLER, startPeople } from "./fixtures/app.ts";
 import { id, SECRET, TENANT_A, TENANT_B, TENANT_EMPTY } from "./fixtures/keycloak.ts";
 
 const ALICE = { id: id(1), name: "Alice Example", email: "alice@example.test" };
@@ -45,6 +45,25 @@ describe("GET /v1/people", () => {
       token = body["nextPageToken"];
     } while (token !== undefined);
     expect(seen).toEqual(many.map((m) => m.id));
+  });
+});
+
+describe("GET /v1/people/me", () => {
+  it("says whether the caller is an admin of their own organisation, and nothing else", async () => {
+    expect(await s.asPerson("/v1/people/me")).toEqual({ status: 200, body: { admin: false } });
+    s.openfga.allow(`user:${CALLER}`, "can_manage_people", `tenant:${TENANT_A}`);
+    expect(await s.asPerson("/v1/people/me")).toEqual({ status: 200, body: { admin: true } });
+    expect((await s.asPerson("/v1/people/me", TENANT_B)).body).toEqual({ admin: false });
+    expect(s.keycloak.calls).toEqual([]);
+  });
+
+  it("answers 503, never no, when OpenFGA does not", async () => {
+    s.openfga.failNext(5, "503");
+    expect(await s.asPerson("/v1/people/me")).toMatchObject({ status: 503, body: { retryable: true } });
+  });
+
+  it("refuses a service", async () => {
+    expect((await s.asService("/v1/people/me")).status).toBe(403);
   });
 });
 

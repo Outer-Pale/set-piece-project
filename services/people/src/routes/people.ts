@@ -1,4 +1,5 @@
 import { hkdfSync } from "node:crypto";
+import type { Authz } from "@outer-pale/chassis-authz";
 import { OutboundDeadline, OutboundUnavailable, UpstreamError } from "@outer-pale/chassis-core";
 import { CHASSIS_DEADLINE, decodePageToken, encodePageToken, problem, ProblemException, type RouteDeclaration } from "@outer-pale/chassis-http";
 import Type from "typebox";
@@ -9,6 +10,7 @@ export interface Runtime {
   keycloak: Keycloak;
   /** The service's Keycloak secret: page tokens are signed with a key derived from it. */
   secret: string;
+  authz: Pick<Authz, "can">;
 }
 
 type Request = Parameters<RouteDeclaration["handler"]>[0];
@@ -69,6 +71,22 @@ export const listPeople = (runtime: () => Runtime): RouteDeclaration => ({
     const items = rest.slice(0, pageSize).map(person);
     const last = items.at(-1);
     return { items, ...(last !== undefined && rest.length > items.length ? { nextPageToken: encodePageToken(last.id, key) } : {}) };
+  },
+});
+
+/**
+ * `GET /v1/people/me`: whether the caller is an admin of their organisation, so the app knows whether to show the admin
+ * pages. It protects nothing: each admin route makes its own check. With OpenFGA down it answers 503, never "no".
+ */
+export const me = (runtime: () => Runtime): RouteDeclaration => ({
+  method: "GET",
+  path: "/v1/people/me",
+  auth: "internal",
+  callers: "person",
+  schema: { response: { 200: Type.Object({ admin: Type.Boolean() }) } },
+  handler: async (request) => {
+    const { tenant } = (request as Request & { caller: { tenant: string } }).caller;
+    return { admin: await runtime().authz.can(request, "can_manage_people", { type: "tenant", id: tenant, tenant }) };
   },
 });
 

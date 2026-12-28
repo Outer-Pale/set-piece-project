@@ -1,12 +1,12 @@
 import { fileURLToPath } from "node:url";
 import { migrate, type Db } from "@outer-pale/chassis-db";
 import type { EventsTrx } from "@outer-pale/chassis-events";
-import { conformance, type ConformanceConnection, type EventProbeContext } from "@outer-pale/chassis-testing";
+import { conformance, startFakeOpenFga, type ConformanceConnection, type EventProbeContext } from "@outer-pale/chassis-testing";
 import type { DB } from "../src/db-types.ts";
 import { openDb, organisations } from "../src/db.ts";
 import { organisationCreated } from "../src/events/organisation.ts";
 import { routes } from "../src/routes/index.ts";
-import { buildApp } from "./fixtures/app.ts";
+import { buildApp, FGA } from "./fixtures/app.ts";
 import { id, startFakeKeycloak } from "./fixtures/keycloak.ts";
 
 const serviceDir = fileURLToPath(new URL("..", import.meta.url));
@@ -34,9 +34,11 @@ conformance(
       // The suite's own test tenant is an organisation too, so a valid token gets an answer.
       keycloak.members.get = () => [{ id: id(1), username: "alice", enabled: true }];
       keycloak.members.has = () => true;
-      const app = await buildApp(keycloak.url, jwks.url);
+      const openfga = await startFakeOpenFga(FGA);
+      const app = await buildApp(keycloak.url, jwks.url, [], openfga.url);
       app.addHook("onClose", async () => {
         await keycloak.close();
+        await openfga.stop();
         await db.destroy();
       });
       return app as never;
@@ -45,6 +47,7 @@ conformance(
   {
     routes: [
       { method: "GET", url: "/v1/people" },
+      { method: "GET", url: "/v1/people/me" },
       { method: "GET", url: `/v1/people/${id(1)}/active`, claims: sample },
     ],
     database: {
