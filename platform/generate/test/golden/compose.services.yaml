@@ -287,7 +287,7 @@ services:
         target: /run/secrets/chassis/db-password
   kong:
     labels:
-      setpiece.config-hash: c8d75a97d8d3815b246ec1c177fee61b8f16f80e0cbc7ee7cbaea52ec83f6a37
+      setpiece.config-hash: d6e22d651697646ae6817869085b52ed72fe83827d378f4a0d0a13998a538e98
     depends_on:
       sample:
         condition: service_healthy

@@ -1,4 +1,5 @@
 import { createOutbound, defineService } from "@outer-pale/chassis-core";
+import { createIdempotencyStore } from "@outer-pale/chassis-db";
 import { http, routeMeta } from "@outer-pale/chassis-http";
 import { openAuthz, readAuthzSecrets, registration } from "./authz.ts";
 import { Config } from "./config.ts";
@@ -46,6 +47,7 @@ const app = await http({
   logger,
   auth: { audience: "people", ...settings.auth },
   lifecycle,
+  db: createIdempotencyStore(db),
 });
 await app.listen({ port: 8080, host: "0.0.0.0" });
 // In the background, tried again each minute until both are done: organisations with no row yet get one, then the person

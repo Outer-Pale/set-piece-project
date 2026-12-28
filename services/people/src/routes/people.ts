@@ -1,19 +1,7 @@
-import { hkdfSync } from "node:crypto";
-import type { Authz } from "@outer-pale/chassis-authz";
-import { OutboundDeadline, OutboundUnavailable, UpstreamError } from "@outer-pale/chassis-core";
-import { CHASSIS_DEADLINE, decodePageToken, encodePageToken, problem, ProblemException, type RouteDeclaration } from "@outer-pale/chassis-http";
+import type { RouteDeclaration } from "@outer-pale/chassis-http";
 import Type from "typebox";
-import { type Keycloak, KeycloakFault, type Member } from "../keycloak.ts";
-
-/** What the handlers need, loaded at start-up. */
-export interface Runtime {
-  keycloak: Keycloak;
-  /** The service's Keycloak secret: page tokens are signed with a key derived from it. */
-  secret: string;
-  authz: Pick<Authz, "can">;
-}
-
-type Request = Parameters<RouteDeclaration["handler"]>[0];
+import type { Member } from "../keycloak.ts";
+import { askKeycloak, called, page, PageQuery, type Runtime } from "./shared.ts";
 
 const PERSON_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 
@@ -23,25 +11,15 @@ const Person = Type.Object({
   email: Type.Optional(Type.String()),
 });
 
-/** The person as others may see them: no username, and no name or email when Keycloak holds none. */
-function person({ id, firstName, lastName, email }: Member): { id: string; name?: string; email?: string } {
+/** A first and last name as one, or nothing when there is neither. */
+export function fullName({ firstName, lastName }: Pick<Member, "firstName" | "lastName">): { name?: string } {
   const name = [firstName, lastName].map((part) => part?.trim()).filter(Boolean).join(" ");
-  return { id, ...(name === "" ? {} : { name }), ...(email ? { email } : {}) };
+  return name === "" ? {} : { name };
 }
 
-/** Runs `ask` for the caller's own tenant, and answers 503 or 504 when Keycloak gives no answer to trust. */
-async function askKeycloak<T>(request: Request, ask: (tenant: string, deadline: number) => Promise<T>): Promise<T> {
-  const { caller, [CHASSIS_DEADLINE]: deadline } = request as Request & { caller: { tenant: string }; [CHASSIS_DEADLINE]: number };
-  try {
-    return await ask(caller.tenant, deadline);
-  } catch (error) {
-    if (error instanceof OutboundDeadline) throw new ProblemException(problem("deadline-exceeded", 504, { retryable: false }));
-    if (error instanceof KeycloakFault || error instanceof UpstreamError || error instanceof OutboundUnavailable) {
-      request.log.error({ event: "keycloak.fault" }, error.message);
-      throw new ProblemException(problem("unavailable", 503, { retryable: true, detail: "People can't be looked up right now." }));
-    }
-    throw error;
-  }
+/** The person as others may see them: no username, and no name or email when Keycloak holds none. */
+function person(member: Member): { id: string; name?: string; email?: string } {
+  return { id: member.id, ...fullName(member), ...(member.email ? { email: member.email } : {}) };
 }
 
 /**
@@ -55,22 +33,15 @@ export const listPeople = (runtime: () => Runtime): RouteDeclaration => ({
   auth: "internal",
   callers: "person",
   schema: {
-    query: Type.Object({
-      pageSize: Type.Optional(Type.Integer({ minimum: 1, maximum: 500, default: 100 })),
-      pageToken: Type.Optional(Type.String()),
-    }),
+    query: PageQuery,
     response: { 200: Type.Object({ items: Type.Array(Person), nextPageToken: Type.Optional(Type.String()) }) },
   },
   handler: async (request) => {
-    const { pageSize = 100, pageToken } = request.query as { pageSize?: number; pageToken?: string };
     const { keycloak, secret } = runtime();
-    const key = Buffer.from(hkdfSync("sha256", secret, "", "people page token", 32)).toString("hex");
-    const after = pageToken === undefined ? "" : decodePageToken(pageToken, key);
-    const members = await askKeycloak(request, (tenant, deadline) => keycloak.members(tenant, deadline));
-    const rest = members.filter((m) => m.enabled && m.id > after).sort((a, b) => (a.id < b.id ? -1 : 1));
-    const items = rest.slice(0, pageSize).map(person);
-    const last = items.at(-1);
-    return { items, ...(last !== undefined && rest.length > items.length ? { nextPageToken: encodePageToken(last.id, key) } : {}) };
+    return page(request, secret, "people page token", async () => {
+      const members = await askKeycloak(request, (tenant, deadline) => keycloak.members(tenant, deadline));
+      return members.filter((m) => m.enabled).map(person);
+    });
   },
 });
 
@@ -85,7 +56,7 @@ export const me = (runtime: () => Runtime): RouteDeclaration => ({
   callers: "person",
   schema: { response: { 200: Type.Object({ admin: Type.Boolean() }) } },
   handler: async (request) => {
-    const { tenant } = (request as Request & { caller: { tenant: string } }).caller;
+    const { tenant } = called(request);
     return { admin: await runtime().authz.can(request, "can_manage_people", { type: "tenant", id: tenant, tenant }) };
   },
 });

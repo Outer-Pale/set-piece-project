@@ -9,7 +9,7 @@ _compose_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 # <variable> <path>...: sha256 over every file under the paths, by name and content.
 _compose_hashes='
-KONG_HASH kong/kong.yaml
+KONG_HASH kong/kong.yaml kong/access-log.conf
 POSTGRES_HASH pg/pg_hba.conf
 PG_INIT_HASH pg
 KAFKA_HASH kafka

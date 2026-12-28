@@ -91,7 +91,7 @@ jobs:
           bash keycloak/init/code-flow-check.sh "$KEYCLOAK_URL/realms/setpiece" http://localhost:4000 \
             test-dev "$SECRETS/keycloak-test-password" "$SECRETS/keycloak-alpha-web-secret" "Alice Example"
 
-      - name: The people service's login lists members and is refused every change (plan 2.2)
+      - name: The people service's login lists members, may send invites, and is refused every change to a person (plans 2.2 and 3.4)
         run: |
           bash keycloak/init/people-login-check.sh "$KEYCLOAK_URL" \
             "$SECRETS/keycloak-people-secret" "$SECRETS/keycloak-admin-password"

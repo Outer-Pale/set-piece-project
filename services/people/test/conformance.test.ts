@@ -35,7 +35,7 @@ conformance(
       keycloak.members.get = () => [{ id: id(1), username: "alice", enabled: true }];
       keycloak.members.has = () => true;
       const openfga = await startFakeOpenFga(FGA);
-      const app = await buildApp(keycloak.url, jwks.url, [], openfga.url);
+      const app = await buildApp(keycloak.url, jwks.url, [], openfga.url, db);
       app.addHook("onClose", async () => {
         await keycloak.close();
         await openfga.stop();

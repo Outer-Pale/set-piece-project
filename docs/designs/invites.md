@@ -1,6 +1,6 @@
 # How an emailed invite brings someone into the app
 
-Plan 3.3, 28 Dec 2026. This is what 3.4 (send, resend and cancel in `people`) builds on. It was tried on Keycloak 26.8.2 with the whole stack running. The journey, and each way a link stops working, are browser tests in setpiece-alpha-web: `e2e/tests/invite.spec.ts`.
+Plan 3.3, 28 Dec 2026. Plan 3.4 built send, resend and cancel in `people` on it the same day: see "What 3.4 built". It was tried on Keycloak 26.8.2 with the whole stack running. The journey, and each way a link stops working, are browser tests in setpiece-alpha-web: `e2e/tests/invite.spec.ts`.
 
 ## The answer
 
@@ -10,8 +10,19 @@ Plan 3.3, 28 Dec 2026. This is what 3.4 (send, resend and cancel in `people`) bu
 | What does `people` need? | The realm role `manage-organizations`, beside the two it has. It doesn't need `manage-users` for this |
 | How does the person join? | They fill in one form (username, password, name). Keycloak makes the account, puts it in the organisation and signs them in. The account doesn't exist before that |
 | How do they reach the app? | The organisation's `redirectUrl`, set by this plan in `platform/generate/realm.ts`, sends them to the app's `/auth/login`, which finds them signed in and opens Home |
-| How long does a link last? | 12 hours today, from the realm's `actionTokenGeneratedByAdminLifespan`. It can't be set per invite. 3.4 should make it 7 days, because 12 hours runs out overnight. That setting also covers every other email an admin sends, so 3.9's password reset must pass its own `lifespan` |
+| How long does a link last? | 7 days, from the realm's `actionTokenGeneratedByAdminLifespan` (Keycloak's own 12 hours runs out overnight). It can't be set per invite. That setting also covers every other email an admin sends, so 3.9's password reset must pass its own `lifespan` |
 | Can a link be stopped? | Yes. Cancelled, replaced by a resend, used, or past its time: each answers 400 with no form. Cancelling also works while the person has the form open |
+
+## What 3.4 built
+
+Four routes in `people`, for admins only (`services/people/src/routes/invites.ts`): list, send, resend and cancel, at `/v1/people/invites`. The code and the reason for each refusal are in the comments there.
+
+- **One change at a time in each organisation** (`src/turns.ts`). When the email takes longer than the request may, the answer is 504 and the next change waits until Keycloak has finished (for a minute at most), so trying again can't send a second link.
+- **An audit record for each change,** `people.audit.invite.v1`, with the invite's id and never the email address. One gap: a change that ends after its request failed (a 504, or a 503 for a cancel whose answer was lost) has no record, and the retry answers 409 or 404.
+- **Send and resend answer without the name or email address,** because the answer is stored in `people`'s database under its Idempotency-Key, and Keycloak is the only store of those (ADR 0014). The list has them.
+- **A resend answers 404 when the address has an account by now,** as for a used invite. Keycloak would email that account a link to join as it is.
+- **The proof** that a cancelled, replaced or expired link stops is `invites-on-the-stack` in `platform/e2e/authz/invites.test.ts`, which the `authz-stack` workflow runs with a mailbox.
+- **For 3.5 and 3.6:** `requireAdmin`, `askKeycloak` and `page` in `src/routes/shared.ts`, and the idempotency store in `src/main.ts`. `manage-organizations` doesn't let `people` turn an account off, or add or remove a member.
 
 ## The calls
 
@@ -26,7 +37,7 @@ All under `/admin/realms/setpiece/organizations/<organisation id>`, with the `pe
 
 Leave out `client_id`. With `setpiece-alpha-web` the link fails, because that client demands PKCE and an emailed link can't carry it.
 
-## What 3.4 must handle
+## What 3.4 had to handle
 
 - **Send one invite at a time per email address.** Three sends at the same moment sent three emails, and only one link worked: Keycloak refuses the others with 409 after their email has gone. A double click would do this.
 - **A resend changes the invite's id,** and answers with no body. Look the new one up by email, and answer with it.
@@ -42,20 +53,21 @@ Importing a changed realm keeps open invites and the people who joined by one.
 
 ## The form and its words
 
-The theme has no words for these pages yet, so the email and form are in Keycloak's own. The words, and the Keycloak key each one goes under in `keycloak/theme`, are in setpiece-alpha-web's `design/people-admin.md` ("The invited person"). What to know when copying them in:
+The words, and the Keycloak key each one goes under in `keycloak/theme`, are in setpiece-alpha-web's `design/people-admin.md` ("The invited person"). 3.4 put them in the theme, but for `link.expired.any`. What to know when changing them:
 
 - **The email has four texts:** `orgInviteBody` and `orgInviteBodyPersonalized` (used when both names are sent), each with an `Html` twin. `{0}` is the link, `{3}` the organisation, `{4}` how long it lasts.
-- **The page is Keycloak's registration form,** `register.ftl`. Its second password field reuses the New password page's label, "New password again", so the theme's copy should use `invited.passwordConfirm`.
+- **The page is Keycloak's registration form,** `register.ftl`. Its second password field reuses the New password page's label, "New password again", so the theme's copy uses `invited.passwordConfirm`. Compare that copy with Keycloak's own at each Keycloak upgrade.
 - **A link past its time shares its message with an old reset link,** so `link.expired.any` replaces words Harry has approved. That is Harry's to approve.
-- **The form asks for more than a password.** It wants a username and the person's name, and doesn't fill in the names the admin typed. A copy of `register.ftl` in the theme can send the email address as the username and hide that field; Keycloak accepts it. The name is best left to the person.
-- **Changing the email address on the form is refused,** so an invite can't be used for another address. Nobody can register without an invite.
+- **The form asks for more than a password.** It wants a username and the person's name, and doesn't fill in the names the admin typed. The theme's copy of `register.ftl` sends the email address as the username and hides that field. The field comes back when Keycloak refuses that username: someone has it, or it has a character such as `'`. The name is left to the person.
+- **The email address on the form can't be changed.** Keycloak refuses another one, and the theme's copy makes the field read-only, so an invite can't be used for another address. Nobody can register without an invite.
 - **"Forgotten your password?" is no way round a cancelled or expired invite:** there is no account to reset.
 - **Someone already signed in as another person** in that browser is refused only after filling in the form. An admin who tries their own invite will meet this.
 - **Two refusals on the form have fixed English words** with no key: "The invitation has expired or is no longer valid." and "Email does not match the invitation".
 
 ## For the security review (3.13)
 
-- Kong's access log keeps the whole link, so anyone who can read the logs can use an invite until it is accepted. This is already so for reset links, but those last 30 minutes. 3.4 should drop the query from the log on Keycloak's routes before links last 7 days.
+- Kong's access log leaves out the query, on every route, so it holds no link (3.4). nginx's error log still has the whole address when Keycloak can't be reached at that moment. Such a link hasn't been used, so anyone who can read the logs could use it until it is used, cancelled or expired. Kong has no setting for that log's format.
+- `people` can now change or delete any organisation in the realm: Keycloak has no smaller role for invites.
 
 ## The other way, and why not
 

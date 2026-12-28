@@ -19,6 +19,11 @@
       "service": "sample",
       "timeoutMs": 15000
     },
+    "DELETE /v1/people/invites/{id}": {
+      "callers": "person",
+      "service": "people",
+      "timeoutMs": 15000
+    },
     "GET /v1/examples": {
       "callers": "person",
       "service": "sample",
@@ -40,6 +45,11 @@
       "timeoutMs": 15000
     },
     "GET /v1/people": {
+      "callers": "person",
+      "service": "people",
+      "timeoutMs": 15000
+    },
+    "GET /v1/people/invites": {
       "callers": "person",
       "service": "people",
       "timeoutMs": 15000
@@ -67,6 +77,16 @@
     "POST /v1/examples/{id}/viewers": {
       "callers": "person",
       "service": "sample",
+      "timeoutMs": 15000
+    },
+    "POST /v1/people/invites": {
+      "callers": "person",
+      "service": "people",
+      "timeoutMs": 15000
+    },
+    "POST /v1/people/invites/{id}/resend": {
+      "callers": "person",
+      "service": "people",
       "timeoutMs": 15000
     }
   },

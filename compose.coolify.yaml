@@ -37,11 +37,14 @@ services:
       KONG_DNS_NOT_FOUND_TTL: "1"
       KONG_DNS_STALE_TTL: "0"
       KONG_STATUS_LISTEN: 0.0.0.0:8100
+      KONG_NGINX_HTTP_INCLUDE: /etc/kong/access-log.conf
+      KONG_PROXY_ACCESS_LOG: /dev/stdout setpiece
       KONG_TRUSTED_IPS: ${KONG_TRUSTED_IPS:-127.0.0.1/32}
       KONG_REAL_IP_HEADER: X-Forwarded-For
       KONG_REAL_IP_RECURSIVE: on
     volumes:
       - ./kong/kong.yaml:/etc/kong/kong.yaml:ro
+      - ./kong/access-log.conf:/etc/kong/access-log.conf:ro
     secrets:
       - kong_tls.crt
       - kong_tls.key

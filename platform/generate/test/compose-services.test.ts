@@ -12,6 +12,7 @@ const files: Record<string, string> = {
   'deploy/tenants.yaml': 'tenants: []\n',
   'edge-auth/clients.json': '{"routes":{}}\n',
   'kong/kong.yaml': '_format_version: "3.0"\n',
+  'kong/access-log.conf': 'log_format setpiece x;\n',
   'pg/init.sql': 'select 1;\n',
   'kafka/init.sh': '#!/usr/bin/env bash\n',
   'connect/sample.json': '{"name":"cdc-sample"}\n',

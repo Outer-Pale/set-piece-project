@@ -57,7 +57,7 @@ describe('REQ-5.2 realm.json', () => {
       username: 'service-account-setpiece-people',
       enabled: true,
       serviceAccountClientId: 'setpiece-people',
-      clientRoles: { 'realm-management': ['view-organizations', 'view-users'] },
+      clientRoles: { 'realm-management': ['view-organizations', 'view-users', 'manage-organizations'] },
     });
   });
 
@@ -81,6 +81,7 @@ describe('REQ-5.2 realm.json', () => {
   it('offers a password reset only with email, by a link that lasts 30 minutes (plan 1.5)', () => {
     expect(realm.resetPasswordAllowed).toBe('$(env:RESET_PASSWORD_ALLOWED:-false)');
     expect(realm.actionTokenGeneratedByUserLifespan).toBe(1800);
+    expect(realm.actionTokenGeneratedByAdminLifespan).toBe(604_800); // an invite, 7 days (plan 3.4)
   });
 
   it('gives up on a mail server before Kong answers a reset, so a server that is down shows no account (plan 1.5)', () => {
