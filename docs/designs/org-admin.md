@@ -110,7 +110,7 @@ Built in 3.6. An admin's powers need a session in which the person used two-step
 
 **How a service knows.** Keycloak writes two claims in the access token. `acr` is `2` when the app asked for two steps (`acr_values=2`) and got them, setting up an app included. It is `0` or `1` otherwise. `amr` holds `otp` when a code was used at any sign-in. Either one makes `edge-auth` put the word `two-step` in the internal token's `scope`, which services already receive; a Keycloak scope of that name is dropped. Both claims stay for as long as Keycloak's session can last, 10 hours, so a refresh keeps them.
 
-**How someone gets there.** The app sends an admin who was refused to Keycloak with `acr_values=2` and `prompt=login`. They give their password again, then a code, or set up an app if they have none. From then on every sign-in asks them for a code, whoever started it.
+**How someone gets there.** The app sends an admin who was refused to Keycloak with `acr_values=2` and `prompt=login`. They give their password again, then a code, or set up an app if they have none. The set-up page works for 30 minutes (`accessCodeLifespanUserAction`), then starts again from the password. From then on every sign-in asks them for a code, whoever started it.
 
 **What can't switch it off** (`keycloak/init/two-step-check.mjs` tries each on a real Keycloak, in the `realm` workflow):
 

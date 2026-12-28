@@ -1,4 +1,5 @@
 {
+  "accessCodeLifespanUserAction": 1800,
   "actionTokenGeneratedByAdminLifespan": 604800,
   "actionTokenGeneratedByUserLifespan": 1800,
   "authenticationFlows": [
