@@ -30,6 +30,27 @@ channels:
             - kafkaOffset
             - ceId
           type: object
+      people.audit.invite.v1:
+        name: people.audit.invite.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            action:
+              anyOf:
+                - const: send
+                  type: string
+                - const: resend
+                  type: string
+                - const: cancel
+                  type: string
+            invite:
+              type: string
+            replaces:
+              type: string
+          required:
+            - action
+            - invite
+          type: object
       people.audit.refusal.v1:
         name: people.audit.refusal.v1
         payload:

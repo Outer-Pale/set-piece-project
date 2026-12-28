@@ -15,13 +15,33 @@ export interface Member {
   email?: string;
 }
 
+export interface Invite {
+  id: string;
+  email: string;
+  firstName?: string;
+  lastName?: string;
+  sentDate: number;
+  expiresAt: number;
+  status: "PENDING" | "EXPIRED";
+}
+
 /** Person `n`: ids sort in the order of `n`. */
 export const id = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-/** Answers for the parts of Keycloak 26.8.2 the service calls, as plan 2.2's check saw them (keycloak/init/people-login-check.sh). */
+/** Invite `n`, in the same way. */
+export const inviteId = (n: number): string => `00000000-0000-4000-9000-${String(n).padStart(12, "0")}`;
+
+/** Answers for the parts of Keycloak 26.8.2 the service calls, as plans 2.2 and 3.4 saw them (keycloak/init/people-login-check.sh). */
 export interface FakeKeycloak {
   url: string;
   members: Map<string, Member[]>;
+  /** Accounts in no organisation. */
+  outsiders: Member[];
+  invites: Map<string, Invite[]>;
+  /** The email addresses an invite was sent to, in order. */
+  mail: string[];
+  /** Runs before an invite is sent or sent again. `unsent` answers as Keycloak does when the mail server is down. */
+  sending: () => Promise<"sent" | "unsent">;
   /** Every call, as `METHOD path?query`. */
   calls: string[];
   tokensIssued: number;
@@ -43,6 +63,37 @@ export async function startFakeKeycloak(): Promise<FakeKeycloak> {
   const json = (res: ServerResponse, status: number, body: unknown) => {
     res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
   };
+  let made = 0;
+  const invitations = async (req: IncomingMessage, res: ServerResponse, url: URL, tenant: string, path: string): Promise<void> => {
+    const invites = fake.invites.get(tenant) ?? [];
+    const send = async (to: Pick<Invite, "email" | "firstName" | "lastName">): Promise<void> => {
+      if ((await fake.sending()) === "unsent") return json(res, 500, { errorMessage: "Failed to send invite email" });
+      const sentDate = 1_800_000_000 + made;
+      const invite: Invite = { ...to, id: inviteId(++made), sentDate, expiresAt: sentDate + 604_800, status: "PENDING" };
+      fake.mail.push(to.email);
+      fake.invites.set(tenant, [...(fake.invites.get(tenant) ?? []).filter((i) => i.email !== to.email), invite]);
+      res.writeHead(204).end();
+    };
+    if (path === "members/invite-user") {
+      const { email = "", firstName, lastName } = Object.fromEntries(new URLSearchParams(await read(req)));
+      if (email.endsWith("@bad")) return json(res, 400, { errorMessage: "Invalid email format" });
+      if (invites.some((i) => i.email === email && i.status === "PENDING")) return json(res, 409, { errorMessage: "User already invited" });
+      return send({ email: email.toLowerCase(), ...(firstName && { firstName }), ...(lastName && { lastName }) });
+    }
+    const [, id, resend] = path.split("/");
+    if (id === undefined) {
+      const email = url.searchParams.get("email")?.toLowerCase();
+      const first = Number(url.searchParams.get("first") ?? 0);
+      const found = invites.filter((i) => email === undefined || i.email === email);
+      return json(res, 200, found.slice(first, first + Number(url.searchParams.get("max") ?? 10)));
+    }
+    const invite = invites.find((i) => i.id === id);
+    if (invite === undefined) return json(res, 404, { error: "HTTP 404 Not Found" });
+    if (resend !== undefined) return send({ email: invite.email, ...(invite.firstName && { firstName: invite.firstName }), ...(invite.lastName && { lastName: invite.lastName }) });
+    if (req.method === "GET") return json(res, 200, invite);
+    fake.invites.set(tenant, invites.filter((i) => i !== invite));
+    res.writeHead(204).end();
+  };
   const answer = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const url = new URL(req.url ?? "", "http://keycloak");
     fake.calls.push(`${req.method} ${req.url}`);
@@ -58,6 +109,12 @@ export async function startFakeKeycloak(): Promise<FakeKeycloak> {
     }
     if (!valid.has((req.headers.authorization ?? "").replace("Bearer ", ""))) return json(res, 401, { error: "HTTP 401 Unauthorized" });
     if (fake.override !== undefined) return fake.override(res);
+    if (url.pathname === "/admin/realms/setpiece/users") {
+      const email = url.searchParams.get("email")?.toLowerCase();
+      return json(res, 200, [...[...fake.members.values()].flat(), ...fake.outsiders].filter((m) => m.email?.toLowerCase() === email));
+    }
+    const [, org, invitePath] = /^\/admin\/realms\/setpiece\/organizations\/org-([^/]+)\/(members\/invite-user|invitations.*)$/.exec(url.pathname) ?? [];
+    if (org !== undefined && invitePath !== undefined) return invitations(req, res, url, org, invitePath);
     const [, orgId, person] = /^\/admin\/realms\/setpiece\/organizations(?:\/([^/]+)\/members(?:\/([^/]+))?)?$/.exec(url.pathname) ?? [];
     if (orgId === undefined) {
       const tenant = (url.searchParams.get("q") ?? "").replace("tenant_id:", "");
@@ -92,6 +149,10 @@ export async function startFakeKeycloak(): Promise<FakeKeycloak> {
       [TENANT_B, [{ id: id(9), username: "zed", enabled: true, firstName: "Zed", lastName: "Other", email: "zed@example.test" }]],
       [TENANT_EMPTY, []],
     ]),
+    outsiders: [{ id: id(20), username: "outside", enabled: true, email: "outside@example.test" }],
+    invites: new Map(),
+    mail: [],
+    sending: () => Promise.resolve("sent"),
     calls: [],
     tokensIssued: 0,
     forgetTokens: () => {

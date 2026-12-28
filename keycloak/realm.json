@@ -1,4 +1,5 @@
 {
+  "actionTokenGeneratedByAdminLifespan": 604800,
   "actionTokenGeneratedByUserLifespan": 1800,
   "bruteForceProtected": true,
   "clientScopes": [
@@ -250,7 +251,8 @@
       "clientRoles": {
         "realm-management": [
           "view-organizations",
-          "view-users"
+          "view-users",
+          "manage-organizations"
         ]
       },
       "enabled": true,

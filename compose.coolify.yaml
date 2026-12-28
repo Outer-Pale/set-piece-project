@@ -37,6 +37,8 @@ services:
       KONG_DNS_NOT_FOUND_TTL: "1"
       KONG_DNS_STALE_TTL: "0"
       KONG_STATUS_LISTEN: 0.0.0.0:8100
+      KONG_NGINX_HTTP_MAP: "$$request_uri $$log_path { \"~^(?<p>[^?]*)\" $$p; } log_format setpiece '$$remote_addr - $$remote_user [$$time_local] \"$$request_method $$log_path $$server_protocol\" $$status $$body_bytes_sent \"$$http_user_agent\" kong_request_id: \"$$request_id\"'"
+      KONG_PROXY_ACCESS_LOG: /dev/stdout setpiece
       KONG_TRUSTED_IPS: ${KONG_TRUSTED_IPS:-127.0.0.1/32}
       KONG_REAL_IP_HEADER: X-Forwarded-For
       KONG_REAL_IP_RECURSIVE: on

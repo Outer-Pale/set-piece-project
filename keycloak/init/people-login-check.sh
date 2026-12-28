@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The people service's own Keycloak login (plan 2.2, ADR 0014's note of 25 Dec 2026) can read who is in an
-# organization and change nothing. Runs against a Keycloak that holds keycloak/realm.test.json. Each assertion
+# organization, and send and cancel its invites (plan 3.4). It can change no person and no membership. Runs against a Keycloak that holds keycloak/realm.test.json. Each assertion
 # prints PASS or FAIL by name; any FAIL makes the exit status non-zero. No token or password is printed.
 #
 # Usage: people-login-check.sh <keycloak-url> <people-secret-file> <admin-password-file>
@@ -51,12 +51,12 @@ echo "PASS the login gets a token"
 admin=$(curl -fsS --data-urlencode "password@$pwfile" -d username=admin -d grant_type=password -d client_id=admin-cli \
   "$url/realms/master/protocol/openid-connect/token" | jq -er .access_token)
 
-# The refusals below can't try every right there is, so first: these two roles and no others.
+# The refusals below can't try every right there is, so first: these three roles and no others.
 call "$admin" GET "/users?username=service-account-$client&exact=true" >/dev/null
 account=$(jq -er '.[0].id' "$answer")
 call "$admin" GET "/users/$account/role-mappings" >/dev/null
-report "it holds view-organizations and view-users, and no other admin role" \
-  "$(jq -e '.clientMappings | keys == ["realm-management"] and (.["realm-management"].mappings | map(.name) | sort) == ["view-organizations", "view-users"]' "$answer" >/dev/null; echo $?)" \
+report "it holds manage-organizations, view-organizations and view-users, and no other admin role" \
+  "$(jq -e '.clientMappings | keys == ["realm-management"] and (.["realm-management"].mappings | map(.name) | sort) == ["manage-organizations", "view-organizations", "view-users"]' "$answer" >/dev/null; echo $?)" \
   "$(jq -c '.clientMappings | map_values(.mappings | map(.name))' "$answer")"
 
 # What the people service needs.
@@ -78,7 +78,18 @@ outsider=$(jq -er '.[0].id' "$answer")
 status=$(call "$people" GET "/organizations/$org/members/$outsider")
 report "a person outside the organization is not a member" "$([ "$status" = 404 ] && echo 0 || echo 1)" "HTTP $status, expected 404"
 
-# Every change it could be asked to make. The bodies are ones an admin may send, so only the login's rights can refuse them.
+reads "lists the invites" "/organizations/$org/invitations" 'type == "array"'
+# With no mail server Keycloak gets as far as the email, which shows the right to send it.
+status=$(curl -sS -o "$answer" -w '%{http_code}' -H "Authorization: Bearer $people" -d email=people-login-check@example.test \
+  "$api/organizations/$org/members/invite-user")
+report "may send an invite" "$([ "$status" = 204 ] || { [ "$status" = 500 ] && jq -e '.errorMessage == "Failed to send invite email"' "$answer" >/dev/null; }; echo $?)" \
+  "HTTP $status $(head -c 300 "$answer")"
+status=$(call "$people" GET "/organizations/$org/invitations?email=people-login-check@example.test")
+invite=$(jq -r '.[0].id // "none"' "$answer")
+status=$(call "$people" DELETE "/organizations/$org/invitations/$invite")
+report "may cancel an invite" "$([ "$status" = 204 ] || { [ "$invite" = none ] && [ "$status" = 404 ]; }; echo $?)" "HTTP $status"
+
+# Every change to a person or the realm it could be asked to make. The bodies are ones an admin may send, so only the login's rights can refuse them.
 call "$admin" GET "/users/$bob" >/dev/null
 before=$(jq -cS . "$answer")
 rename=$(jq -c '.firstName = "Changed"' <<<"$before")
@@ -91,8 +102,6 @@ refused "deleting a person" DELETE "/users/$bob"
 refused "creating a person" POST /users '{"username":"people-login-check","enabled":true}'
 refused "adding a member" POST "/organizations/$org/members" "\"$outsider\""
 refused "removing a member" DELETE "/organizations/$org/members/$bob"
-refused "inviting a person" POST "/organizations/$org/members/invite-existing-user"
-refused "changing the organization" PUT "/organizations/$org" '{"name":"Changed","alias":"dev"}'
 refused "changing the realm" PUT "" '{"realm":"setpiece","bruteForceProtected":false}'
 
 # What it has no reason to read.

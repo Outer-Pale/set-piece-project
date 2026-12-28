@@ -35,6 +35,11 @@
         "major": 1,
         "rev": 1,
         "type": "people.audit.refusal.v1"
+      },
+      {
+        "major": 1,
+        "rev": 1,
+        "type": "people.audit.invite.v1"
       }
     ],
     "commandTargets": [
@@ -87,6 +92,42 @@
         "idempotent": true,
         "method": "GET",
         "path": "/v1/people/{id}/active",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "GET",
+        "path": "/v1/people/invites",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "POST",
+        "path": "/v1/people/invites",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "POST",
+        "path": "/v1/people/invites/{id}/resend",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "DELETE",
+        "path": "/v1/people/invites/{id}",
         "public": false,
         "timeoutMs": 15000
       }

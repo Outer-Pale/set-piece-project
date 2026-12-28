@@ -152,6 +152,9 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
     // link lasts 30 minutes: Keycloak's 5 is short for a slow email.
     resetPasswordAllowed: '$(env:RESET_PASSWORD_ALLOWED:-false)',
     actionTokenGeneratedByUserLifespan: 1800,
+    // Plan 3.4: how long an emailed invite works, 7 days. Keycloak has one setting for every email an admin sends, so an
+    // admin's password reset must ask for a shorter one of its own.
+    actionTokenGeneratedByAdminLifespan: 604800,
     loginTheme: THEME_NAME,
     emailTheme: THEME_NAME,
     smtpServer: SMTP_SERVER,
@@ -187,13 +190,15 @@ const PEOPLE_CLIENT = {
   // Keycloak's own scope. Since 26.8.2 its admin API answers 401 to a token without it.
   defaultClientScopes: [BASIC_SCOPE_NAME, 'kc-admin-api'],
 };
-/** Both roles are needed: with only view-organizations the member list is refused, and with query-users in place of
- * view-users it comes back empty. Neither can change anything (keycloak/init/people-login-check.sh). */
+/** The first two read: with only view-organizations the member list is refused, and with query-users in place of
+ * view-users it comes back empty. manage-organizations sends and cancels invites (plan 3.4). Keycloak has no smaller role
+ * for that: this one can also change or delete an organization, but not add or remove a member or touch an account
+ * (keycloak/init/people-login-check.sh). */
 const PEOPLE_SERVICE_ACCOUNT = {
   username: `service-account-${PEOPLE_CLIENT_ID}`,
   enabled: true,
   serviceAccountClientId: PEOPLE_CLIENT_ID,
-  clientRoles: { 'realm-management': ['view-organizations', 'view-users'] },
+  clientRoles: { 'realm-management': ['view-organizations', 'view-users', 'manage-organizations'] },
 };
 
 export const TEST_CLIENT_ID = 'setpiece-test';

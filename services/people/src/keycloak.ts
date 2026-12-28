@@ -4,9 +4,15 @@ import { Value } from "typebox/value";
 
 const REALM = "setpiece";
 const CLIENT = "setpiece-people";
-const ADMIN = `/admin/realms/${REALM}/organizations`;
-/** How many members one call to Keycloak asks for. */
-const MEMBERS_PER_CALL = 1000;
+const ADMIN = `/admin/realms/${REALM}`;
+/** How many people or invites one call to Keycloak asks for. */
+const PER_CALL = 1000;
+/**
+ * How long Keycloak may take over an invite's email. The caller stops waiting sooner, but the service goes on listening, so
+ * that it knows when the next change to the invites is safe (src/turns.ts). Keycloak waits up to 3 s for each step with the
+ * mail server (platform/generate/realm.ts, SMTP_TIMEOUT_MS).
+ */
+const SEND_BUDGET_MS = 60_000;
 /** A token is replaced this long before it runs out. */
 const TOKEN_MARGIN_MS = 30_000;
 
@@ -22,6 +28,19 @@ const Member = Type.Object({
 });
 export type Member = Static<typeof Member>;
 
+const Account = Type.Object({ id: Type.String({ minLength: 1 }), email: Type.String() });
+/** An invite nobody has used. The dates are in epoch seconds. */
+const Invite = Type.Object({
+  id: Type.String({ minLength: 1 }),
+  email: Type.String({ minLength: 1 }),
+  firstName: Type.Optional(Type.String()),
+  lastName: Type.Optional(Type.String()),
+  sentDate: Type.Number(),
+  expiresAt: Type.Number(),
+  status: Type.Union([Type.Literal("PENDING"), Type.Literal("EXPIRED")]),
+});
+export type Invite = Static<typeof Invite>;
+
 /** Keycloak answered, but not with something the service can trust. The message never holds the answer. */
 export class KeycloakFault extends Error {
   override readonly name = "KeycloakFault";
@@ -34,11 +53,29 @@ export interface Keycloak {
   member(tenant: string, person: string, deadline: number): Promise<Member | undefined>;
   /** The member with this username, or `undefined` when there is none. Too few rights look the same as none. */
   memberNamed(tenant: string, username: string, deadline: number): Promise<Member | undefined>;
+  /** The id of the account with this email address, in lower case, in any organisation or none. */
+  accountWithEmail(email: string, deadline: number): Promise<string | undefined>;
+  /** Every invite nobody has used, expired ones included. */
+  invites(tenant: string, deadline: number): Promise<Invite[]>;
+  /** The invite sent to this email address, in lower case. Keycloak keeps at most one. */
+  inviteTo(tenant: string, email: string, deadline: number): Promise<Invite | undefined>;
+  invite(tenant: string, id: string, deadline: number): Promise<Invite | undefined>;
+  /**
+   * Emails an invite, replacing an expired one to the same address. `invalid`: that isn't an email address. `taken`: it has
+   * an invite or a member. `unsent`: the mail server did not take it, and no invite is kept. It can outlast `deadline`,
+   * which covers only what comes before the email.
+   */
+  sendInvite(tenant: string, to: { email: string; firstName: string; lastName: string }, deadline: number): Promise<"sent" | "invalid" | "taken" | "unsent">;
+  /** Emails a new link in place of the old one, under a new id. `unsent` keeps the old invite and its link. As slow as `sendInvite`. */
+  resendInvite(tenant: string, id: string, deadline: number): Promise<"sent" | "gone" | "unsent">;
+  /** Stops an invite's link. `false` when there is no such invite. */
+  cancelInvite(tenant: string, id: string, deadline: number): Promise<boolean>;
 }
 
 /**
  * The only code on the platform that asks Keycloak about people (ADR 0014, note of 25 Dec 2026). Its login can read the
- * whole realm, so every call here goes through the organisation of the caller's own tenant. `deadline` is in epoch ms.
+ * whole realm, and change any organisation, so every call here but `accountWithEmail` goes through the organisation of the
+ * caller's own tenant. `deadline` is in epoch ms.
  */
 export function createKeycloak({ outbound, secret }: { outbound: Outbound; secret: string }): Keycloak {
   let token: { value: string; until: number } | undefined;
@@ -55,6 +92,12 @@ export function createKeycloak({ outbound, secret }: { outbound: Outbound; secre
     return body as Static<S>;
   };
 
+  const outcome = <T>(status: number, known: Record<number, T>, what: string): T => {
+    const meaning = known[status];
+    if (meaning === undefined) throw new KeycloakFault(`${what}: HTTP ${status}`);
+    return meaning;
+  };
+
   const accessToken = async (deadline: number): Promise<string> => {
     if (token !== undefined && Date.now() < token.until) return token.value;
     const response = await outbound.request("keycloak", {
@@ -69,13 +112,22 @@ export function createKeycloak({ outbound, secret }: { outbound: Outbound; secre
     return token.value;
   };
 
-  const get = async (path: string, deadline: number): Promise<OutboundResponse> => {
+  const call = async (
+    method: "GET" | "POST" | "DELETE",
+    path: string,
+    deadline: number,
+    { form, budgetMs }: { form?: Record<string, string>; budgetMs?: number } = {},
+  ): Promise<OutboundResponse> => {
     const send = async () =>
       outbound.request("keycloak", {
-        method: "GET",
+        method,
         path: `${ADMIN}${path}`,
-        headers: { authorization: `Bearer ${await accessToken(deadline)}` },
-        remainingMs: deadline - Date.now(),
+        headers: {
+          authorization: `Bearer ${await accessToken(deadline)}`,
+          ...(form && { "content-type": "application/x-www-form-urlencoded" }),
+        },
+        ...(form && { body: new URLSearchParams(form).toString() }),
+        remainingMs: budgetMs ?? deadline - Date.now(),
       });
     const response = await send();
     if (response.status !== 401) return response;
@@ -83,37 +135,70 @@ export function createKeycloak({ outbound, secret }: { outbound: Outbound; secre
     token = undefined;
     return send();
   };
+  const get = (path: string, deadline: number) => call("GET", path, deadline);
 
   const organization = async (tenant: string, deadline: number): Promise<string> => {
-    const found = parse(Organizations, await get(`?q=${encodeURIComponent(`tenant_id:${tenant}`)}`, deadline), "organization");
+    const found = parse(Organizations, await get(`/organizations?q=${encodeURIComponent(`tenant_id:${tenant}`)}`, deadline), "organization");
     const [only] = found;
     if (only === undefined || found.length > 1) throw new KeycloakFault(`organization: ${found.length} found for the tenant`);
-    return encodeURIComponent(only.id);
+    return `/organizations/${encodeURIComponent(only.id)}`;
+  };
+
+  /** Every item of a list Keycloak gives in pages. By id, because one that comes or goes between two calls moves the others along, and one of them comes back twice. */
+  const all = async <S extends TSchema>(item: S, path: string, deadline: number, what: string): Promise<Static<S>[]> => {
+    const found = new Map<string, Static<S>>();
+    for (let first = 0; ; first += PER_CALL) {
+      const page = parse(Type.Array(item), await get(`${path}?first=${first}&max=${PER_CALL}`, deadline), what) as Static<S>[];
+      for (const one of page) found.set((one as { id: string }).id, one);
+      if (page.length < PER_CALL) return [...found.values()];
+    }
   };
 
   return {
     async members(tenant, deadline) {
-      const org = await organization(tenant, deadline);
-      // By id, because someone joining between two calls moves the others along, and one of them comes back twice.
-      const all = new Map<string, Member>();
-      for (let first = 0; ; first += MEMBERS_PER_CALL) {
-        const page = parse(Type.Array(Member), await get(`/${org}/members?first=${first}&max=${MEMBERS_PER_CALL}`, deadline), "members");
-        for (const member of page) all.set(member.id, member);
-        if (page.length < MEMBERS_PER_CALL) break;
-      }
+      const found = await all(Member, `${await organization(tenant, deadline)}/members`, deadline, "members");
       // With too few rights Keycloak answers 200 and an empty list. The caller is a member, so nobody at all is a fault.
-      if (all.size === 0) throw new KeycloakFault("members: none returned, which can mean missing rights");
-      return [...all.values()];
+      if (found.length === 0) throw new KeycloakFault("members: none returned, which can mean missing rights");
+      return found;
     },
     async member(tenant, person, deadline) {
-      const response = await get(`/${await organization(tenant, deadline)}/members/${encodeURIComponent(person)}`, deadline);
+      const response = await get(`${await organization(tenant, deadline)}/members/${encodeURIComponent(person)}`, deadline);
       // Only an outsider is a 404: with too few rights Keycloak 26.8.2 answers 403 here, tried on the real one.
       return response.status === 404 ? undefined : parse(Member, response, "member");
     },
     async memberNamed(tenant, username, deadline) {
-      const path = `/${await organization(tenant, deadline)}/members?search=${encodeURIComponent(username)}&exact=true&max=${MEMBERS_PER_CALL}`;
+      const path = `${await organization(tenant, deadline)}/members?search=${encodeURIComponent(username)}&exact=true&max=${PER_CALL}`;
       // An exact search also finds the people whose email, first name or last name this is. Keycloak keeps usernames in lower case.
       return parse(Type.Array(Member), await get(path, deadline), "members").find((m) => m.username === username.toLowerCase());
+    },
+    async accountWithEmail(email, deadline) {
+      const found = parse(Type.Array(Account), await get(`/users?email=${encodeURIComponent(email)}&exact=true`, deadline), "account");
+      return found.find((a) => a.email.toLowerCase() === email)?.id;
+    },
+    async invites(tenant, deadline) {
+      return all(Invite, `${await organization(tenant, deadline)}/invitations`, deadline, "invites");
+    },
+    async inviteTo(tenant, email, deadline) {
+      const path = `${await organization(tenant, deadline)}/invitations?email=${encodeURIComponent(email)}`;
+      return parse(Type.Array(Invite), await get(path, deadline), "invite").find((i) => i.email.toLowerCase() === email);
+    },
+    async invite(tenant, id, deadline) {
+      const response = await get(`${await organization(tenant, deadline)}/invitations/${encodeURIComponent(id)}`, deadline);
+      return response.status === 404 ? undefined : parse(Invite, response, "invite");
+    },
+    async sendInvite(tenant, to, deadline) {
+      const path = `${await organization(tenant, deadline)}/members/invite-user`;
+      const { status } = await call("POST", path, deadline, { form: to, budgetMs: SEND_BUDGET_MS });
+      return outcome(status, { 204: "sent", 400: "invalid", 409: "taken", 500: "unsent" }, "send invite");
+    },
+    async resendInvite(tenant, id, deadline) {
+      const path = `${await organization(tenant, deadline)}/invitations/${encodeURIComponent(id)}/resend`;
+      const { status } = await call("POST", path, deadline, { budgetMs: SEND_BUDGET_MS });
+      return outcome(status, { 204: "sent", 404: "gone", 500: "unsent" }, "resend invite");
+    },
+    async cancelInvite(tenant, id, deadline) {
+      const { status } = await call("DELETE", `${await organization(tenant, deadline)}/invitations/${encodeURIComponent(id)}`, deadline);
+      return outcome(status, { 204: true, 404: false }, "cancel invite");
     },
   };
 }

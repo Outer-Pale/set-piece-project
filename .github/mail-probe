@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# The coolify workflow's check that Keycloak and Grafana send email, in a throwaway checkout.
+# The coolify workflow's check that Keycloak and Grafana send email, in a throwaway checkout. The authz-stack workflow uses
+# its mailbox too.
 #   .github/mail-probe start <compose file>    starts a mailbox outside the stack, on the Docker host's own address, that
 #                                              takes TLS and one password only; makes both trust its certificate;
 #                                              writes the password to mail-probe/password for scripts/secret-set
@@ -143,5 +144,5 @@ SH
     echo "PASS a stopped connector's alert reached the mailbox, with the link to what to do"
     ;;
   stop) docker rm -f mail-probe > /dev/null ;;
-  *) sed -n '2,11p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,12p' "$0" >&2; exit 2 ;;
 esac

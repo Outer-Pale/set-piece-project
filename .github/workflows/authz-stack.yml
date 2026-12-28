@@ -21,6 +21,7 @@ on:
       - deploy/**
       - platform/**
       - pnpm-lock.yaml
+      - .github/mail-probe
       - .github/workflows/authz-stack.yml
   # Every commit on main gets stack evidence of its own, whatever it touched (skeleton review M31).
   push:
@@ -78,6 +79,14 @@ jobs:
       # platform/e2e (the authz tests) is in the workspace; platform/chain (the D-24 redrive test) has its own lock.
       - run: pnpm install --frozen-lockfile
       - run: pnpm --dir platform/chain install --frozen-lockfile
+      # Plan 3.4: a mailbox for the invites Keycloak sends (invites-on-the-stack).
+      - name: A mailbox outside the stack
+        run: |
+          set -euo pipefail
+          scripts/secrets-init
+          .github/mail-probe start compose.base.yaml
+          scripts/secret-set smtp_password < mail-probe/password
+          { .github/mail-probe env; echo MAILBOX_URL=http://127.0.0.1:8025; } >> "$GITHUB_ENV"
       - name: scripts/up --dev
         id: up
         run: scripts/up --dev
@@ -100,6 +109,7 @@ jobs:
           set -a; . ./.env.dev; set +a
           scripts/authz-check 2>&1 | tee .work/authz-evidence.txt
           grep -q "^PASS first-admin-on-the-stack" .work/authz-evidence.txt # it skips itself without FIRST_ADMIN
+          grep -q "^PASS invites-on-the-stack" .work/authz-evidence.txt # and this one without MAILBOX_URL too
       - name: scripts/up --dev again keeps the store (D-30)
         run: |
           set -euo pipefail
@@ -139,3 +149,4 @@ jobs:
         run: |
           set -a; . ./.env.dev 2>/dev/null || true; set +a
           scripts/down
+          .github/mail-probe stop
