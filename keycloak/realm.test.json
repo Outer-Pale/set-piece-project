@@ -218,7 +218,7 @@
       "alias": "setpiece level 1",
       "config": {
         "loa-condition-level": "1",
-        "loa-max-age": "36000"
+        "loa-max-age": "0"
       }
     },
     {

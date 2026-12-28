@@ -124,7 +124,9 @@ async function tokens(form) {
   const body = await res.json();
   if (!res.ok) throw new Error(`the token request answered ${res.status} ${body.error}`);
   const { acr, amr } = claims(body.access_token);
-  return { refresh: body.refresh_token, acr, amr, twoStep: acr === '2' || (amr ?? []).includes('otp') };
+  const session = { acr, amr, twoStep: acr === '2' || (amr ?? []).includes('otp') };
+  // Hidden, so that a failed check doesn't print it.
+  return Object.defineProperty(session, 'refresh', { value: body.refresh_token });
 }
 const signedIn = ({ verifier }, at) => {
   if (at.kind !== 'app' || !at.query.get('code')) throw new Error(`not signed in: ${at.kind} ${at.query ?? ''}`);
@@ -201,11 +203,19 @@ await api('POST', '/users', {
 const id = (await api('GET', `/users?username=${user}&exact=true`))[0].id;
 const apps = async () => (await api('GET', `/users/${id}/credentials`)).filter((c) => c.type === 'otp').map((c) => c.id);
 
+/** Keycloak counts a sign-in's age in whole seconds, and takes one from the same second as new. */
+const aMoment = () => new Promise((r) => setTimeout(r, 2000));
+
 try {
   // Someone with no app signs in with a password alone, unless the app asks for two steps.
   const old = browser();
   let at = await start(old);
   const before = await signedIn(at, await withPassword(old, at.at, pass));
+  await aMoment();
+  at = await start(old);
+  check('a browser that is already signed in is asked nothing for a plain sign-in', at.at.kind === 'app', at.at.kind);
+  at = await start(old, { acr_values: '2' });
+  check('a browser that is already signed in needs the password again to set an app up', at.at.kind === 'password', at.at.kind);
   check('a sign-in with a password alone does not count as two-step', !before.twoStep, before);
 
   const b = browser();
@@ -227,6 +237,7 @@ try {
   check('it still counts after a refresh', session.twoStep, session);
   const [app] = await apps();
 
+  await aMoment();
   at = await start(b);
   session = await signedIn(at, at.at);
   check('it still counts when the same browser signs in again without being asked anything', session.twoStep, session);

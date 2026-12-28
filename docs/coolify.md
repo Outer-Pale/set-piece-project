@@ -218,7 +218,9 @@ the name. On a plain Docker host, put the variable in `.env` and run `scripts/up
 the container: `docker restart "$(docker ps -qf label=com.docker.compose.service=people)"`.
 
 Admins need two-step sign-in. The app asks them to set it up when they first open Organisation settings: ask them to do that
-straight away, because until then their password is enough to set it up.
+straight away, because until then their password is enough to set it up. Half an hour later, check that nobody else did: the list
+under [A lost phone](#a-lost-phone) must show one line that starts with `otp`. If it shows two, remove both, end their sessions,
+and have them change their password before they set it up again.
 
 ### A lost phone
 
@@ -235,7 +237,7 @@ Remove the app, which is the line that starts with `otp`, using its id:
 kc delete "users/$(person alice)/credentials/<id>" -r setpiece
 ```
 
-End their sessions, in case someone else has the phone:
+End their sessions. Removing the app doesn't, so whoever has the phone could still be signed in as an admin:
 
 ```sh
 kc create "users/$(person alice)/logout" -r setpiece

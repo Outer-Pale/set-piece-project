@@ -79,10 +79,12 @@ describe('REQ-5.2 realm.json', () => {
     for (const e of Object.values(flows).flat() as any[]) if (e.authenticatorConfig) expect(configs).toContain(e.authenticatorConfig);
   });
 
-  it('counts a step for as long as a session can last', () => {
+  it('counts the code for as long as a session can last, and the password not at all', () => {
     expect(realm.ssoSessionMaxLifespan).toBeUndefined(); // Keycloak's default, 10 hours
-    const ages = realm.authenticatorConfig.flatMap((c: any) => [c.config['loa-max-age'], c.config['default.reference.maxAge']]).filter(Boolean);
-    expect(new Set(ages)).toEqual(new Set(['36000']));
+    const config = Object.fromEntries(realm.authenticatorConfig.map((c: any) => [c.alias, c.config]));
+    expect(config['setpiece level 1']['loa-max-age']).toBe('0');
+    expect(config['setpiece level 2']['loa-max-age']).toBe('36000');
+    for (const code of ['setpiece code asked for', 'setpiece code', 'setpiece reset code']) expect(config[code]['default.reference.maxAge']).toBe('36000');
   });
 
   it('sends a person who accepts an invite to the app, already signed in (plan 3.3)', () => {

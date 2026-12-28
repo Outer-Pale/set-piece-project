@@ -116,11 +116,15 @@ Built in 3.6. An admin's powers need a session in which the person used two-step
 
 - "Forgotten your password?" asks for the code before a new password. Keycloak's own flow would instead let whoever holds the mailbox set up a new app ("Reset OTP"), so the realm has a flow of its own, as it does for the browser.
 - An admin's password reset changes only the password, and signs nobody in.
-- Adding a second app asks for a code from the first, and nobody can remove an app from the browser. A lost phone needs the operator: `docs/coolify.md`, "A lost phone".
+- Opening the page that adds a second app asks for a code from the first, and nobody can remove an app from the browser. (A page that was already open is the exception below.) A lost phone needs the operator: `docs/coolify.md`, "A lost phone".
 
 **A changed realm file** keeps Keycloak's other required actions only because `keycloak/init/import.sh` sets `IMPORT_MANAGED_REQUIRED_ACTION=no-delete`.
 
-**For the security review (3.13).** Until an admin has set up an app, their password alone is enough to set one up, and so is their mailbox, by way of a password reset. So an admin should set it up as soon as they are made one. The same holds after the operator removes a lost phone.
+**For the security review (3.13).**
+
+- Until an admin has set up an app, their password alone is enough to set one up, and so is their mailbox, by way of a password reset. So an admin should set it up as soon as they are made one. The same holds after the operator removes a lost phone. A browser left signed in is not enough: setting one up asks for the password again.
+- Someone with the password who opened the set-up page before the admin had an app, and left it open, can still finish it afterwards. The account then has two apps, and theirs works. Keycloak doesn't check again, and the page lives as long as its sign-in does (30 minutes by Keycloak's default, not measured). After an admin sets up their app, the operator can check that it is the only one: `docs/coolify.md`, "The first admin".
+- Removing an app doesn't end the sessions that used it, so the operator must end those too.
 
 ## Transferring an item
 
