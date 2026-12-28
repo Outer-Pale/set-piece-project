@@ -4,6 +4,7 @@ import { openAuthz, readAuthzSecrets, registration } from "./authz.ts";
 import { Config } from "./config.ts";
 import { openDb, readDbPassword } from "./db.ts";
 import { ev } from "./events/organisation.ts";
+import { makeFirstAdmin } from "./first-admin.ts";
 import { createKeycloak } from "./keycloak.ts";
 import { recordOrganisations } from "./organisations.ts";
 import { createRoutes, routes } from "./routes/index.ts";
@@ -39,20 +40,25 @@ const outbound = createOutbound({
 });
 const authz = openAuthz({ outbound, settings: settings.authz, ...readAuthzSecrets(), logger });
 const db = openDb({ service: "people", settings: settings.db, password: readDbPassword(), lifecycle, authz });
+const keycloak = createKeycloak({ outbound, secret });
 const app = await http({
-  routes: createRoutes({ keycloak: createKeycloak({ outbound, secret }), secret }),
+  routes: createRoutes({ keycloak, secret, authz }),
   logger,
   auth: { audience: "people", ...settings.auth },
   lifecycle,
 });
 await app.listen({ port: 8080, host: "0.0.0.0" });
-// Organisations with no row yet get one in the background, tried again each minute until all have it.
-const record = (): Promise<void> =>
-  recordOrganisations(db, platformIndex()?.tenants ?? []).then(
-    (made) => logger.info({ event: "people.organisations_recorded", made }, `recorded ${made} new organisations`),
-    (error: unknown) => {
-      logger.error({ event: "people.organisations_failed", err: error }, "recording organisations stopped; trying again in a minute");
-      setTimeout(() => void record(), 60_000).unref();
-    },
-  );
-void record();
+// In the background, tried again each minute until both are done: organisations with no row yet get one, then the person
+// the operator names becomes the first admin of each organisation that has not had one.
+const prepare = async (): Promise<void> => {
+  const tenants = platformIndex()?.tenants ?? [];
+  const made = await recordOrganisations(db, tenants);
+  logger.info({ event: "people.organisations_recorded", made }, `recorded ${made} new organisations`);
+  await makeFirstAdmin({ db, keycloak, logger }, tenants, settings.firstAdmin);
+};
+const start = (): Promise<void> =>
+  prepare().catch((error: unknown) => {
+    logger.error({ event: "people.start_failed", err: error }, "recording organisations or their first admin stopped; trying again in a minute");
+    setTimeout(() => void start(), 60_000).unref();
+  });
+void start();

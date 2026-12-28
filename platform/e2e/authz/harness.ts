@@ -366,6 +366,8 @@ export interface Stack {
   callPermissions(token: string, method: string, path: string, body?: unknown): Promise<Reply>;
   /** CI only: permissions' reconcile command against the stand-in, run as the service's process would run it (OP-396). */
   reconcile?(): { status: number | null; stdout: string; stderr: string };
+  /** CI only: the real people service, with `env` over its settings (plan 3.2). Everything else asks the stand-in. */
+  startPeople?(env: Record<string, string>): Promise<{ call: Stack["call"]; proc: Proc; stop(): Promise<void> }>;
   /** CI only: deletes a tuple straight from OpenFGA, behind permissions' back, to make the store and OpenFGA disagree. */
   deleteTuple?(tuple: { user: string; relation: string; object: string }): Promise<void>;
   stop(): Promise<void>;
@@ -469,7 +471,7 @@ export async function startStack(): Promise<Stack> {
       },
     });
 
-  const call: Stack["call"] = async (who, method, route, path, init = {}) => {
+  const callTo = (service: Proc): Stack["call"] => async (who, method, route, path, init = {}) => {
     const auth = await fetch(`http://127.0.0.1:${edge.port}/v1/authorize`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -482,8 +484,9 @@ export async function startStack(): Promise<Stack> {
       ...(init.body === undefined ? {} : { "content-type": "application/json" }),
       ...init.headers,
     };
-    return send(`http://127.0.0.1:${sample.port}${path}`, method, headers, init.body);
+    return send(`http://127.0.0.1:${service.port}${path}`, method, headers, init.body);
   };
+  const call = callTo(sample);
 
   const serviceToken: Stack["serviceToken"] = async (input) => {
     const jwks = (await (await fetch(`http://127.0.0.1:${edge.port}/.well-known/jwks.json`)).json()) as { keys: { kid: string }[] };
@@ -512,6 +515,21 @@ export async function startStack(): Promise<Stack> {
         encoding: "utf8",
         timeout: 120_000,
       }),
+    async startPeople(env) {
+      const proc = await startService(
+        "people",
+        [],
+        {
+          ...common,
+          AUTHZ__URL: OPENFGA_URL,
+          USES__PERMISSIONS__URL: `http://127.0.0.1:${permissions.port}`,
+          USES__EDGE_AUTH__URL: `http://127.0.0.1:${edge.port}`,
+          ...env,
+        },
+        secretsDir("people", { "db-password": "people_app", "openfga-key": "openfga-key", "client-secret": "client-people", keycloak_people_secret: "client-people" }),
+      );
+      return { proc, call: callTo(proc), stop: () => stop(proc) };
+    },
     async deleteTuple(tuple) {
       const r = await fetch(`${OPENFGA_URL}/stores/${fga["AUTHZ__STORE_ID"]}/write`, {
         method: "POST",

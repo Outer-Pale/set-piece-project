@@ -12,6 +12,7 @@ export type Generated<T> = T extends ColumnType<infer S, infer I, infer U>
 export type Int8 = ColumnType<string, bigint | number | string, bigint | number | string>;
 
 export interface Organisations {
+  first_admin_made: Generated<boolean>;
   id: string;
   tenant_id: string;
   version: Generated<Int8>;

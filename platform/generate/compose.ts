@@ -201,6 +201,7 @@ function entry(
     environment.AUTH__ISSUER = EDGE_AUTH.issuer;
     environment.AUTH__JWKS_URL = edgeAuthJwksUrl();
   }
+  Object.assign(environment, extra?.environment);
   const out: Record<string, unknown> = {
     image: `\${${imageVar(name)}:?}`,
     restart: 'unless-stopped',

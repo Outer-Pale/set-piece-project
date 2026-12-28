@@ -50,6 +50,13 @@
         "major": 1,
         "rev": 1,
         "type": "people.organisation.created.v1"
+      },
+      {
+        "aggregate": "organisation",
+        "kind": "state",
+        "major": 1,
+        "rev": 1,
+        "type": "people.organisation.changed.v1"
       }
     ]
   },
@@ -62,6 +69,15 @@
         "idempotent": true,
         "method": "GET",
         "path": "/v1/people",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "GET",
+        "path": "/v1/people/me",
         "public": false,
         "timeoutMs": 15000
       },
