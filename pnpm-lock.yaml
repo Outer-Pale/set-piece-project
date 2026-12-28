@@ -311,9 +311,18 @@ importers:
       '@outer-pale/chassis-core':
         specifier: 'catalog:'
         version: 0.12.1(supports-color@7.2.0)
+      '@outer-pale/chassis-db':
+        specifier: 'catalog:'
+        version: 0.12.1(supports-color@7.2.0)
+      '@outer-pale/chassis-events':
+        specifier: 'catalog:'
+        version: 0.12.1(supports-color@7.2.0)
       '@outer-pale/chassis-http':
         specifier: 'catalog:'
         version: 0.12.1(@outer-pale/chassis-db@0.12.1(supports-color@7.2.0))(supports-color@7.2.0)
+      kysely:
+        specifier: 'catalog:'
+        version: 0.29.9
       typebox:
         specifier: 'catalog:'
         version: 1.4.9
@@ -333,6 +342,12 @@ importers:
       eslint:
         specifier: 'catalog:'
         version: 10.17.0(jiti@2.7.0)(supports-color@7.2.0)
+      kysely-codegen:
+        specifier: 'catalog:'
+        version: 0.20.0(kysely@0.29.9)(pg@8.23.1)(typescript@5.9.3)
+      pg:
+        specifier: 'catalog:'
+        version: 8.23.1
       typescript:
         specifier: 'catalog:'
         version: 5.9.3

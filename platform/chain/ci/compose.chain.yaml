@@ -56,6 +56,9 @@ services:
       - { source: permissions_owner_scram, target: /run/secrets/pg-init/permissions_owner.scram }
       - { source: permissions_app_scram, target: /run/secrets/pg-init/permissions_app.scram }
       - { source: permissions_cdc_scram, target: /run/secrets/pg-init/permissions_cdc.scram }
+      - { source: people_owner_scram, target: /run/secrets/pg-init/people_owner.scram }
+      - { source: people_app_scram, target: /run/secrets/pg-init/people_app.scram }
+      - { source: people_cdc_scram, target: /run/secrets/pg-init/people_cdc.scram }
     volumes:
       - ../../../pg/init.sql:/pg/init.sql:ro
 
@@ -299,3 +302,6 @@ secrets:
   permissions_app_scram: { file: ./.secrets/permissions_app.scram }
   permissions_cdc: { file: ./.secrets/permissions_cdc }
   permissions_cdc_scram: { file: ./.secrets/permissions_cdc.scram }
+  people_owner_scram: { file: ./.secrets/people_owner.scram }
+  people_app_scram: { file: ./.secrets/people_app.scram }
+  people_cdc_scram: { file: ./.secrets/people_cdc.scram }

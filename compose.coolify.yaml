@@ -382,6 +382,8 @@ services:
     secrets:
       - kafka_connect
       - kafka_connect_producer
+      - source: people_cdc
+        target: /run/secrets/people_cdc
       - source: permissions_cdc
         target: /run/secrets/permissions_cdc
       - source: sample_cdc
@@ -819,6 +821,8 @@ services:
     secrets:
       - source: keycloak_people_secret
         target: /run/secrets/chassis/keycloak_people_secret
+      - source: people_app
+        target: /run/secrets/chassis/db-password
     volumes:
       - type: bind
         source: ./platform/index.json
@@ -1269,6 +1273,12 @@ services:
         tag: pg-init-services
     secrets:
       - postgres_password
+      - source: people_owner_scram
+        target: /run/secrets/pg-init/people_owner.scram
+      - source: people_app_scram
+        target: /run/secrets/pg-init/people_app.scram
+      - source: people_cdc_scram
+        target: /run/secrets/pg-init/people_cdc.scram
       - source: permissions_owner_scram
         target: /run/secrets/pg-init/permissions_owner.scram
       - source: permissions_app_scram
@@ -1429,6 +1439,16 @@ secrets:
     file: ./secrets/kafka_svc_collector
   kafka_svc_spike:
     file: ./secrets/kafka_svc_spike
+  people_owner:
+    file: ./secrets/people_owner
+  people_owner_scram:
+    file: ./secrets/people_owner.scram
+  people_app:
+    file: ./secrets/people_app
+  people_app_scram:
+    file: ./secrets/people_app.scram
+  people_cdc_scram:
+    file: ./secrets/people_cdc.scram
   permissions_owner:
     file: ./secrets/permissions_owner
   permissions_owner_scram:
@@ -1459,6 +1479,8 @@ secrets:
     file: ./secrets/sample_sink_app.scram
   sample_sink_cdc_scram:
     file: ./secrets/sample_sink_cdc.scram
+  people_cdc:
+    file: ./secrets/people_cdc
   permissions_cdc:
     file: ./secrets/permissions_cdc
   sample_cdc:

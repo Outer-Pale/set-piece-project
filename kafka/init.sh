@@ -18,6 +18,11 @@ acl() {
   "$KAFKA_BIN/kafka-acls.sh" --bootstrap-server "$BOOTSTRAP" --command-config "$ADMIN_CONFIG" --add "$@"
 }
 
+# people
+topic ev.people.organisation 3 retention.ms=-1,retention.bytes=-1
+topic audit.people 1 retention.ms=-1,retention.bytes=-1
+topic __debezium-heartbeat.cdc.people 1 retention.ms=3600000
+acl --allow-principal User:connect-producer --operation Write --operation Describe --topic __debezium-heartbeat.cdc.people
 # permissions
 topic ev.permissions.relationship 3 retention.ms=-1,retention.bytes=-1
 topic audit.permissions 1 retention.ms=-1,retention.bytes=-1

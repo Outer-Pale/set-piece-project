@@ -1,5 +1,34 @@
 {
   "calls": [],
+  "database": {
+    "poolMax": 10
+  },
+  "events": {
+    "acceptsCommandsFrom": [],
+    "aggregates": [
+      "organisation"
+    ],
+    "audits": [
+      {
+        "major": 1,
+        "rev": 1,
+        "type": "people.audit.discard.v1"
+      }
+    ],
+    "commandTargets": [],
+    "commands": [],
+    "schemaBase": "https://outer-pale.github.io/set-piece-project",
+    "subscriptions": [],
+    "types": [
+      {
+        "aggregate": "organisation",
+        "kind": "state",
+        "major": 1,
+        "rev": 1,
+        "type": "people.organisation.created.v1"
+      }
+    ]
+  },
   "http": {
     "port": 8080,
     "routes": [
