@@ -118,7 +118,7 @@ export const transferExample: RouteDeclaration = {
     if (!unfinished && !owners.includes(from)) {
       // No owner and no unfinished transfer: the last change of owner has not reached permissions yet.
       if (owners.length === 0 && row.transfer_from === null) throw refuse("authz-unavailable", 503, "The last change of owner is still being applied.", true);
-      throw refuse("not-the-owner", 409, "Somebody else owns this example now.");
+      throw refuse("not-the-owner", 409, "This example is not theirs to transfer now.");
     }
     const { tenant } = request.caller;
     if (!(await access().can(request, "can_transfer", { type: EXAMPLE_TYPE, id, tenant }))) {

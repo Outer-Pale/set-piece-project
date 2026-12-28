@@ -74,7 +74,7 @@ check.
 
 Built in 3.11, in `sample` (`services/sample/src/routes/transfer.ts`). Both routes need an admin of the caller's organisation: `can_transfer_examples` on `tenant`, `sample`'s own relation, refused with an audited 403 before anything about the person or the example is said.
 
-- **`GET /v1/owners/{person}/examples`** lists the id, name, type and version of what someone owns. `permissions` says which (`GET /v1/grants/held`, for the service that owns the type only) and `sample` adds the names, as the note of 25 December on ADR 0022 says. The list ends only where `nextPageToken` is missing: a page can be short or empty before that, and an item whose transfer stopped can come twice.
+- **`GET /v1/owners/{person}/examples`** lists the id, name, type and version of what someone owns. `permissions` says which (`GET /v1/grants/held`, for the service that owns the type only) and `sample` adds the names, as the note of 25 December on ADR 0022 says. The list ends only where `nextPageToken` is missing: a page can be short or empty before that, and an item whose transfer stopped can come twice. Keep the later copy: its version is the newer one.
 - **`POST /v1/examples/{id}/transfer`** with `{ from, to }`, `If-Match` and `Idempotency-Key` moves one example. The app sends one call per item, so each has its own answer and a partial failure can name what is left.
 
 | Answer | Meaning |

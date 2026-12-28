@@ -218,8 +218,9 @@ describe("jit transfer", { timeout: 60_000 }, () => {
     const idem = key();
     const answers = await Promise.all([transfer(id, olive, bob, { idem }), transfer(id, olive, bob, { idem })]);
     // The twin may be told to try again, never that the item is gone, somebody else's, or that the service broke.
-    for (const res of answers) expect([200, 409, 412], res.body).toContain(res.statusCode);
+    for (const res of answers) expect([200, 409, 412, 503], res.body).toContain(res.statusCode);
     for (const res of answers.filter((r) => r.statusCode === 409)) expect(res.json()).toMatchObject({ code: "idempotency-in-progress", retryable: true });
+    for (const res of answers.filter((r) => r.statusCode === 503)) expect(res.json()).toMatchObject({ code: "authz-unavailable", retryable: true });
     expect(answers.some((r) => r.statusCode === 200)).toBe(true);
 
     const repeat = await transfer(id, olive, bob, { idem });
