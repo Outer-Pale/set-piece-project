@@ -108,7 +108,7 @@ Built in 3.6. An admin's powers need a session in which the person used two-step
 
 **What is refused.** Every admin route, in `people` and in `sample`, answers 403 `two-step-needed` to an admin whose session didn't use it. That includes a session from before they became an admin. Someone who isn't an admin gets the audited 403 `forbidden` first, so the code tells them nothing. `GET /v1/people/me` doesn't ask for it: the app needs to show an admin the way in.
 
-**How a service knows.** Keycloak writes two claims in the access token. `acr` is `2` when the app asked for two steps (`acr_values=2`) and got them, setting up an app included. `amr` holds `otp` when a code was used at any sign-in. Either one makes `edge-auth` put the word `two-step` in the internal token's `scope`, which services already receive; a Keycloak scope of that name is dropped. Both claims stay for as long as Keycloak's session can last, 10 hours, so a refresh keeps them.
+**How a service knows.** Keycloak writes two claims in the access token. `acr` is `2` when the app asked for two steps (`acr_values=2`) and got them, setting up an app included. It is `0` or `1` otherwise. `amr` holds `otp` when a code was used at any sign-in. Either one makes `edge-auth` put the word `two-step` in the internal token's `scope`, which services already receive; a Keycloak scope of that name is dropped. Both claims stay for as long as Keycloak's session can last, 10 hours, so a refresh keeps them.
 
 **How someone gets there.** The app sends an admin who was refused to Keycloak with `acr_values=2` and `prompt=login`. They give their password again, then a code, or set up an app if they have none. From then on every sign-in asks them for a code, whoever started it.
 
@@ -118,12 +118,12 @@ Built in 3.6. An admin's powers need a session in which the person used two-step
 - An admin's password reset changes only the password, and signs nobody in.
 - Opening the page that adds a second app asks for a code from the first, and nobody can remove an app from the browser. (A page that was already open is the exception below.) A lost phone needs the operator: `docs/coolify.md`, "A lost phone".
 
-**A changed realm file** keeps Keycloak's other required actions only because `keycloak/init/import.sh` sets `IMPORT_MANAGED_REQUIRED_ACTION=no-delete`.
+**A changed realm file** keeps Keycloak's other required actions: the import removes only what it made itself, and `keycloak/init/import.sh` sets `IMPORT_MANAGED_REQUIRED_ACTION=no-delete` so that it removes none at all.
 
 **For the security review (3.13).**
 
 - Until an admin has set up an app, their password alone is enough to set one up, and so is their mailbox, by way of a password reset. So an admin should set it up as soon as they are made one. The same holds after the operator removes a lost phone. A browser left signed in is not enough: setting one up asks for the password again.
-- Someone with the password who opened the set-up page before the admin had an app, and left it open, can still finish it afterwards. The account then has two apps, and theirs works. Keycloak doesn't check again, and the page lives as long as its sign-in does (30 minutes by Keycloak's default, not measured). After an admin sets up their app, the operator can check that it is the only one: `docs/coolify.md`, "The first admin".
+- Someone with the password who opened the set-up page before the admin had an app, and left it open, can still finish it afterwards. The account then has two apps, and theirs works. Keycloak doesn't check again, reloading the page keeps it alive, and neither a new password nor ending the sessions closes it. Restarting Keycloak does. So the operator restarts it once an admin has set up their app, and checks that it is the only one: `docs/coolify.md`, "The first admin".
 - Removing an app doesn't end the sessions that used it, so the operator must end those too.
 
 ## Transferring an item

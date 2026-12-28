@@ -218,9 +218,19 @@ the name. On a plain Docker host, put the variable in `.env` and run `scripts/up
 the container: `docker restart "$(docker ps -qf label=com.docker.compose.service=people)"`.
 
 Admins need two-step sign-in. The app asks them to set it up when they first open Organisation settings: ask them to do that
-straight away, because until then their password is enough to set it up. Half an hour later, check that nobody else did: the list
-under [A lost phone](#a-lost-phone) must show one line that starts with `otp`. If it shows two, remove both, end their sessions,
-and have them change their password before they set it up again.
+straight away, because until then their password is enough to set it up. Once they have, make sure that nobody else did too:
+
+1. Restart Keycloak, which closes a set-up page that someone else may still have open. Nobody can sign in until it is back, a
+   minute or so:
+
+   ```sh
+   docker restart "$(docker ps -qf label=com.docker.compose.service=keycloak)"
+   ```
+
+2. List how they sign in, as under [A lost phone](#a-lost-phone). There must be one line that starts with `otp`.
+
+If there are two, remove both, have them change their password, end their sessions and restart Keycloak again. Then they set it
+up again.
 
 ### A lost phone
 
