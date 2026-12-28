@@ -208,7 +208,8 @@ here, once the stack runs release 3's `people` image:
 
 1. Add the person, as above.
 2. In Coolify, set `FIRST_ADMIN` to their username, not their email address. Case doesn't matter.
-3. Redeploy. They are an admin a few seconds after `people` starts.
+3. Redeploy. They are an admin within a couple of minutes. One `people.start_failed` line in the `people` log is normal:
+   Keycloak was still starting, and `people` tries again a minute later.
 
 This works once. After it has, another redeploy changes nothing: it doesn't restore an admin who was removed, and
 another name does nothing. If nobody active in the organisation has that username yet, the next deploy looks again, and the

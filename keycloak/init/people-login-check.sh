@@ -67,10 +67,10 @@ reads "reads that organization's tenant id" "/organizations/$org" '.attributes.t
 # Without view-users Keycloak answers 200 with an empty list, so the check names the people it expects.
 reads "lists the members, with id, name, email and whether they are active" "/organizations/$org/members" \
   'map(select(.id and .firstName and .lastName and .email and .enabled) | .username) | index("test-dev") != null and index("test-dev-2") != null'
-# An exact search also matches an email, but not part of a username: makeFirstAdmin relies on finding the one it names.
-reads "finds a member by the exact username" "/organizations/$org/members?search=test-dev&exact=true&max=1000" 'map(.username) == ["test-dev"]'
 bob=$(jq -r '.[]? | select(.username == "test-dev-2").id' "$answer")
 bob=${bob:-none}
+# An exact search also matches an email, but not part of a username: makeFirstAdmin relies on finding the one it names.
+reads "finds a member by the exact username" "/organizations/$org/members?search=test-dev&exact=true&max=1000" 'map(.username) == ["test-dev"]'
 reads "finds a member by part of a name" "/organizations/$org/members?search=bob" 'map(.username) == ["test-dev-2"]'
 reads "reads one member by id" "/organizations/$org/members/$bob" '.username == "test-dev-2"'
 call "$admin" GET "/users?username=test-no-org&exact=true" >/dev/null
