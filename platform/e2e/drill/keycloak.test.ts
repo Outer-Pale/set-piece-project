@@ -58,10 +58,11 @@ describe("drill: keycloak stopped", () => {
     // Kong logs the address only once it gives up on Keycloak, which can take its 60 s connect timeout.
     const answers = await Promise.all(links.map((link) => hostHttps("GET", `/realms/setpiece/${link}`, {}, undefined, 90_000)));
     for (const { status } of answers) expect([502, 503, 504]).toContain(status);
-    // Both requests, each with its token taken out.
-    const found = await within(60_000, async () => stored(mark).split("=REDACTED").length > 2);
-    expect(stored(token)).not.toContain(token);
-    expect(found, stored(mark)).toBe(true);
+    // Both requests are stored, with the token taken out.
+    const both = async () => ["action-token", "registrations"].every((path) => stored(mark).includes(path));
+    expect(await within(60_000, both), stored(mark)).toBe(true);
+    expect(stored(mark)).toContain("=REDACTED");
+    expect(stored(mark)).not.toContain(token);
   });
 
   // Skeleton review M23: while Keycloak stays down, nobody new can sign in.
