@@ -10,6 +10,9 @@ import { Value } from "typebox/value";
 /** The OpenFGA type of the example aggregate: the service's name in underscore form, then the aggregate (D-20). */
 export const EXAMPLE_TYPE = "sample_example";
 
+/** The base module's organisation type. This service asks about it and never grants on it: `people` owns it. */
+const ORGANISATION_TYPE = "tenant";
+
 /** The service's model module, relative to the service directory. The image carries it: `authz()` reads it at start-up. */
 export const MODEL = "src/authz/model.fga";
 
@@ -29,6 +32,8 @@ export const relations = [
   { type: EXAMPLE_TYPE, relation: "can_read", sensitive: false },
   { type: EXAMPLE_TYPE, relation: "can_change", sensitive: true },
   { type: EXAMPLE_TYPE, relation: "can_share", sensitive: true },
+  { type: EXAMPLE_TYPE, relation: "can_transfer", sensitive: true },
+  { type: ORGANISATION_TYPE, relation: "can_transfer_examples", sensitive: true },
 ];
 
 /** An outbound client for the registration below: it is never called, so any call is a bug. */
@@ -164,6 +169,30 @@ export async function grantsOn(request: Request, object: string, page: { pageSiz
   // The object is this service's own, so the only part of the query a caller can get wrong is the page token.
   if (response.status === 400 && pageToken !== undefined) throw new ProblemException(problem("invalid-page-token", 400));
   return understood(GrantPage, "permissions", response, unavailable);
+}
+
+/** One page of the objects someone holds a relation on. */
+const HeldPage = Type.Object({ items: Type.Array(Type.Object({ object: Type.String() })), nextPageToken: Type.Optional(Type.String({ minLength: 1 })) });
+
+/**
+ * The ids of the examples a person owns, from permissions' `GET /v1/grants/held`, which may name some that are deleted by now.
+ * As with {@link grantsOn}, the route must check first that the caller may see them, and a list that cannot be had throws.
+ */
+export async function ownedBy(request: Request, person: string, page: { pageSize: number; pageToken?: string }): Promise<{ ids: string[]; nextPageToken?: string }> {
+  const { pageSize, pageToken } = page;
+  const query = new URLSearchParams({ user: `user:${person}`, relation: "owner", type: EXAMPLE_TYPE, pageSize: String(pageSize), ...(pageToken === undefined ? {} : { pageToken }) });
+  const unavailable: Unavailable = (why) =>
+    new ProblemException(problem("authz-unavailable", 503, { detail: `the list of what this person owns could not be read (${why})`, retryable: true }));
+  const response = await ask(request, "permissions", `/v1/grants/held?${query.toString()}`, unavailable);
+  if (response.status === 400 && pageToken !== undefined) throw new ProblemException(problem("invalid-page-token", 400));
+  const { items, nextPageToken } = understood(HeldPage, "permissions", response, unavailable);
+  return { ids: items.map((i) => i.object.slice(EXAMPLE_TYPE.length + 1)), ...(nextPageToken === undefined ? {} : { nextPageToken }) };
+}
+
+/** Refuses (403, audited) anyone but an admin of the caller's own organisation. */
+export async function requireAdmin(request: Request): Promise<void> {
+  const tenant = request.caller?.tenant ?? "";
+  await access().require(request, "can_transfer_examples", { type: ORGANISATION_TYPE, id: tenant, tenant });
 }
 
 /**

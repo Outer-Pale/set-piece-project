@@ -100,6 +100,7 @@ jobs:
           set -a; . ./.env.dev; set +a
           scripts/authz-check 2>&1 | tee .work/authz-evidence.txt
           grep -q "^PASS first-admin-on-the-stack" .work/authz-evidence.txt # it skips itself without FIRST_ADMIN
+          grep -q "^PASS transfer-by-admin" .work/authz-evidence.txt # so does this one
       - name: scripts/up --dev again keeps the store (D-30)
         run: |
           set -euo pipefail

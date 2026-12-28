@@ -63,7 +63,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: 4092155d4c8e3ff411e469a570cc55fcc73777fc4e0edd170fe5ffa84253956c
+      setpiece.config-hash: 68c4091113a09ce374a276082632a8f06b534f2d5162935f1c689edfd82f80e8
   people:
     image: ${IMAGE_PEOPLE:?}
     restart: unless-stopped
@@ -641,7 +641,7 @@ services:
       setpiece.config-hash: dbaa68ec2ad180885b952ed5700633f9e26b69bb6ed41e94f095a07fe5abe68c
   kong:
     labels:
-      setpiece.config-hash: 62dcce21a72f2afc89a15f053e43b7e014679be0eac6040016ab6bde6fa35fb4
+      setpiece.config-hash: 94c6d3ba4ae7a4c417069e05d54762cfdaa3e35718a864a41a64aac157647082
     depends_on:
       people:
         condition: service_healthy

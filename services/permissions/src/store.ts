@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Db, TxContext } from "@outer-pale/chassis-db";
 import type { EventsTrx } from "@outer-pale/chassis-events";
-import { sql, type Kysely } from "kysely";
+import { sql, type ExpressionBuilder, type Kysely } from "kysely";
 import type { DB } from "./db-types.ts";
 import { relationships } from "./db.ts";
 import { relationshipGranted, relationshipRevoked } from "./events/relationship.ts";
@@ -152,6 +152,9 @@ export async function settleRevoke(db: Db<DB>, ctx: TxContext, key: Relationship
   );
 }
 
+/** A stored grant, or a revoke OpenFGA has not applied yet: the subject still has access. */
+const inForce = (eb: ExpressionBuilder<DB, "relationship_version">) => eb.or([eb("op", "=", "grant"), eb("revoke_pending", "=", true)]);
+
 /** Where a page of {@link listGrants} ended. */
 export type GrantCursor = Pick<RelationshipKey, "relation" | "subject">;
 
@@ -161,8 +164,27 @@ export type GrantCursor = Pick<RelationshipKey, "relation" | "subject">;
  */
 export async function listGrants(db: Db<DB>, ctx: TxContext, object: string, limit: number, after?: GrantCursor): Promise<GrantCursor[]> {
   return db.tx(ctx, (trx) => {
-    let q = trx.selectFrom("relationship_version").select(["relation", "subject"]).where("object", "=", object).where((eb) => eb.or([eb("op", "=", "grant"), eb("revoke_pending", "=", true)]));
+    let q = trx.selectFrom("relationship_version").select(["relation", "subject"]).where("object", "=", object).where(inForce);
     if (after !== undefined) q = q.where((eb) => eb(eb.refTuple("relation", "subject"), ">", eb.tuple(after.relation, after.subject)));
     return q.orderBy("relation").orderBy("subject").limit(limit).execute();
+  });
+}
+
+/**
+ * Up to `limit` objects of `type` that `subject` holds `relation` on, by the same rule as {@link listGrants}, in the caller's
+ * tenant, in order of object and starting after `after`. No index leads with the subject, so it reads the tenant's rows: an
+ * admin asks this now and then, about an organisation of a few hundred people.
+ */
+export async function listHeld(db: Db<DB>, ctx: TxContext, held: { type: string; relation: string; subject: string }, limit: number, after?: string): Promise<string[]> {
+  return db.tx(ctx, async (trx) => {
+    let q = trx
+      .selectFrom("relationship_version")
+      .select("object")
+      .where("subject", "=", held.subject)
+      .where("relation", "=", held.relation)
+      .where((eb) => eb.fn<boolean>("starts_with", ["object", eb.val(`${held.type}:`)]))
+      .where(inForce);
+    if (after !== undefined) q = q.where("object", ">", after);
+    return (await q.orderBy("object").limit(limit).execute()).map((r) => r.object);
   });
 }

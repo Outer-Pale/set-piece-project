@@ -48,6 +48,9 @@
           "can_share": {
             "directly_related_user_types": []
           },
+          "can_transfer": {
+            "directly_related_user_types": []
+          },
           "owner": {
             "directly_related_user_types": [
               {
@@ -101,6 +104,16 @@
             "relation": "owner"
           }
         },
+        "can_transfer": {
+          "tupleToUserset": {
+            "computedUserset": {
+              "relation": "admin"
+            },
+            "tupleset": {
+              "relation": "tenant"
+            }
+          }
+        },
         "owner": {
           "this": {}
         },
@@ -131,6 +144,13 @@
               "file": "modules/people.fga"
             }
           },
+          "can_transfer_examples": {
+            "directly_related_user_types": [],
+            "module": "sample",
+            "source_info": {
+              "file": "modules/sample.fga"
+            }
+          },
           "member": {
             "directly_related_user_types": [
               {
@@ -148,6 +168,11 @@
           "this": {}
         },
         "can_manage_people": {
+          "computedUserset": {
+            "relation": "admin"
+          }
+        },
+        "can_transfer_examples": {
           "computedUserset": {
             "relation": "admin"
           }

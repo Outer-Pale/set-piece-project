@@ -26,6 +26,25 @@ tuples:
   - user: user:bob
     relation: member
     object: tenant:b
+  # Ada is an admin of tenant a and beth of tenant b. Example 2 is shared with ada; example 3 has no link to its organisation.
+  - user: user:ada
+    relation: admin
+    object: tenant:a
+  - user: user:beth
+    relation: admin
+    object: tenant:b
+  - user: tenant:a
+    relation: tenant
+    object: sample_example:2
+  - user: user:anne
+    relation: owner
+    object: sample_example:2
+  - user: user:ada
+    relation: viewer
+    object: sample_example:2
+  - user: user:anne
+    relation: owner
+    object: sample_example:3
 tests:
   - name: the owner reads, changes and shares
     check:
@@ -35,6 +54,7 @@ tests:
           can_read: true
           can_change: true
           can_share: true
+          can_transfer: false
   - name: a viewer reads but cannot change or share
     check:
       - user: user:vic
@@ -43,6 +63,7 @@ tests:
           can_read: true
           can_change: false
           can_share: false
+          can_transfer: false
   - name: a person of another tenant cannot read
     check:
       - user: user:bob
@@ -56,3 +77,54 @@ tests:
         type: sample_example
         assertions:
           can_read: []
+  - name: an admin can transfer an item but not open, change or share it
+    check:
+      - user: user:ada
+        object: sample_example:1
+        assertions:
+          can_transfer: true
+          can_read: false
+          can_change: false
+          can_share: false
+  - name: an admin the item is shared with can open it, and still cannot change it
+    check:
+      - user: user:ada
+        object: sample_example:2
+        assertions:
+          can_transfer: true
+          can_read: true
+          can_change: false
+  - name: an item with no link to its organisation cannot be transferred
+    check:
+      - user: user:ada
+        object: sample_example:3
+        assertions:
+          can_transfer: false
+  - name: an admin's lists hold what they may transfer, and only what is shared with them to read
+    list_objects:
+      - user: user:ada
+        type: sample_example
+        assertions:
+          can_transfer: [sample_example:1, sample_example:2]
+          can_read: [sample_example:2]
+  - name: an admin of another organisation can do nothing
+    check:
+      - user: user:beth
+        object: sample_example:1
+        assertions:
+          can_transfer: false
+          can_read: false
+  - name: only an admin of the organisation may ask what someone in it owns
+    check:
+      - user: user:ada
+        object: tenant:a
+        assertions:
+          can_transfer_examples: true
+      - user: user:anne
+        object: tenant:a
+        assertions:
+          can_transfer_examples: false
+      - user: user:beth
+        object: tenant:a
+        assertions:
+          can_transfer_examples: false
