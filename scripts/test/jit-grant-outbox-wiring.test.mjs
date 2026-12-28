@@ -71,7 +71,10 @@ test('grant-outbox-wiring: every service owning OpenFGA types can send a grant c
       if (other === owner) continue;
       for (const type of types) assert.equal(ownsType(index, source, `${type}:1`), false, `${source} may grant on ${other}'s ${type}`);
     }
-    for (const base of ['tenant', 'user', 'app', 'floor']) assert.equal(ownsType(index, source, `${base}:1`), false, `${source} may grant on ${base}`);
+    // The one exception is the organisation, which is people's (plan 3.1).
+    for (const base of ['tenant', 'user', 'app', 'floor']) {
+      assert.equal(ownsType(index, source, `${base}:1`), base === 'tenant' && source === 'people', `${source} on ${base}`);
+    }
   }
 
   // Services that own nothing (permissions itself, sample-sink, edge-auth) may grant on nothing.

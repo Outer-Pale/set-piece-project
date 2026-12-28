@@ -69,7 +69,7 @@ describe("routes", () => {
     fake = await startFakeOpenFga({ storeId: "store-test", modelId: "model-test", presharedKey: KEY });
     outbound = createOutbound({ targets: { openfga: { url: fake.url } }, report: () => undefined });
     db = openDb({ service: "permissions", settings, password: pg.password });
-    usePlatformIndex({ ownedTypes: { sample: ["sample_example"], "sample-sink": ["sample_sink_item"] } });
+    usePlatformIndex({ ownedTypes: { sample: ["sample_example"], "sample-sink": ["sample_sink_item"], people: ["tenant"] } });
     usePageTokenKey(pg.password);
     useApply({
       readStored: (ctx, key) => readStored(db, ctx, key),
@@ -136,6 +136,19 @@ describe("routes", () => {
     expect(await versions(foreign)).toBe("");
     expect(await events(foreign)).toHaveLength(0);
     expect(tuples(foreign)).toHaveLength(0);
+  });
+
+  // Plan 3.1: people alone writes on the organisation, and only on the caller's own.
+  it("routes-tenant-admin: people makes someone an admin of the caller's organisation; another organisation or service gets 403", async () => {
+    const admin = async (name: string, tenant: string) =>
+      (await post("/v1/grants", await service(name), { object: `tenant:${tenant}`, relation: "admin", user: "user:ada", version: 1 })).statusCode;
+    expect(await admin("sample", TENANT)).toBe(403);
+    expect(await admin("people", PERSON)).toBe(403);
+    expect(await versions(`tenant:${TENANT}`)).toBe("");
+    expect(await admin("people", TENANT)).toBe(204);
+    expect(await versions(`tenant:${TENANT}`)).toBe("1:grant");
+    expect(await versions(`tenant:${PERSON}`)).toBe("");
+    expect(tuples("user:ada")).toHaveLength(1);
   });
 
   it("routes-wildcard-422: a grant to every user (user:*) gets 422 and nothing is stored, published or applied (skeleton review L20)", async () => {

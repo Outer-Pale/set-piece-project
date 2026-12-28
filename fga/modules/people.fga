@@ -1,0 +1,8 @@
+module people
+
+# The service's OpenFGA module. Its object is the organisation itself, the base module's `tenant` (fga/base.fga), so this
+# extends that type instead of defining one (docs/designs/org-admin.md). Every relation defined here is declared, with its
+# sensitivity, in src/authz.ts: start-up stops when they differ.
+extend type tenant
+  relations
+    define can_manage_people: admin

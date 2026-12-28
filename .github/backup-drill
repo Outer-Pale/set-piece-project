@@ -57,6 +57,7 @@ arrived() {
   [ "$(docker exec -u postgres "$(cid postgres)" psql -At -d sample -v ON_ERROR_STOP=1 -c "select count(*) from chassis_outbox o
     join chassis_inbox i on i.id = o.id::text where o.kind = 'event' and o.aggregateid = '$1'" 2> /dev/null)" = 1 ]
 }
+in_people() { docker exec -u postgres "$(cid postgres)" psql -qAt -d people -v ON_ERROR_STOP=1 -c "$1"; }
 stored() { find "$d/bucket/drill" -name 'setpiece-*.tar.age' | wc -l; }
 
 # A hung attempt must not outlive its time limit in this image: it would hold the lock.
@@ -76,6 +77,8 @@ until_true 60 arrived "$(example)" || fail "the first example's event did not ar
 docker stop "$(cid connect)" > /dev/null
 scripts/coolify-check "$p" "$person"
 held=$(example)
+# Plan 3.1: the backup holds people's database too.
+in_people "create table backup_drill as select '$held' as example"
 before=$(stored)
 docker exec "$(cid backup)" backup.sh now
 ! arrived "$held" || fail "the held event arrived before the backup"
@@ -118,6 +121,9 @@ pass "secrets/ is what was backed up"
 scripts/coolify-up
 until_true 120 arrived "$held" || fail "the event held back at the backup did not arrive after the restore"
 pass "the event held back at the backup arrived after the restore"
+[ "$(in_people 'select example from backup_drill')" = "$held" ] || fail "people's database is not what was backed up"
+in_people 'drop table backup_drill'
+pass "people's database is what was backed up"
 scripts/coolify-check "$p" "$person"
 until_true 60 arrived "$(example)" || fail "a new example's event did not arrive after the restore"
 pass "a new event arrives after the restore"

@@ -143,6 +143,21 @@ describe('ownership refusals (D-20, Pitfall 6)', () => {
   });
 });
 
+describe("the organisation type is people's (plan 3.1)", () => {
+  const people = withAuthz('people');
+  const types = (files: Parameters<typeof loadDeclarations>[0], owned: Record<string, string[]>) =>
+    JSON.parse(buildPlatformIndex(loadDeclarations(files), tenants, owned)).ownedTypes;
+  it('gives tenant to people, beside any type of its own, and to nobody else', () => {
+    expect(types([people, withAuthz('sample')], { sample: ['sample_example'] })).toEqual({ people: ['tenant'], sample: ['sample_example'] });
+    expect(types([people], { people: ['people_invite'] })).toEqual({ people: ['people_invite', 'tenant'] });
+  });
+  it('gives it to nobody while people declares no authz', () => {
+    const d = JSON.parse(people.text);
+    delete d.authz;
+    expect(types([{ path: people.path, text: JSON.stringify(d) }, withAuthz('sample')], { sample: ['sample_example'] })).toEqual({ sample: ['sample_example'] });
+  });
+});
+
 describe('senders for permissions (Pitfall 14)', () => {
   const sample = (targets: string[]) => {
     const d = JSON.parse(read('fixtures/events/sample.json'));

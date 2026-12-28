@@ -18,7 +18,7 @@ export function save(name: string, value: unknown): void {
 export const load = <T>(name: string): T => JSON.parse(readFileSync(join(STATE, `${name}.json`), "utf8")) as T;
 
 /** The services with a database: each reports not ready while Postgres is down. */
-export const DB_SERVICES = ["permissions", "sample", "sample-sink"];
+export const DB_SERVICES = ["people", "permissions", "sample", "sample-sink"];
 
 /** The service's own /readyz status, asked from inside its container (no service publishes a port); 0 when it cannot be asked. */
 export function readyz(service: string): number {

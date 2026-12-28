@@ -40,10 +40,14 @@ The relation and the type are already in the deployed model and in `services/sam
 
 `admin` has to be in the base module: an item module is also composed with the base on its own, and `admin from tenant` does not compose there unless the base defines `admin`.
 
+Both are in chassis 0.13.0 (plan 3.1a): `authz({ types: { organisation: "tenant" } })` and `authz({ baseSource })`.
+
 Alongside it, in this repository:
 
 - `platform/index.json` gives `tenant` to `people`. The generator gives the base types to no service today, so `permissions` would refuse the grant with 403.
 - The copies of `base.fga` used in tests change with it: `test/authz/base.fga` in `sample` and `permissions` here, and the service template's.
+
+**Built in 3.1.** `people` has a database with one row per organisation, `organisations`, whose id is the tenant id, so a grant on the row is a grant on `tenant:<id>`. It makes a missing row at start-up and publishes `people.organisation.created.v1`. The model has `admin` on `tenant`, and `can_manage_people` in `people`'s own module. Nobody is an admin yet and nothing checks for one: that is 3.2.
 
 ## Simpler designs weighed
 

@@ -37,7 +37,7 @@ export const grantCommand = {
 };
 
 /** The services whose grant commands this one accepts (Pitfall 14). The generator writes it to platform/index.json. */
-export const COMMAND_SENDERS = ["sample"] as const;
+export const COMMAND_SENDERS = ["people", "sample"] as const;
 
 /**
  * The service's events. `ev.extension` goes to `createDb` (src/db.ts) and `ev.declaration` to `defineService` (src/main.ts).

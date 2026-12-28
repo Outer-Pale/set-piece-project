@@ -42,6 +42,8 @@ services:
     secrets:
       - source: edge_auth_signing_key
         target: /run/secrets/chassis/edge_auth_signing_key
+      - source: client-people
+        target: /run/secrets/chassis/clients/people
       - source: client-sample
         target: /run/secrets/chassis/clients/sample
     depends_on:
@@ -61,7 +63,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: b19d181178ef6d47af087faf26810d1351e594e4b60bac5044431464735a1e76
+      setpiece.config-hash: 1e9358fad9ec1fdd7b0009e1cd2eb95e446a8812391aaccdbcb0f65a1ef71810
   people:
     image: ${IMAGE_PEOPLE:?}
     restart: unless-stopped
@@ -101,16 +103,115 @@ services:
         fluentd-request-ack: "true"
         mode: non-blocking
         tag: people
+    depends_on:
+      edge-auth:
+        condition: service_healthy
+      permissions:
+        condition: service_healthy
+      people-connector:
+        condition: service_completed_successfully
+      people-migrate:
+        condition: service_completed_successfully
+    env_file:
+      - path: ./generated/fga.env
+        required: false
     secrets:
       - source: keycloak_people_secret
         target: /run/secrets/chassis/keycloak_people_secret
+      - source: people_app
+        target: /run/secrets/chassis/db-password
+      - source: openfga-key
+        target: /run/secrets/chassis/openfga-key
+      - source: client-people
+        target: /run/secrets/chassis/client-secret
     volumes:
       - type: bind
         source: ./platform/index.json
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: 5e34bc23e6d1ef88b01287fbe033c112881cbbdc476b371b47ca6ede38fc2656
+      setpiece.config-hash: deb2f3db63c6192b44c7d19301eb154a7236ce6534eb775daf33158f51c3e79f
+  people-migrate:
+    image: ${IMAGE_PEOPLE:?}
+    entrypoint:
+      - /nodejs/bin/node
+    command:
+      - /app/node_modules/@outer-pale/chassis-core/bin/chassis.js
+      - migrate
+      - --service
+      - /app/src/main.ts
+      - --dir
+      - /app
+    restart: "no"
+    networks:
+      - services
+    depends_on:
+      pg-init-services:
+        condition: service_completed_successfully
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
+        fluentd-async: "true"
+        fluentd-request-ack: "true"
+        mode: non-blocking
+        tag: people-migrate
+    secrets:
+      - source: people_owner
+        target: /run/secrets/chassis/db-password
+  people-connector:
+    image: ${IMAGE_INIT:?}
+    command:
+      - cdc-people
+      - /connect/people.json
+    restart: "no"
+    networks:
+      - data
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      people-migrate:
+        condition: service_completed_successfully
+      connect:
+        condition: service_healthy
+    environment:
+      CONNECT_URL: http://connect:8083
+      CONNECTOR_TIMEOUT_S: "120"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 64m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
+        fluentd-async: "true"
+        fluentd-request-ack: "true"
+        mode: non-blocking
+        tag: people-connector
+    volumes:
+      - type: bind
+        source: ./connect/people.json
+        target: /connect/people.json
+        read_only: true
+    labels:
+      setpiece.config-hash: 2cfe1b3865ba998e6fcca614da4252ad3a6e58b67627157886b21cce580641ae
   permissions:
     image: ${IMAGE_PERMISSIONS:?}
     restart: unless-stopped
@@ -170,7 +271,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: 5e34bc23e6d1ef88b01287fbe033c112881cbbdc476b371b47ca6ede38fc2656
+      setpiece.config-hash: deb2f3db63c6192b44c7d19301eb154a7236ce6534eb775daf33158f51c3e79f
   permissions-migrate:
     image: ${IMAGE_PERMISSIONS:?}
     entrypoint:
@@ -319,7 +420,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: 5e34bc23e6d1ef88b01287fbe033c112881cbbdc476b371b47ca6ede38fc2656
+      setpiece.config-hash: deb2f3db63c6192b44c7d19301eb154a7236ce6534eb775daf33158f51c3e79f
   sample-migrate:
     image: ${IMAGE_SAMPLE:?}
     entrypoint:
@@ -455,7 +556,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: 5e34bc23e6d1ef88b01287fbe033c112881cbbdc476b371b47ca6ede38fc2656
+      setpiece.config-hash: deb2f3db63c6192b44c7d19301eb154a7236ce6534eb775daf33158f51c3e79f
   sample-sink-migrate:
     image: ${IMAGE_SAMPLE_SINK:?}
     entrypoint:
@@ -578,6 +679,12 @@ services:
         tag: pg-init-services
     secrets:
       - postgres_password
+      - source: people_owner_scram
+        target: /run/secrets/pg-init/people_owner.scram
+      - source: people_app_scram
+        target: /run/secrets/pg-init/people_app.scram
+      - source: people_cdc_scram
+        target: /run/secrets/pg-init/people_cdc.scram
       - source: permissions_owner_scram
         target: /run/secrets/pg-init/permissions_owner.scram
       - source: permissions_app_scram
@@ -602,7 +709,7 @@ services:
         target: /pg/init.sql
         read_only: true
     labels:
-      setpiece.config-hash: e6a7d560d4d64adf500b077c9956db7ffe70d61029c04abd47960252c4e729df
+      setpiece.config-hash: dd4b47ef8bdbb6f5471a6897511220ffcd436c7e316aed690ba656948de23996
   kafka-init:
     secrets:
       - source: svc-permissions
@@ -617,9 +724,11 @@ services:
         target: /kafka/init.sh
         read_only: true
     labels:
-      setpiece.config-hash: e03c2994c074f57d17100d6c06ebb829e5fb6f7e41b559c8573f585c5c5dff55
+      setpiece.config-hash: ba3d97e31efc58794fc7bdeb33d6f7f1bdbc4729e402ff6d4f322bb067656e1c
   connect:
     secrets:
+      - source: people_cdc
+        target: /run/secrets/people_cdc
       - source: permissions_cdc
         target: /run/secrets/permissions_cdc
       - source: sample_cdc
@@ -627,6 +736,16 @@ services:
       - source: sample_sink_cdc
         target: /run/secrets/sample_sink_cdc
 secrets:
+  people_owner:
+    file: ./secrets/people_owner
+  people_owner_scram:
+    file: ./secrets/people_owner.scram
+  people_app:
+    file: ./secrets/people_app
+  people_app_scram:
+    file: ./secrets/people_app.scram
+  people_cdc_scram:
+    file: ./secrets/people_cdc.scram
   permissions_owner:
     file: ./secrets/permissions_owner
   permissions_owner_scram:
@@ -657,6 +776,8 @@ secrets:
     file: ./secrets/sample_sink_app.scram
   sample_sink_cdc_scram:
     file: ./secrets/sample_sink_cdc.scram
+  people_cdc:
+    file: ./secrets/people_cdc
   permissions_cdc:
     file: ./secrets/permissions_cdc
   sample_cdc:
@@ -669,6 +790,8 @@ secrets:
     file: ./secrets/svc-sample
   svc-sample-sink:
     file: ./secrets/svc-sample-sink
+  client-people:
+    file: ./secrets/client-people
   client-sample:
     file: ./secrets/client-sample
   openfga-key:

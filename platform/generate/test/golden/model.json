@@ -158,6 +158,13 @@
       "metadata": {
         "module": "base",
         "relations": {
+          "admin": {
+            "directly_related_user_types": [
+              {
+                "type": "user"
+              }
+            ]
+          },
           "member": {
             "directly_related_user_types": [
               {
@@ -171,6 +178,9 @@
         }
       },
       "relations": {
+        "admin": {
+          "this": {}
+        },
         "member": {
           "this": {}
         }

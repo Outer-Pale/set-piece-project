@@ -1,11 +1,15 @@
 {
   "ownedTypes": {
+    "people": [
+      "tenant"
+    ],
     "sample": [
       "sample_example"
     ]
   },
   "senders": {
     "permissions": [
+      "people",
       "sample"
     ],
     "sample-sink": [

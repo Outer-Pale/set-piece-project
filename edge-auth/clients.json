@@ -1,5 +1,8 @@
 {
   "calls": {
+    "people": [
+      "permissions"
+    ],
     "sample": [
       "people",
       "permissions"

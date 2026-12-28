@@ -37,6 +37,7 @@ jobs:
           test "$n" = 9
           n=$(scripts/authz-check --list | grep -cE '^(cross-tenant-denied|openfga-stopped-503|breaker-opens-and-reports-once|openfga-back-recovers) \(skipped on the host: .+\)$')
           test "$n" = 4
+          scripts/authz-check --list | grep -qx people-grants-admin
           scripts/authz-check --list | grep -qx permissions-breaker-opens-and-reports-once
       - name: --dry-run touches nothing and exits 0
         run: scripts/authz-check --dry-run

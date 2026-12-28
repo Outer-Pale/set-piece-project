@@ -2,4 +2,5 @@
 schema: '1.2'
 contents:
   - base.fga
+  - modules/people.fga
   - modules/sample.fga

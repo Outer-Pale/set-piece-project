@@ -1,0 +1,30 @@
+# The model test for src/authz/model.fga, run by the pinned fga CLI in the `fga` workflow against the platform's composed
+# model, with model_file set to it.
+name: people model
+model_file: fga.mod
+tuples:
+  # Tenant a: ada is an admin, anne a member only. Tenant b: bob is an admin.
+  - user: user:ada
+    relation: admin
+    object: tenant:a
+  - user: user:anne
+    relation: member
+    object: tenant:a
+  - user: user:bob
+    relation: admin
+    object: tenant:b
+tests:
+  - name: only an organisation's own admin manages its people
+    check:
+      - user: user:ada
+        object: tenant:a
+        assertions:
+          can_manage_people: true
+      - user: user:anne
+        object: tenant:a
+        assertions:
+          can_manage_people: false
+      - user: user:bob
+        object: tenant:a
+        assertions:
+          can_manage_people: false

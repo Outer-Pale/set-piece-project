@@ -116,7 +116,7 @@ jobs:
           scripts/compose ps -a || true
           scripts/compose logs --no-color --tail 200 > .work/stack-logs.txt 2>&1 || true
           # The services log to the Collector, not to Docker: their lines are in Loki.
-          for svc in sample permissions edge-auth sample-sink; do
+          for svc in people sample permissions edge-auth sample-sink; do
             scripts/compose exec -T otel-lgtm curl -sS -G http://localhost:3100/loki/api/v1/query_range \
               --data-urlencode "query={service_name=~\".+\"} |= \`\"service\":\"$svc\"\`" --data-urlencode limit=5000 --data-urlencode since=1h \
               > ".work/$svc-loki.json" 2>&1 || true

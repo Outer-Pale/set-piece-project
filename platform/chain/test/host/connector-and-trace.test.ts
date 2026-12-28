@@ -10,7 +10,7 @@ import { randomBytes } from 'node:crypto';
 
 // R-14 (the actor), E7-G-7 (connector containers and repair) and E7-C-15 (the trace across Kafka).
 
-const SERVICES = ['sample', 'sample-sink'] as const;
+const SERVICES = ['people', 'sample', 'sample-sink'] as const;
 
 describe('host: actor, connector and trace', () => {
   it('person-actor-in-headers', async () => {
@@ -25,6 +25,20 @@ describe('host: actor, connector and trace', () => {
     expect(authclaims.client_id).toBeTruthy();
     expect(rec.headers.ce_tenantid).toBe((await person()).tenant_id);
     expect(rec.headers.ce_correlationid).toBeTruthy();
+  });
+
+  // Plan 3.1: people records each organisation at start-up, so the person's has one event, sent by the service itself.
+  it('people-organisation-event', async () => {
+    const tenant = (await person()).tenant_id;
+    const rec = await find('ev.people.organisation', (r) => r.key === tenant);
+    expect(rec.headers).toMatchObject({
+      ce_type: 'people.organisation.created.v1',
+      ce_source: 'people',
+      ce_tenantid: tenant,
+      ce_authid: 'svc:people',
+      ce_aggregateversion: '1',
+    });
+    expect(sql('people', `select id || ' ' || version from organisations where tenant_id = '${tenant}'`)).toBe(`${tenant} 1`);
   });
 
   it('connector-container-ready', async () => {

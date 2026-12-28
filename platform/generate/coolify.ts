@@ -5,6 +5,13 @@ export const COOLIFY_FILE = 'compose.coolify.yaml';
 export const COOLIFY_IMAGES_FILE = 'deploy/coolify-images.env';
 export const INIT_PIN_FILE = 'platform/images/init/pin.env';
 
+/**
+ * The people image from before the service had a database (plan 3.1): it cannot migrate, so on this pin people-migrate would
+ * fail and people, and Kong behind it, would never start. While the pin is this one, the file leaves out people's one-shots
+ * and the wait for them. Moving the pin (plan 3.13) brings them back; delete this then.
+ */
+const PEOPLE_BEFORE_DATABASE = 'ghcr.io/outer-pale/people@sha256:0484aeb24af5b1ebe44bdc0a3cb066f33aa6973f66f6fe05441d55a8fe884736';
+
 type Service = Record<string, unknown> & { image?: string; labels?: Record<string, string>; environment?: Record<string, string> };
 type Compose = { services: Record<string, Service>; networks?: unknown; volumes?: unknown; secrets?: unknown };
 
@@ -82,6 +89,12 @@ export function buildCoolify(baseYaml: string, servicesYaml: string, pins: Recor
       if (rest.length > 0) throw new Error(`${name}: env_file ${JSON.stringify(rest)} would be dropped by Coolify`);
       delete svc.env_file;
     }
+  }
+
+  if (pins.IMAGE_PEOPLE === PEOPLE_BEFORE_DATABASE) {
+    delete services['people-migrate'];
+    delete services['people-connector'];
+    delete services.people!.depends_on;
   }
 
   // Kong sits behind Coolify's proxy, which ends TLS for the platform's domain and forwards plain HTTP to 8000.
