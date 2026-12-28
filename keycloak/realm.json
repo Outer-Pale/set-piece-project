@@ -224,7 +224,8 @@
         ]
       },
       "enabled": true,
-      "name": "Development"
+      "name": "Development",
+      "redirectUrl": "$(env:ALPHA_WEB_ORIGIN)/auth/login"
     }
   ],
   "organizationsEnabled": true,

@@ -317,7 +317,8 @@
           "username": "test-two-orgs"
         }
       ],
-      "name": "Development"
+      "name": "Development",
+      "redirectUrl": "$(env:ALPHA_WEB_ORIGIN)/auth/login"
     },
     {
       "alias": "unknown-tenant",

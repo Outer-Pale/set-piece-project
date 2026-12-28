@@ -163,6 +163,8 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
       name: t.name,
       enabled: true,
       attributes: { tenant_id: [t.id] },
+      // Plan 3.3: where someone goes once they accept an invite: the app's sign-in, which finds them already signed in.
+      redirectUrl: `${ALPHA_WEB_ORIGIN_SUBSTITUTION}/auth/login`,
     })),
   };
 }
