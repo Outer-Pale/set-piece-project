@@ -10,7 +10,7 @@ Plan 3.3, 28 Dec 2026. This is what 3.4 (send, resend and cancel in `people`) bu
 | What does `people` need? | The realm role `manage-organizations`, beside the two it has. It doesn't need `manage-users` for this |
 | How does the person join? | They fill in one form (username, password, name). Keycloak makes the account, puts it in the organisation and signs them in. The account doesn't exist before that |
 | How do they reach the app? | The organisation's `redirectUrl`, set by this plan in `platform/generate/realm.ts`, sends them to the app's `/auth/login`, which finds them signed in and opens Home |
-| How long does a link last? | 12 hours today, from the realm's `actionTokenGeneratedByAdminLifespan`. It can't be set per invite. 3.4 should make it 7 days, because 12 hours runs out overnight |
+| How long does a link last? | 12 hours today, from the realm's `actionTokenGeneratedByAdminLifespan`. It can't be set per invite. 3.4 should make it 7 days, because 12 hours runs out overnight. That setting also covers every other email an admin sends, so 3.9's password reset must pass its own `lifespan` |
 | Can a link be stopped? | Yes. Cancelled, replaced by a resend, used, or past its time: each answers 400 with no form. Cancelling also works while the person has the form open |
 
 ## The calls
@@ -19,7 +19,7 @@ All under `/admin/realms/setpiece/organizations/<organisation id>`, with the `pe
 
 | Action | Call | Answers |
 |---|---|---|
-| Send | `POST /members/invite-user`, a form body with `email`, `firstName` and `lastName` | 204; 409 for a member (turned off or not) or an open invite; 500 when the mail server didn't take it |
+| Send | `POST /members/invite-user`, a form body with `email`, `firstName` and `lastName` | 204; 400 for an email that isn't one; 409 for a member (turned off or not) or an open invite; 500 when the mail server didn't take it |
 | List | `GET /invitations`, with `?email=`, `?status=PENDING` or `EXPIRED`, `first` and `max` | `id`, `email`, `firstName`, `lastName`, `sentDate`, `expiresAt`, `status` |
 | Resend | `POST /invitations/<id>/resend` | 204; 404 once it is used or cancelled; 500 as above |
 | Cancel | `DELETE /invitations/<id>` | 204; 404 as above |
@@ -31,7 +31,7 @@ Leave out `client_id`. With `setpiece-alpha-web` the link fails, because that cl
 - **Send one invite at a time per email address.** Three sends at the same moment sent three emails, and only one link worked: Keycloak refuses the others with 409 after their email has gone. A double click would do this.
 - **A resend changes the invite's id,** and answers with no body. Look the new one up by email, and answer with it.
 - **An invited person has no person id** until they accept. The People list has to join two lists, members and invites, and an invite's page can't be a person's page.
-- **When the email can't be sent, nothing is kept.** A failed first send leaves no invite. A failed resend leaves the old invite and its link working. Keycloak waits up to 3 seconds for the mail server, so allow longer than that before giving up.
+- **When the email can't be sent, nothing is kept.** A failed first send leaves no invite. A failed resend leaves the old invite and its link working. Keycloak waits up to 3 seconds for each step of talking to the mail server, so a slow one can take several times that. When `people` gives up waiting, the invite may still have gone: look it up before saying it failed.
 - **A 409 has three meanings.** Look the email up to tell them apart: an active member, a turned-off member, or an open invite. An expired invite is not a 409: a new send replaces it.
 - **An email that has an account outside the organisation** gets a different link, which adds that account once the person confirms. No password is asked for. Look for the account first if 3.4 should refuse this, as the design does (I9 in `design/people-admin.md`).
 - **Never remove an invited person from the organisation.** Keycloak calls them a managed member, and removing one deletes the account. Leavers are turned off (3.5).
@@ -42,17 +42,11 @@ Importing a changed realm keeps open invites and the people who joined by one.
 
 ## The form and its words
 
-The theme has no words for these pages yet, so the email and form are in Keycloak's own. The words are in setpiece-alpha-web's `design/people-admin.md` ("The invited person"). They go in `keycloak/theme` under these keys:
+The theme has no words for these pages yet, so the email and form are in Keycloak's own. The words, and the Keycloak key each one goes under in `keycloak/theme`, are in setpiece-alpha-web's `design/people-admin.md` ("The invited person"). What to know when copying them in:
 
-| Words | Keycloak's key |
-|---|---|
-| `invited.email.subject` | `orgInviteSubject` |
-| `invited.email.body` | `orgInviteBody` and `orgInviteBodyPersonalized` (used when both names are sent), each with an `Html` twin. `{0}` is the link, `{3}` the organisation, `{4}` how long it lasts |
-| `invited.password` | None: the page is Keycloak's registration form, `register.ftl`, with the title `organization.member.register.title` and the button `doRegister` |
-| `invited.expired` | `staleInviteOrgLink`, for a used, cancelled or replaced link. Its heading is `expiredActionMessage`, shared with reset links |
-| `link.expired.any` | `expiredActionTokenNoSessionMessage` and `expiredActionMessage`. **A link past its time shares its message with an old reset link**, so these approved words must change, which is Harry's to approve |
-| `invited.done.*` | Not needed: the person always carries on into the app |
-
+- **The email has four texts:** `orgInviteBody` and `orgInviteBodyPersonalized` (used when both names are sent), each with an `Html` twin. `{0}` is the link, `{3}` the organisation, `{4}` how long it lasts.
+- **The page is Keycloak's registration form,** `register.ftl`. Its second password field reuses the New password page's label, "New password again", so the theme's copy should use `invited.passwordConfirm`.
+- **A link past its time shares its message with an old reset link,** so `link.expired.any` replaces words Harry has approved. That is Harry's to approve.
 - **The form asks for more than a password.** It wants a username and the person's name, and doesn't fill in the names the admin typed. A copy of `register.ftl` in the theme can send the email address as the username and hide that field; Keycloak accepts it. The name is best left to the person.
 - **Changing the email address on the form is refused,** so an invite can't be used for another address. Nobody can register without an invite.
 - **"Forgotten your password?" is no way round a cancelled or expired invite:** there is no account to reset.
