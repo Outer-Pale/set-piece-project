@@ -25,10 +25,11 @@ const MemberShown = Type.Object({
 const organisation = (request: Request) =>
   db().tx({ caller: request.caller }, (trx) => trx.selectFrom("organisations").select(["version", "admins", "admins_leaving"]).executeTakeFirstOrThrow());
 
-const show = (member: Member, admins: readonly string[]) => ({
+/** Someone deactivated whose removal as an admin has started is shown as removed: reactivating them finishes it. */
+const show = (member: Member, { admins, admins_leaving }: { admins: readonly string[]; admins_leaving: readonly string[] }) => ({
   ...shown(member),
   status: member.enabled ? ("active" as const) : ("deactivated" as const),
-  admin: admins.includes(member.id),
+  admin: admins.includes(member.id) && (member.enabled || !admins_leaving.includes(member.id)),
 });
 
 const notFound = () => new ProblemException(problem("not-found", 404, { detail: "Nobody in your organisation has this id." }));
@@ -52,8 +53,8 @@ export const listMembers = (runtime: () => Runtime): RouteDeclaration => ({
     const { keycloak, secret, authz } = runtime();
     await requireAdmin(request, authz);
     return page(request, secret, "members page token", async () => {
-      const { admins } = await organisation(request);
-      return (await askKeycloak(request, (tenant, deadline) => keycloak.members(tenant, deadline))).map((m) => show(m, admins));
+      const now = await organisation(request);
+      return (await askKeycloak(request, (tenant, deadline) => keycloak.members(tenant, deadline))).map((m) => show(m, now));
     });
   },
 });
@@ -71,7 +72,7 @@ export const member = (runtime: () => Runtime): RouteDeclaration => ({
     await requireAdmin(request, authz);
     const found = await askKeycloak(request, (tenant, deadline) => keycloak.member(tenant, id, deadline));
     if (found === undefined) throw notFound();
-    return show(found, (await organisation(request)).admins);
+    return show(found, await organisation(request));
   },
 });
 
@@ -85,6 +86,9 @@ interface Turn extends Runtime {
   /** Waits for a change in Keycloak no longer than the request may, and keeps the next change waiting until it has ended. */
   changing: <T>(change: Promise<T>) => Promise<T>;
 }
+
+/** The changes being made now, each by who asked, for what and under which Idempotency-Key. */
+const running = new Set<string>();
 
 /**
  * A change an admin makes to a person, with its audit record. One at a time in each organisation (src/turns.ts), so nothing
@@ -105,30 +109,42 @@ const change =
     handler: async (request) => {
       const { id } = request.params as { id: string };
       const { keycloak, authz } = runtime();
-      await requireAdmin(request, authz);
-      return askKeycloak(request, (tenant, deadline) =>
-        inTurn(tenant, deadline, async (hold) => {
-          const now = await organisation(request);
-          // An admin removed while this request waited for its turn.
-          if (!now.admins.includes(request.caller.sub)) throw new ProblemException(problem("forbidden", 403));
-          const members = await keycloak.members(tenant, deadline);
-          const person = members.find((m) => m.id === id);
-          if (person === undefined) throw notFound();
-          const changing = <T>(work: Promise<T>) => byDeadline(hold(work), deadline);
-          const admins = await make({ ...runtime(), request, tenant, deadline, person, members, organisation: now, changing });
-          return db().tx(request, async (plain) => {
-            const trx = plain as EventsTrx<DB> & GrantTrxExtras;
-            if (admins !== undefined) {
-              const admins_leaving = now.admins_leaving.filter((one) => one !== id);
-              const changed = await trx.change(organisations, tenant, Number(now.version), () => ({ admins, admins_leaving }));
-              await trx.publish(changed, organisationChanged.type, { id: tenant, version: changed.version });
-              if (admins.includes(id)) await trx.grant(changed, { relation: "admin", user: `user:${id}` });
-            }
-            await trx.audit(PERSON_ACTION, 1, { action, person: id } satisfies PersonAudit);
-            return { id };
-          });
-        }),
-      );
+      const caller = request.caller.sub;
+      // The chassis finds a repeated key once the first request has stored its answer. A repeat before that would email twice.
+      const mine = JSON.stringify([caller, request.url, request.headers["idempotency-key"]]);
+      if (running.has(mine)) {
+        throw new ProblemException(problem("idempotency-in-progress", 409, { detail: "A request with this Idempotency-Key is still running.", retryable: true }));
+      }
+      running.add(mine);
+      try {
+        await requireAdmin(request, authz);
+        return await askKeycloak(request, (tenant, deadline) =>
+          inTurn(tenant, deadline, async (hold) => {
+            const now = await organisation(request);
+            // An admin removed while this request waited for its turn. One whose own removal has started may only finish it.
+            const finishing = id === caller && action !== "make-admin";
+            if (!now.admins.includes(caller) || (now.admins_leaving.includes(caller) && !finishing)) throw new ProblemException(problem("forbidden", 403));
+            const members = await keycloak.members(tenant, deadline);
+            const person = members.find((m) => m.id === id);
+            if (person === undefined) throw notFound();
+            const changing = <T>(work: Promise<T>) => byDeadline(hold(work), deadline);
+            const admins = await make({ ...runtime(), request, tenant, deadline, person, members, organisation: now, changing });
+            return db().tx(request, async (plain) => {
+              const trx = plain as EventsTrx<DB> & GrantTrxExtras;
+              if (admins !== undefined) {
+                const admins_leaving = now.admins_leaving.filter((one) => one !== id);
+                const changed = await trx.change(organisations, tenant, Number(now.version), () => ({ admins, admins_leaving }));
+                await trx.publish(changed, organisationChanged.type, { id: tenant, version: changed.version });
+                if (admins.includes(id)) await trx.grant(changed, { relation: "admin", user: `user:${id}` });
+              }
+              await trx.audit(PERSON_ACTION, 1, { action, person: id } satisfies PersonAudit);
+              return { id };
+            });
+          }),
+        );
+      } finally {
+        running.delete(mine);
+      }
     },
   });
 
@@ -179,11 +195,12 @@ export const deactivate = change("deactivate", async (turn) => {
 
 /**
  * `POST /v1/people/members/{id}/reactivate`: lets the person sign in again, with the password they had. A removal as an admin
- * that a stopped deactivation left half done is finished first.
+ * that a stopped deactivation left half done is finished first, and so is the end of their sessions, which would work again.
  */
 export const reactivate = change("reactivate", async (turn) => {
   const { keycloak, person, deadline, changing, organisation: { admins_leaving } } = turn;
   const left = admins_leaving.includes(person.id) ? await leave(turn) : undefined;
+  if (!person.enabled) await changing(keycloak.signOut(person, deadline));
   await changing(keycloak.setEnabled(person, true, deadline));
   return left;
 });

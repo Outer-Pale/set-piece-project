@@ -7,5 +7,5 @@ set local statement_timeout = '30s';
 
 alter table organisations add column admins text[] not null default '{}';
 -- Those of them whose removal has started. Its revoke can take effect although the change then fails, so they no longer
--- count as an admin until the removal ends or they are made one again.
+-- count as an admin who is left until the removal ends or they are made one again.
 alter table organisations add column admins_leaving text[] not null default '{}';

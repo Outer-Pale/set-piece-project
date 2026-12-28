@@ -86,9 +86,9 @@ Built in 3.5, in `people` (`services/people/src/routes/members.ts`), for admins 
 | 404 `not-found` | Nobody in the organisation has the id |
 | 503, 504, 409 `idempotency-in-progress` | Not decided. Send it again |
 
-**One admin is always left.** The organisation's row in `people` holds its admins (`admins`). Changes run one at a time in each organisation (`src/turns.ts`; there is one `people` container, ADR 0003), and each reads the row again when its turn comes, so of two admins who remove each other at once the second is refused. A removal first notes the person in `admins_leaving`, because its revoke stands even if the change then fails. Nobody noted there counts as an admin who is left. Sending the change again finishes it. If an admin was removing themselves, they are no longer let in, so another admin sends it.
+**One admin is always left.** The organisation's row in `people` holds its admins (`admins`). Changes run one at a time in each organisation (`src/turns.ts`; there is one `people` container, ADR 0003), and each reads the row again when its turn comes, so of two admins who remove each other at once the second is refused. A removal first notes the person in `admins_leaving`, because its revoke stands even if the change then fails. Nobody noted there counts as an admin who is left. Sending the change again finishes it. An admin whose removal has started may do nothing else, and once the revoke has worked they are no longer let in at all, so another admin finishes it.
 
-**Deactivating** turns the account off in Keycloak and ends the person's sessions. An admin stops being one first, and is not one again when reactivated: otherwise they could use their last minute to undo it. What they own stays theirs.
+**Deactivating** turns the account off in Keycloak and ends the person's sessions. Reactivating ends them again first, in case a deactivation stopped before it did. An admin stops being one first, and is not one again when reactivated: otherwise they could use their last minute to undo it. What they own stays theirs.
 
 **How long they can carry on.** They can't sign in or refresh from that moment. An access token they already have works until it runs out, plus the 5 seconds `edge-auth` allows for clocks that differ. Measured on the whole stack on 28 December 2026 with a token issued just before: 64 seconds for the alpha's own client, whose tokens last 60, and 34 for the test client, whose tokens last 30.
 
@@ -97,6 +97,8 @@ Built in 3.5, in `people` (`services/people/src/routes/members.ts`), for admins 
 **The record.** Each change leaves `people.audit.person.v1` with the change, the person's id and the admin. A change to the admins also publishes `people.organisation.changed.v1`, and `permissions` publishes the grant or revoke. One gap, as for invites: a change in Keycloak that ends after its request failed has no record until it is sent again.
 
 **For the security review (3.13).** The login of `people` now has `manage-users`, the only Keycloak role that turns an account off. It is wide: whoever holds that login could change, delete or set the password of any person in the realm, and give `manage-users` to someone else. It can't change the realm or give anyone more than that (`keycloak/init/people-login-check.sh` tries both). `people` itself touches only members of the caller's organisation.
+
+**A development stack kept from 3.2** already has an admin, but its row doesn't name them, so every change answers 403. Start it afresh, or add the person's id to `organisations.admins`. No deployed stack has one.
 
 The proof on the whole stack is `members-on-the-stack` in `platform/e2e/authz/members.test.ts`, which the `authz-stack` workflow runs.
 

@@ -207,9 +207,21 @@ describe("members", () => {
     await act("make-admin", CAROL);
     stop();
     await act("deactivate", CAROL);
+    // Still active, they may still be an admin, so the list says so. Turned off, reactivating them ends it.
+    expect(await list()).toContainEqual(expect.objectContaining({ id: CAROL, admin: enabled(CAROL) }));
     s.keycloak.changing = () => Promise.resolve("done");
+    s.keycloak.signedOut.length = 0;
+    const wasOff = !enabled(CAROL);
     expect((await act("reactivate", CAROL)).status).toBe(200);
-    expect([enabled(CAROL), await row()]).toEqual([true, `${set(ALICE)} {}`]);
+    expect([enabled(CAROL), s.keycloak.signedOut, await row()]).toEqual([true, wasOff ? [CAROL] : [], `${set(ALICE)} {}`]);
+  });
+
+  it("an admin whose removal has started may only finish their own", async () => {
+    await pg.admin(`update organisations set admins_leaving = '${set(CAROL)}' where id = '${TENANT_A}'`, "people");
+    expect((await act("make-admin", CAROL, { as: CAROL })).status).toBe(403);
+    expect((await act("deactivate", DAVE, { as: CAROL })).status).toBe(403);
+    expect((await act("remove-admin", CAROL, { as: CAROL })).status).toBe(200);
+    expect(await row()).toBe(`${set(ALICE)} {}`);
   });
 
   it("answers 504 when Keycloak outlasts the request, and the next change waits for it", async () => {

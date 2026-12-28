@@ -21,7 +21,8 @@ const last = new Map<string, Promise<unknown>>();
 /**
  * Runs `work` once every earlier `work` for the same `key` has ended, together with whatever it passed to `hold`. Keycloak
  * sends an invite's email before it stores the invite, so two sends at once email a link that never works, and one that
- * outlasts its request is still going when the admin tries again. Kept in memory, because the platform runs one container
+ * outlasts its request is still going when the admin tries again. Changes to people and admins count on it too, to keep one admin
+ * (routes/members.ts). Kept in memory, because the platform runs one container
  * of each service (ADR 0003), so a restart forgets a send that is still going.
  */
 export async function inTurn<T>(key: string, deadline: number, work: (hold: <P>(promise: Promise<P>) => Promise<P>) => Promise<T>): Promise<T> {
