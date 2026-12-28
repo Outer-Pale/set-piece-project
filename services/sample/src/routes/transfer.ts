@@ -22,8 +22,8 @@ const beside = (request: Request) => ({ caller: request.caller });
  * `GET /v1/owners/{person}/examples`: the name, type and version of every example a person owns, for an admin of the
  * organisation only (403, audited; ADR 0022, note of 25 December 2026). It opens nothing: an admin reads an example only when
  * it is shared with them. permissions knows who owns what. The examples a stopped transfer left without an owner come
- * on the first page, which can then hold more than `pageSize`; deleted ones are left out, so a page can also hold fewer, or
- * none. Only a missing `nextPageToken` means the end; a list that cannot be read is a retryable 503, never an empty one.
+ * on the last page, so one marked while the list is being read is never missed; it can be there twice, and the last page can hold
+ * more than `pageSize`. Deleted ones are left out, so a page can also hold fewer, or none. Only a missing `nextPageToken` means the end; a list that cannot be read is a retryable 503, never an empty one.
  */
 export const listOwned: RouteDeclaration = {
   method: "GET",
@@ -54,9 +54,8 @@ export const listOwned: RouteDeclaration = {
         .selectFrom("examples")
         .select(["id", "name", "version"])
         .where((eb) => {
-          const unfinished = eb("transfer_from", "=", person);
-          const held = ids.length === 0 ? eb.lit(false) : eb.and([eb("id", "in", ids), eb("transfer_from", "is distinct from", person)]);
-          return pageToken === undefined ? eb.or([unfinished, held]) : held;
+          const held = ids.length === 0 ? eb.lit(false) : eb("id", "in", ids);
+          return nextPageToken === undefined ? eb.or([held, eb("transfer_from", "=", person)]) : held;
         })
         .orderBy("id")
         .execute(),
@@ -79,9 +78,10 @@ async function ownersOf(request: Request, id: string): Promise<string[]> {
  * the organisation only (403, audited). `If-Match` and `Idempotency-Key` are required. One example a call, so each has an answer:
  *
  * - 200: `to` owns it, also when they did already, so a repeat after a lost answer is safe;
- * - 400 `new-owner-is-you` (Harry, 28 December 2026) or `new-owner-not-active`: nobody else may be given it either;
+ * - 400 `new-owner-is-you` (Harry, 28 December 2026) or `new-owner-not-active`;
  * - 404, or 409 `not-the-owner`: it was deleted, or somebody else has it now;
- * - 409 `not-linked`, 412, 503: still `from`'s to transfer, and the call can be made again.
+ * - 409 `not-linked`, 412, 503: not decided, and the call can be made again. A 412 can also mean that an earlier, overlapping
+ *   call moved it: asked again, that one answers 200.
  *
  * As in `unshareExample` the revoke goes to permissions before the change. `transfer_from` is set before that, because a change
  * that then fails would otherwise leave the example with no owner and on nobody's list.
@@ -105,8 +105,7 @@ export const transferExample: RouteDeclaration = {
     const refuse = (code: string, status: number, detail: string, retryable = false) => new ProblemException(problem(code, status, { detail, retryable }));
     if (to === request.caller?.sub) throw refuse("new-owner-is-you", 400, "An admin can't transfer an example to themselves.");
 
-    const read = () => db().tx(beside(request), (trx) => trx.selectFrom("examples").select(["version", "transfer_from"]).where("id", "=", id).executeTakeFirst());
-    const row = await read();
+    const row = await db().tx(beside(request), (trx) => trx.selectFrom("examples").select(["version", "transfer_from"]).where("id", "=", id).executeTakeFirst());
     if (row === undefined) throw new ProblemException(problem("not-found", 404));
     const owners = await ownersOf(request, id);
     const unfinished = row.transfer_from === from;
@@ -117,8 +116,8 @@ export const transferExample: RouteDeclaration = {
       });
     }
     if (!unfinished && !owners.includes(from)) {
-      // No owner at all: the last change of owner has not reached permissions yet.
-      if (owners.length === 0) throw refuse("authz-unavailable", 503, "The last change of owner is still being applied.", true);
+      // No owner and no unfinished transfer: the last change of owner has not reached permissions yet.
+      if (owners.length === 0 && row.transfer_from === null) throw refuse("authz-unavailable", 503, "The last change of owner is still being applied.", true);
       throw refuse("not-the-owner", 409, "Somebody else owns this example now.");
     }
     const { tenant } = request.caller;

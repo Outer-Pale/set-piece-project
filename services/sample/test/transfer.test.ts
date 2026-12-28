@@ -238,6 +238,8 @@ describe("transfer", () => {
     expect((await read(id, bob)).statusCode).toBe(403);
     expect((await owned(olive)).items).toEqual([{ id, type: "example", name: "minutes", version: 1 }]);
     expect((await transfer(id, olive, ADMIN)).statusCode).toBe(400);
+    // Asked as if it were somebody else's, it is not theirs: waiting would not make it so.
+    expect((await transfer(id, bob, randomUUID())).json()).toMatchObject({ code: "not-the-owner", retryable: false });
 
     const to = another ? randomUUID() : bob;
     expect((await transfer(id, olive, to)).statusCode).toBe(200);
@@ -255,11 +257,11 @@ describe("transfer", () => {
     expect(owners[2]).toBe(0);
   });
 
-  it("owned-pages: the pages hold everything once, an unfinished transfer included", async () => {
+  it("owned-pages: the pages hold everything, and an unfinished transfer again on the last one", async () => {
     const ids: string[] = [];
     for (let i = 0; i < 5; i += 1) ids.push(await example(olive, `n${i}`));
     await example(bob);
-    await pg.admin(`update examples set transfer_from = '${olive}' where id = '${ids[4]}'`, "sample");
+    await pg.admin(`update examples set transfer_from = '${olive}' where id = '${ids[0]}'`, "sample");
     const seen: string[] = [];
     let pageToken: string | undefined;
     let pages = 0;
@@ -272,7 +274,9 @@ describe("transfer", () => {
       pages += 1;
     } while (pageToken !== undefined && pages < 10);
     expect(pages).toBe(3);
-    expect([...seen].sort()).toEqual([...ids].sort());
+    expect([...new Set(seen)].sort()).toEqual([...ids].sort());
+    // Marked after its page was read, it would still be here.
+    expect(seen.slice(4)).toContain(ids[0]);
   });
 
   it("owned-fails: when permissions can't answer, the list is a retryable 503 and never empty", async () => {
