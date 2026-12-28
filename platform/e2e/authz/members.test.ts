@@ -38,7 +38,8 @@ describe("authz: an admin changes accounts and admins", () => {
     };
     const isAdmin = async (who: Person) => ((await s.call(who, "GET", "/v1/people/me", "/v1/people/me")).body as { admin?: boolean }).admin;
     const bobIs = async () => (await s.call(ada, "GET", `${MEMBERS}/{id}`, `${MEMBERS}/${bob.sub}`)).body;
-    expect(await within(30_000, async () => (await isAdmin(ada)) === true)).toBe(true);
+    // Ten at once, because each of Kong's workers finds out for itself that people is up.
+    expect(await within(30_000, async () => (await Promise.all(Array.from({ length: 10 }, () => isAdmin(ada)))).every((is) => is === true))).toBe(true);
 
     // One admin: nobody can take that away.
     expect(await change(bob, "deactivate", ada)).toMatchObject({ status: 403 });
