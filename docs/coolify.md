@@ -213,8 +213,8 @@ here, once the stack runs release 3's `people` image:
 This works once. After it has, another redeploy changes nothing: it doesn't restore an admin who was removed, and
 another name does nothing. If nobody active in the organisation has that username yet, the next deploy looks again, and the
 `people` log says `first_admin_missing` until then. Make the person before you set the variable, so nobody else can take
-the name. On a plain Docker host, put the variable in `.env` and run `scripts/up`. If the person was made after that, run
-`scripts/compose restart people`.
+the name. On a plain Docker host, put the variable in `.env` and run `scripts/up`. If the person was made after that, restart
+the container: `docker restart "$(docker ps -qf label=com.docker.compose.service=people)"`.
 
 ## What to know
 
