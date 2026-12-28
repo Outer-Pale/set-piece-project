@@ -392,7 +392,7 @@ export async function startStack(): Promise<Stack> {
   const keyPath = `${WORK}edge_auth_signing_key`;
   const edgeKey: KeyObject = generateKeyPairSync("ed25519").privateKey;
   writeFileSync(keyPath, edgeKey.export({ type: "pkcs8", format: "pem" }) as string, { mode: 0o600 });
-  const edgeSecrets = secretsDir("edge-auth", { "clients/sample": "client-sample" });
+  const edgeSecrets = secretsDir("edge-auth", { "clients/sample": "client-sample", "clients/people": "client-people" });
   const edge = await startService(
     "edge-auth",
     ["--signing-key-path", keyPath],
