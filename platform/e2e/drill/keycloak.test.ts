@@ -41,19 +41,23 @@ describe("drill: keycloak stopped", () => {
   // Plan 3.13: Keycloak alone keeps names and addresses (ADR 0014), and its event log has what someone typed.
   it.runIf(PHASE === "before")("keycloak-before-name-not-logged: a refused sign-in is logged without the name typed", async () => {
     const typed = randomUUID();
+    const lines = () => stored("LOGIN_ERROR").split("username=").length;
+    const earlier = lines();
     const form = new URLSearchParams({ client_id: "setpiece-test", grant_type: "password", username: `${typed}@example.test`, password: "wrong" });
     const { status } = await hostHttps("POST", "/realms/setpiece/protocol/openid-connect/token", { "content-type": "application/x-www-form-urlencoded" }, form.toString());
     expect([400, 401]).toContain(status);
-    expect(await within(60_000, async () => stored("LOGIN_ERROR").includes("REDACTED"))).toBe(true);
+    expect(await within(60_000, async () => lines() > earlier)).toBe(true);
+    expect(stored("LOGIN_ERROR")).toContain("REDACTED");
     expect(stored(typed)).not.toContain(typed);
   });
 
   // Plan 3.13: Kong's error log has the whole address of a request it can't pass on, and an emailed link's token works until used.
   it.runIf(PHASE === "down")("keycloak-down-link-not-logged: an emailed link opened now is logged without its token", async () => {
     const [mark, token] = [randomUUID(), randomUUID()];
-    for (const link of [`login-actions/action-token?execution=${mark}&key=${token}`, `protocol/openid-connect/registrations?token=${token}&state=${mark}`]) {
-      expect((await hostHttps("GET", `/realms/setpiece/${link}`, {})).status).toBe(503);
-    }
+    const links = [`login-actions/action-token?execution=${mark}&key=${token}`, `protocol/openid-connect/registrations?token=${token}&state=${mark}`];
+    // Kong logs the address only once it gives up on Keycloak, which can take its 60 s connect timeout.
+    const answers = await Promise.all(links.map((link) => hostHttps("GET", `/realms/setpiece/${link}`, {}, undefined, 90_000)));
+    for (const { status } of answers) expect([502, 503, 504]).toContain(status);
     // Both requests, each with its token taken out.
     const found = await within(60_000, async () => stored(mark).split("=REDACTED").length > 2);
     expect(stored(token)).not.toContain(token);

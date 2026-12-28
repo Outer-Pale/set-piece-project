@@ -624,7 +624,7 @@ function hostPerson(tenant: Person["tenant"]): Person {
 }
 
 /** One HTTPS request to Kong, verifying its certificate (never insecure); the body is parsed as JSON when it is JSON. */
-export function hostHttps(method: string, path: string, headers: Record<string, string>, body?: string): Promise<Reply> {
+export function hostHttps(method: string, path: string, headers: Record<string, string>, body?: string, timeoutMs = 30_000): Promise<Reply> {
   const url = new URL(path, HOST.baseUrl());
   const ca = readFileSync(HOST.cacert());
   const started = performance.now();
@@ -642,7 +642,7 @@ export function hostHttps(method: string, path: string, headers: Record<string, 
         });
       },
     );
-    req.setTimeout(30_000, () => req.destroy(new Error(`${method} ${url.pathname} timed out`)));
+    req.setTimeout(timeoutMs, () => req.destroy(new Error(`${method} ${url.pathname} timed out`)));
     req.on("error", reject);
     req.end(body);
   });
