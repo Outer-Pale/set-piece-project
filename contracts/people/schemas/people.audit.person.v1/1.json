@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "properties": {
+    "action": {
+      "anyOf": [
+        {
+          "const": "deactivate",
+          "type": "string"
+        },
+        {
+          "const": "reactivate",
+          "type": "string"
+        },
+        {
+          "const": "make-admin",
+          "type": "string"
+        },
+        {
+          "const": "remove-admin",
+          "type": "string"
+        },
+        {
+          "const": "reset-password",
+          "type": "string"
+        }
+      ]
+    },
+    "person": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "action",
+    "person"
+  ],
+  "type": "object"
+}

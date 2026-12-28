@@ -8,13 +8,19 @@ const ADMIN = `/admin/realms/${REALM}`;
 /** How many people or invites one call to Keycloak asks for. */
 const PER_CALL = 1000;
 /**
- * How long Keycloak may take over an invite's email. The caller stops waiting sooner, but the service goes on listening, so
- * that it knows when the next change to the invites is safe (src/turns.ts). Keycloak waits up to 3 s for each step with the
+ * How long Keycloak may take over an email or a change to an account. The caller stops waiting sooner, but the service goes on
+ * listening, so that it knows when the next change is safe (src/turns.ts). Keycloak waits up to 3 s for each step with the
  * mail server (platform/generate/realm.ts, SMTP_TIMEOUT_MS).
  */
-const SEND_BUDGET_MS = 60_000;
+const CHANGE_BUDGET_MS = 60_000;
 /** Keycloak's answer when the mail server did not take an invite. */
 const UNSENT = "500 Failed to send invite email";
+/** The same for a password reset. */
+const RESET_UNSENT = "500 Failed to send execute actions email";
+/** How long an admin's password reset link works: as long as the one a person asks for (platform/generate/realm.ts, plan 1.5). A second one leaves the first working, so it isn't longer. */
+const RESET_LASTS_S = 1800;
+/** The app's own Keycloak client. Naming it puts a link back to the app on the page that ends a reset. */
+const APP_CLIENT = "setpiece-alpha-web";
 /** A token is replaced this long before it runs out. */
 const TOKEN_MARGIN_MS = 30_000;
 
@@ -72,12 +78,19 @@ export interface Keycloak {
   resendInvite(tenant: string, id: string, deadline: number): Promise<"sent" | "gone" | "unsent">;
   /** Stops an invite's link. `false` when there is no such invite. */
   cancelInvite(tenant: string, id: string, deadline: number): Promise<boolean>;
+  /** Turns an account on or off. While it is off nobody can sign in with it or get it a new token. Nothing else about it changes. */
+  setEnabled(member: Member, enabled: boolean, deadline: number): Promise<void>;
+  /** Ends every session of the person. A password reset link they were emailed isn't one: it is refused only while the account is off. */
+  signOut(member: Member, deadline: number): Promise<void>;
+  /** Emails the person a link to choose a new password. `unsent`: the mail server did not take it. */
+  sendReset(member: Member, deadline: number): Promise<"sent" | "unsent">;
 }
 
 /**
  * The only code on the platform that asks Keycloak about people (ADR 0014, note of 25 Dec 2026). Its login can read the
- * whole realm, and change any organisation, so every call here but `accountWithEmail` goes through the organisation of the
- * caller's own tenant. `deadline` is in epoch ms.
+ * whole realm, and change any organisation or person in it, so every call here but `accountWithEmail` goes through the
+ * organisation of the caller's own tenant, and a change to a person takes a {@link Member}, which only those calls give.
+ * `deadline` is in epoch ms. A change to a person can outlast it.
  */
 export function createKeycloak({ outbound, secret }: { outbound: Outbound; secret: string }): Keycloak {
   let token: { value: string; until: number } | undefined;
@@ -94,9 +107,9 @@ export function createKeycloak({ outbound, secret }: { outbound: Outbound; secre
     return body as Static<S>;
   };
 
-  /** What an answer means, by status, or by status and Keycloak's message where one status has several causes. */
+  /** What an answer means, by status, or by status and Keycloak's message, up to any colon, where one status has several causes. */
   const outcome = <T>({ status, body }: OutboundResponse, known: Record<string, T>, what: string): T => {
-    const message = /"errorMessage":"([^"]*)"/.exec(body.toString("utf8"))?.[1];
+    const message = /"errorMessage":"([^":]*)/.exec(body.toString("utf8"))?.[1];
     const meaning = known[status] ?? known[`${status} ${message}`];
     if (meaning === undefined) throw new KeycloakFault(`${what}: HTTP ${status}`);
     return meaning;
@@ -117,10 +130,10 @@ export function createKeycloak({ outbound, secret }: { outbound: Outbound; secre
   };
 
   const call = async (
-    method: "GET" | "POST" | "DELETE",
+    method: "GET" | "POST" | "PUT" | "DELETE",
     path: string,
     deadline: number,
-    { form, budgetMs }: { form?: Record<string, string>; budgetMs?: number } = {},
+    { form, json, budgetMs }: { form?: Record<string, string>; json?: unknown; budgetMs?: number } = {},
   ): Promise<OutboundResponse> => {
     const send = async () =>
       outbound.request("keycloak", {
@@ -129,8 +142,10 @@ export function createKeycloak({ outbound, secret }: { outbound: Outbound; secre
         headers: {
           authorization: `Bearer ${await accessToken(deadline)}`,
           ...(form && { "content-type": "application/x-www-form-urlencoded" }),
+          ...(json !== undefined && { "content-type": "application/json" }),
         },
         ...(form && { body: new URLSearchParams(form).toString() }),
+        ...(json !== undefined && { body: JSON.stringify(json) }),
         remainingMs: budgetMs ?? deadline - Date.now(),
       });
     const response = await send();
@@ -140,6 +155,8 @@ export function createKeycloak({ outbound, secret }: { outbound: Outbound; secre
     return send();
   };
   const get = (path: string, deadline: number) => call("GET", path, deadline);
+
+  const account = (person: string) => `/users/${encodeURIComponent(person)}`;
 
   const organization = async (tenant: string, deadline: number): Promise<string> => {
     const found = parse(Organizations, await get(`/organizations?q=${encodeURIComponent(`tenant_id:${tenant}`)}`, deadline), "organization");
@@ -192,17 +209,28 @@ export function createKeycloak({ outbound, secret }: { outbound: Outbound; secre
     },
     async sendInvite(tenant, to, deadline) {
       const path = `${await organization(tenant, deadline)}/members/invite-user`;
-      const response = await call("POST", path, deadline, { form: to, budgetMs: SEND_BUDGET_MS });
+      const response = await call("POST", path, deadline, { form: to, budgetMs: CHANGE_BUDGET_MS });
       return outcome(response, { 204: "sent", "400 Invalid email format": "invalid", 409: "taken", [UNSENT]: "unsent" }, "send invite");
     },
     async resendInvite(tenant, id, deadline) {
       const path = `${await organization(tenant, deadline)}/invitations/${encodeURIComponent(id)}/resend`;
-      const response = await call("POST", path, deadline, { budgetMs: SEND_BUDGET_MS });
+      const response = await call("POST", path, deadline, { budgetMs: CHANGE_BUDGET_MS });
       return outcome(response, { 204: "sent", 404: "gone", 409: "gone", [UNSENT]: "unsent" }, "resend invite");
     },
     async cancelInvite(tenant, id, deadline) {
       const response = await call("DELETE", `${await organization(tenant, deadline)}/invitations/${encodeURIComponent(id)}`, deadline);
       return outcome(response, { 204: true, 404: false }, "cancel invite");
+    },
+    async setEnabled({ id }, enabled, deadline) {
+      outcome(await call("PUT", account(id), deadline, { json: { enabled }, budgetMs: CHANGE_BUDGET_MS }), { 204: true }, "turn account on or off");
+    },
+    async signOut({ id }, deadline) {
+      outcome(await call("POST", `${account(id)}/logout`, deadline, { budgetMs: CHANGE_BUDGET_MS }), { 204: true }, "sign out");
+    },
+    async sendReset({ id }, deadline) {
+      const path = `${account(id)}/execute-actions-email?lifespan=${RESET_LASTS_S}&client_id=${APP_CLIENT}`;
+      const response = await call("PUT", path, deadline, { json: ["UPDATE_PASSWORD"], budgetMs: CHANGE_BUDGET_MS });
+      return outcome(response, { 204: "sent", [RESET_UNSENT]: "unsent" }, "send password reset");
     },
   };
 }

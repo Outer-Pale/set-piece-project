@@ -18,7 +18,7 @@ export function fullName({ firstName, lastName }: Pick<Member, "firstName" | "la
 }
 
 /** The person as others may see them: no username, and no name or email when Keycloak holds none. */
-function person(member: Member): { id: string; name?: string; email?: string } {
+export function person(member: Member): { id: string; name?: string; email?: string } {
   return { id: member.id, ...fullName(member), ...(member.email ? { email: member.email } : {}) };
 }
 

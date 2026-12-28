@@ -8,9 +8,8 @@ import { INVITE_ACTION, type InviteAudit } from "../events/organisation.ts";
 import type { Invite as KeycloakInvite, Keycloak } from "../keycloak.ts";
 import { byDeadline, inTurn } from "../turns.ts";
 import { fullName } from "./people.ts";
-import { askKeycloak, called, page, PageQuery, requireAdmin, type Request, type Runtime } from "./shared.ts";
+import { askKeycloak, called, Id, notSent, page, PageQuery, requireAdmin, type Request, type Runtime } from "./shared.ts";
 
-const Id = Type.Object({ id: Type.String({ pattern: "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" }) });
 const Email = Type.String({ maxLength: 255, pattern: "^\\s*[^\\s@]+@[^\\s@]+\\s*$" });
 /** Not blank, and none of the characters Keycloak refuses in a name when the person types their own. */
 const Name = Type.String({ maxLength: 255, pattern: '^(?=.*\\S)[^<>&"$%!#?§;*~/\\\\|^=\\[\\]{}()\\u0000-\\u001f\\u007f]*$' });
@@ -35,7 +34,6 @@ const show = (invite: KeycloakInvite) => ({
 });
 
 const gone = () => new ProblemException(problem("not-found", 404, { detail: "This invite was used, cancelled or sent again." }));
-const notSent = () => new ProblemException(problem("email-not-sent", 503, { retryable: true, detail: "The mail server did not take the email." }));
 /** `personId` is there when the address belongs to someone in the organisation, so the app can open their page. */
 const refused = (code: string, detail: string, personId?: string) =>
   new ProblemException({ ...problem(code, 409, { detail }), ...(personId === undefined ? {} : { personId }) });

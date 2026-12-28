@@ -37,7 +37,7 @@ export async function makeFirstAdmin(
     // A version that moved meanwhile, as when another container does the same, fails here, and the retry reads the row again.
     await db.tx(context(), async (plain) => {
       const trx = plain as EventsTrx<DB> & GrantTrxExtras;
-      const changed = await trx.change(organisations, tenant, Number(version), () => ({ first_admin_made: true }));
+      const changed = await trx.change(organisations, tenant, Number(version), () => ({ first_admin_made: true, admins: [person.id] }));
       await trx.publish(changed, organisationChanged.type, { id: tenant, version: changed.version });
       await trx.grant(changed, { relation: "admin", user: `user:${person.id}` });
     });

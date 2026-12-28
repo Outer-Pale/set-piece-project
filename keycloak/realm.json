@@ -252,7 +252,8 @@
         "realm-management": [
           "view-organizations",
           "view-users",
-          "manage-organizations"
+          "manage-organizations",
+          "manage-users"
         ]
       },
       "enabled": true,
