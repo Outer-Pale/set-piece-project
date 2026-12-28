@@ -39,6 +39,11 @@
       "service": "sample",
       "timeoutMs": 15000
     },
+    "GET /v1/owners/{person}/examples": {
+      "callers": "person",
+      "service": "sample",
+      "timeoutMs": 15000
+    },
     "GET /v1/people": {
       "callers": "person",
       "service": "people",
@@ -60,6 +65,11 @@
       "timeoutMs": 15000
     },
     "POST /v1/examples": {
+      "callers": "person",
+      "service": "sample",
+      "timeoutMs": 15000
+    },
+    "POST /v1/examples/{id}/transfer": {
       "callers": "person",
       "service": "sample",
       "timeoutMs": 15000

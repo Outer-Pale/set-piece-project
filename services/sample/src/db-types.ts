@@ -16,6 +16,7 @@ export interface Examples {
   name: string;
   tenant_id: string;
   tenant_linked: Generated<boolean>;
+  transfer_from: string | null;
   version: Generated<Int8>;
 }
 

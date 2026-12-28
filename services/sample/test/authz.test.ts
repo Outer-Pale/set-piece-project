@@ -156,7 +156,7 @@ describe("authz", () => {
       expect(declarations.events.commandTargets).toContain("permissions");
       expect(declarations.events.audits.map((a) => a.type)).toContain("sample.audit.refusal.v1");
       expect(declarations.authz.model).toBe("src/authz/model.fga");
-      expect(declarations.authz.relations.map((r) => r.relation).sort()).toEqual(["can_change", "can_read", "can_share", "owner", "tenant", "viewer"]);
+      expect(declarations.authz.relations.map((r) => r.relation).sort()).toEqual(["can_change", "can_read", "can_share", "can_transfer", "can_transfer_examples", "owner", "tenant", "viewer"]);
       // OpenFGA is reached through the authz.url setting, never as a start-up dependency (R-6).
       expect(declarations.uses).not.toContain("openfga");
     } finally {
