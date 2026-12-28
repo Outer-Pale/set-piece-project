@@ -83,6 +83,12 @@ export async function startAuthzRig(): Promise<AuthzRig> {
       .filter((g) => !revokes.some((r) => r.object === object && r.relation === g.relation && r.user === g.user && Number(r.version) >= Number(g.version)))
       .map((g) => ({ relation: String(g.relation), user: String(g.user) }))
       .sort((a, b) => (`${a.relation} ${a.user}` < `${b.relation} ${b.user}` ? -1 : 1));
+  /** One page of `all`, with a token when more follow. */
+  const pageOf = (query: URLSearchParams, all: object[]) => {
+    const from = Number(query.get("pageToken") ?? 0);
+    const to = from + Number(query.get("pageSize") ?? 100);
+    return { status: 200, body: { items: all.slice(from, to), ...(all.length > to ? { nextPageToken: String(to) } : {}) } };
+  };
   const edgeAuth = await listen((method, path) =>
     method === "POST" && path === "/v1/service-tokens" ? { status: 200, body: { access_token: "stub-service-token", expires_in: 60 } } : { status: 404 },
   );
@@ -91,10 +97,14 @@ export async function startAuthzRig(): Promise<AuthzRig> {
       const query = new URLSearchParams(path.slice(path.indexOf("?")));
       lists.push(query);
       if (state.listAnswer !== undefined) return state.listAnswer;
-      const from = Number(query.get("pageToken") ?? 0);
-      const to = from + Number(query.get("pageSize") ?? 100);
-      const all = held(query.get("object") ?? "");
-      return { status: 200, body: { items: all.slice(from, to), ...(all.length > to ? { nextPageToken: String(to) } : {}) } };
+      return pageOf(query, held(query.get("object") ?? ""));
+    }
+    if (method === "GET" && path.startsWith("/v1/grants/held?")) {
+      const query = new URLSearchParams(path.slice(path.indexOf("?")));
+      lists.push(query);
+      if (state.listAnswer !== undefined) return state.listAnswer;
+      const objects = [...new Set(grants.map((g) => String(g.object)))].filter((o) => o.startsWith(`${query.get("type")}:`)).sort();
+      return pageOf(query, objects.filter((o) => held(o).some((g) => g.user === query.get("user") && g.relation === query.get("relation"))).map((object) => ({ object })));
     }
     const tuple = body as { user: string; relation: string; object: string };
     if (method === "POST" && path === "/v1/grants") {

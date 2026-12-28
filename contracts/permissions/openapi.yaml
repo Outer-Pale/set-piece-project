@@ -161,6 +161,77 @@ paths:
               schema:
                 $ref: "#/components/schemas/Problem"
           description: Problem
+  /v1/grants/held:
+    get:
+      operationId: getV1GrantsHeld
+      parameters:
+        - in: query
+          name: user
+          required: true
+          schema:
+            maxLength: 512
+            minLength: 3
+            pattern: ^[^:#\s]+:[^#\s]+$
+            type: string
+        - in: query
+          name: relation
+          required: true
+          schema:
+            maxLength: 50
+            minLength: 1
+            pattern: ^[^:#@\s]+$
+            type: string
+        - in: query
+          name: type
+          required: true
+          schema:
+            maxLength: 254
+            minLength: 1
+            pattern: ^[^:#@\s]+$
+            type: string
+        - in: query
+          name: pageSize
+          required: false
+          schema:
+            default: 100
+            maximum: 500
+            minimum: 1
+            type: integer
+        - in: query
+          name: pageToken
+          required: false
+          schema:
+            maxLength: 4096
+            minLength: 1
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                properties:
+                  items:
+                    items:
+                      properties:
+                        object:
+                          type: string
+                      required:
+                        - object
+                      type: object
+                    type: array
+                  nextPageToken:
+                    type: string
+                required:
+                  - items
+                type: object
+          description: Response 200
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/Problem"
+          description: Problem
+      x-chassis-list: true
   /v1/revokes:
     post:
       operationId: postV1Revokes

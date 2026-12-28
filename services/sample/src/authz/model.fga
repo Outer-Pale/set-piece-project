@@ -11,3 +11,10 @@ type sample_example
     define can_read: owner or viewer
     define can_change: owner
     define can_share: owner
+    # An organisation admin may give the item to someone else, but not open it (docs/designs/org-admin.md).
+    define can_transfer: admin from tenant
+
+# Asked of the organisation, before an admin is shown what someone owns: the examples may turn out to be none.
+extend type tenant
+  relations
+    define can_transfer_examples: admin

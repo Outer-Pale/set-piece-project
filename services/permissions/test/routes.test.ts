@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { createChassisLogger, createLifecycle, createOutbound, type Outbound } from "@outer-pale/chassis-core";
 import { createIdempotencyStore, migrate, type Db } from "@outer-pale/chassis-db";
@@ -333,6 +334,41 @@ describe("routes", () => {
     expect([...seen].sort()).toEqual([...users].sort());
     // A page that is exactly full is still the last one.
     expect((await list(sample, { object: obj, pageSize: "5" })).json()).not.toHaveProperty("nextPageToken");
+  });
+
+  // Plan 3.11: the same records the other way round, what one person holds.
+  const held = async (headers: Record<string, string>, query: Record<string, string>) => app.inject({ method: "GET", url: "/v1/grants/held", headers, query });
+
+  it("held: the owning service gets what someone holds in one relation and type, by the pages, and nothing revoked", async () => {
+    const sample = await service("sample");
+    const user = `user:${randomUUID()}`;
+    const objects = [object(), object(), object(), object()].sort();
+    for (const o of objects) expect((await post("/v1/grants", sample, { object: o, relation: "owner", user, version: 1 })).statusCode).toBe(204);
+    expect((await post("/v1/grants", sample, { object: object(), relation: "viewer", user, version: 1 })).statusCode).toBe(204);
+    expect((await post("/v1/grants", sample, { object: object(), relation: "owner", user: "user:alice", version: 1 })).statusCode).toBe(204);
+    const [gone, ...left] = objects as [string, ...string[]];
+    expect((await post("/v1/revokes", sample, { object: gone, relation: "owner", user, version: 2, key: "a".repeat(64) })).statusCode).toBe(204);
+    const query = { user, relation: "owner", type: "sample_example", pageSize: "2" };
+    const first = (await held(sample, query)).json<{ items: { object: string }[]; nextPageToken: string }>();
+    const second = (await held(sample, { ...query, pageToken: first.nextPageToken })).json<{ items: { object: string }[] }>();
+    expect(first.items).toHaveLength(2);
+    expect(second).not.toHaveProperty("nextPageToken");
+    expect([...first.items, ...second.items].map((i) => i.object).sort()).toEqual(left);
+    // A token of this list is no token of the other, nor the other way round.
+    expect((await list(sample, { object: left[0]!, pageToken: first.nextPageToken })).statusCode).toBe(400);
+  });
+
+  it("held-refused: another service, a person and another tenant learn nothing, and a type that only begins like the owned one is another type", async () => {
+    const user = `user:${randomUUID()}`;
+    expect((await post("/v1/grants", await service("sample"), { object: object(), relation: "owner", user, version: 1 })).statusCode).toBe(204);
+    const query = { user, relation: "owner", type: "sample_example" };
+    for (const headers of [await service("sample-sink"), await service("unknown"), await person()]) expect((await held(headers, query)).statusCode).toBe(403);
+    expect((await held(await service("sample"), { ...query, type: "sample" })).statusCode).toBe(403);
+    const elsewhere = await mintInternalToken({ aud: "permissions", tenant: "66666666-6666-4666-8666-666666666666", sub: "svc:sample", client_id: "svc:sample" }, { jwks });
+    expect((await held({ "x-chassis-internal-token": elsewhere }, query)).json()).toEqual({ items: [] });
+    for (const bad of [{ ...query, type: "sample_example:1" }, { ...query, user: "alice" }, { user, relation: "owner" }, { ...query, pageSize: "501" }, { ...query, pageToken: "x.y" }]) {
+      expect((await held(await service("sample"), bad as Record<string, string>)).statusCode, JSON.stringify(bad)).toBe(400);
+    }
   });
 
   it("list-grants-bad-request: no object, a malformed one, a page size out of range or a made-up page token gets 400", async () => {
