@@ -121,7 +121,7 @@ const change =
         return await askKeycloak(request, (tenant, deadline) =>
           inTurn(tenant, deadline, async (hold) => {
             const now = await organisation(request);
-            // An admin removed while this request waited for its turn. One whose own removal has started may only finish it.
+            // An admin removed while this request waited for its turn. One whose own removal has started may change nobody else, nor undo it.
             const finishing = id === caller && action !== "make-admin";
             if (!now.admins.includes(caller) || (now.admins_leaving.includes(caller) && !finishing)) throw new ProblemException(problem("forbidden", 403));
             const members = await keycloak.members(tenant, deadline);
