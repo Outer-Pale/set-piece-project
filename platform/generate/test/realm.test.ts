@@ -70,6 +70,10 @@ describe('REQ-5.2 realm.json', () => {
     expect(realm.clients.find((c: any) => c.clientId === 'setpiece-alpha-web').baseUrl).toBe('$(env:ALPHA_WEB_ORIGIN)/');
   });
 
+  it('sends a person who accepts an invite to the app, already signed in (plan 3.3)', () => {
+    for (const o of realm.organizations) expect(o.redirectUrl).toBe('$(env:ALPHA_WEB_ORIGIN)/auth/login');
+  });
+
   it("names the email password from Keycloak's vault, never the password or a substitution that would store it", () => {
     expect(realm.smtpServer.password).toBe('${vault.smtp-password}');
   });
