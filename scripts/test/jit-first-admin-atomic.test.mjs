@@ -74,7 +74,7 @@ test('jit-first-admin-atomic: no mark without the grant, and nothing more once i
   db.failGrant = undefined;
   await start('ada');
   const made = () => {
-    assert.deepEqual(db.rows.get('a'), { id: 'a', version: '2', first_admin_made: true });
+    assert.deepEqual(db.rows.get('a'), { id: 'a', version: '2', first_admin_made: true, admins: ['person-1'] });
     assert.deepEqual(db.events, [{ tenant: 'a', type: 'people.organisation.changed.v1', payload: { id: 'a', version: 2 } }]);
     assert.deepEqual(db.grants, [{ tenant: 'a', relation: 'admin', user: 'user:person-1' }]);
   };

@@ -191,14 +191,15 @@ const PEOPLE_CLIENT = {
   defaultClientScopes: [BASIC_SCOPE_NAME, 'kc-admin-api'],
 };
 /** The first two read: with only view-organizations the member list is refused, and with query-users in place of
- * view-users it comes back empty. manage-organizations sends and cancels invites (plan 3.4). Keycloak has no smaller role
- * for that: this one can also change or delete an organization and all its settings, but not add or remove a member or touch an account
- * (keycloak/init/people-login-check.sh). */
+ * view-users it comes back empty. manage-organizations sends and cancels invites (plan 3.4), and manage-users turns an
+ * account off and on, signs a person out and emails them a password reset (plan 3.5). Keycloak has no smaller roles for
+ * these: together they can also change or delete any organization, person or password in the realm, and give anyone these
+ * same roles, but no other admin role (keycloak/init/people-login-check.sh). */
 const PEOPLE_SERVICE_ACCOUNT = {
   username: `service-account-${PEOPLE_CLIENT_ID}`,
   enabled: true,
   serviceAccountClientId: PEOPLE_CLIENT_ID,
-  clientRoles: { 'realm-management': ['view-organizations', 'view-users', 'manage-organizations'] },
+  clientRoles: { 'realm-management': ['view-organizations', 'view-users', 'manage-organizations', 'manage-users'] },
 };
 
 export const TEST_CLIENT_ID = 'setpiece-test';

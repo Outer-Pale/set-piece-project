@@ -10,7 +10,7 @@ export interface Runtime {
   keycloak: Keycloak;
   /** The service's Keycloak secret: page tokens are signed with a key derived from it. */
   secret: string;
-  authz: Pick<Authz, "can" | "require">;
+  authz: Pick<Authz, "can" | "require" | "revoke">;
 }
 
 export type Request = Parameters<RouteDeclaration["handler"]>[0];
@@ -44,6 +44,10 @@ export async function askKeycloak<T>(request: Request, ask: (tenant: string, dea
     throw error;
   }
 }
+
+export const Id = Type.Object({ id: Type.String({ pattern: "^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$" }) });
+
+export const notSent = () => new ProblemException(problem("email-not-sent", 503, { retryable: true, detail: "The mail server did not take the email." }));
 
 export const PageQuery = Type.Object({
   pageSize: Type.Optional(Type.Integer({ minimum: 1, maximum: 500, default: 100 })),

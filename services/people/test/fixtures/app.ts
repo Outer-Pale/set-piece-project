@@ -13,8 +13,9 @@ import { SECRET, startFakeKeycloak, TENANT_A } from "./keycloak.ts";
 export const FGA = { storeId: "store", modelId: "model", presharedKey: "openfga-key" };
 
 /** The service in front of a Keycloak at `url` and an OpenFGA at `fgaUrl`, checking tokens against `jwksUrl`. */
-export async function buildApp(url: string, jwksUrl: string, lines: string[] = [], fgaUrl = "http://openfga.invalid", db?: Db<DB>) {
-  const outbound = createOutbound({ targets: { keycloak: { url }, openfga: { url: fgaUrl } }, report: () => undefined });
+export async function buildApp(url: string, jwksUrl: string, lines: string[] = [], fgaUrl = "http://openfga.invalid", db?: Db<DB>, permissionsUrl = "http://permissions.invalid") {
+  const targets = { keycloak: { url }, openfga: { url: fgaUrl }, permissions: { url: permissionsUrl }, edgeAuth: { url: permissionsUrl } };
+  const outbound = createOutbound({ targets, report: () => undefined });
   const logger = createChassisLogger({ service: "people", write: (line) => void lines.push(line) });
   const { storeId, modelId, presharedKey: key } = FGA;
   const authz = openAuthz({ outbound, settings: { url: fgaUrl, storeId, modelId }, key, clientSecret: "secret", logger });
@@ -33,13 +34,13 @@ export async function buildApp(url: string, jwksUrl: string, lines: string[] = [
 /** The person `asPerson` calls as. */
 export const CALLER = "11111111-1111-4111-8111-111111111111";
 
-/** With `db`, the routes that make a change work too. */
-export async function startPeople(db?: Db<DB>) {
+/** With `db`, the routes that make a change work too, but those about admins need `permissionsUrl` as well: something that answers for permissions and edge-auth. */
+export async function startPeople(db?: Db<DB>, permissionsUrl?: string) {
   const keycloak = await startFakeKeycloak();
   const jwks = await startTestJwks();
   const lines: string[] = [];
   const openfga = await startFakeOpenFga(FGA);
-  const app = await buildApp(keycloak.url, jwks.url, lines, openfga.url, db);
+  const app = await buildApp(keycloak.url, jwks.url, lines, openfga.url, db, permissionsUrl);
   const call = async (method: "GET" | "POST" | "DELETE", url: string, claims: { sub: string; client_id: string; tenant: string }, headers: Record<string, string> = {}, payload?: object) => {
     const token = await mintInternalToken({ aud: "people", ...claims }, { jwks });
     const res = await app.inject({ method, url, headers: { "x-chassis-internal-token": token, ...headers }, ...(payload && { payload }) });
@@ -50,11 +51,11 @@ export async function startPeople(db?: Db<DB>) {
     keycloak,
     openfga,
     lines,
-    asPerson: (url: string, tenant = TENANT_A, headers?: Record<string, string>) =>
-      get(url, { sub: CALLER, client_id: "setpiece-test", tenant }, headers),
+    asPerson: (url: string, tenant = TENANT_A, headers?: Record<string, string>, sub = CALLER) =>
+      get(url, { sub, client_id: "setpiece-test", tenant }, headers),
     /** A change made as the same person, under a new Idempotency-Key unless one is given. */
-    change: (method: "POST" | "DELETE", url: string, payload?: object, key: string = randomUUID(), tenant = TENANT_A) =>
-      call(method, url, { sub: CALLER, client_id: "setpiece-test", tenant }, { "idempotency-key": key }, payload),
+    change: (method: "POST" | "DELETE", url: string, payload?: object, key: string = randomUUID(), tenant = TENANT_A, sub = CALLER) =>
+      call(method, url, { sub, client_id: "setpiece-test", tenant }, { "idempotency-key": key }, payload),
     asService: (url: string, tenant = TENANT_A) => get(url, { sub: "svc:sample", client_id: "svc:sample", tenant }),
     close: async () => {
       await app.close();

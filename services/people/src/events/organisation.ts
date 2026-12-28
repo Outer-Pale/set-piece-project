@@ -1,5 +1,5 @@
 import { auditType, defineEvent, events } from "@outer-pale/chassis-events";
-import Type, { type Static } from "typebox";
+import Type, { type Static, type TSchema } from "typebox";
 import { registration } from "../authz.ts";
 
 /** The organisation aggregate's events. The id is the tenant's id. Its name is Keycloak's, so it is not here. */
@@ -33,6 +33,23 @@ const InviteAudit = Type.Object({
 });
 export type InviteAudit = Static<typeof InviteAudit>;
 
+/** The audit action of a change an admin made to a person: `people.audit.person.v1`, permanent once a record carries it. */
+export const PERSON_ACTION = "person";
+/** What was done and to whom, by person id. The actor is the admin. */
+const PersonAudit = Type.Object({
+  action: Type.Union([Type.Literal("deactivate"), Type.Literal("reactivate"), Type.Literal("make-admin"), Type.Literal("remove-admin"), Type.Literal("reset-password")]),
+  person: Type.String(),
+});
+export type PersonAudit = Static<typeof PersonAudit>;
+
+/** An audit type of this service's own, at its first version. */
+const audit = (action: string, schema: TSchema) => ({
+  type: auditType("people", action, 1),
+  major: 1,
+  rev: 1,
+  schema: { $schema: "https://json-schema.org/draft/2020-12/schema", ...(JSON.parse(JSON.stringify(schema)) as object) },
+});
+
 /**
  * The service's events. `ev.extension` goes to `createDb` (src/db.ts) and `ev.declaration` to `defineService` (src/main.ts).
  * The schema base is part of every event's permanent `ce_dataschema` URL: changing it is a deliberate edit, not a
@@ -45,13 +62,5 @@ export const ev = events({
   aggregates: ["organisation"],
   types: [organisationCreated, organisationChanged],
   ...registration.eventsOptions,
-  audits: [
-    ...registration.eventsOptions.audits,
-    {
-      type: auditType("people", INVITE_ACTION, 1),
-      major: 1,
-      rev: 1,
-      schema: { $schema: "https://json-schema.org/draft/2020-12/schema", ...(JSON.parse(JSON.stringify(InviteAudit)) as object) },
-    },
-  ],
+  audits: [...registration.eventsOptions.audits, audit(INVITE_ACTION, InviteAudit), audit(PERSON_ACTION, PersonAudit)],
 });

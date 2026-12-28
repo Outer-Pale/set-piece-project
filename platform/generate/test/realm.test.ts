@@ -57,7 +57,7 @@ describe('REQ-5.2 realm.json', () => {
       username: 'service-account-setpiece-people',
       enabled: true,
       serviceAccountClientId: 'setpiece-people',
-      clientRoles: { 'realm-management': ['view-organizations', 'view-users', 'manage-organizations'] },
+      clientRoles: { 'realm-management': ['view-organizations', 'view-users', 'manage-organizations', 'manage-users'] },
     });
   });
 

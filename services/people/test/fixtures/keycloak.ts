@@ -31,17 +31,21 @@ export const id = (n: number): string => `00000000-0000-4000-8000-${String(n).pa
 /** Invite `n`, in the same way. */
 export const inviteId = (n: number): string => `00000000-0000-4000-9000-${String(n).padStart(12, "0")}`;
 
-/** Answers for the parts of Keycloak 26.8.2 the service calls, as plans 2.2 and 3.4 saw them (keycloak/init/people-login-check.sh). */
+/** Answers for the parts of Keycloak 26.8.2 the service calls, as plans 2.2, 3.4 and 3.5 saw them (keycloak/init/people-login-check.sh). */
 export interface FakeKeycloak {
   url: string;
   members: Map<string, Member[]>;
   /** Accounts in no organisation. */
   outsiders: Member[];
   invites: Map<string, Invite[]>;
-  /** The email addresses an invite was sent to, in order. */
+  /** The email addresses an invite was sent to, and each password reset with what was asked for, in order. */
   mail: string[];
   /** Runs before an invite is sent or sent again. `unsent` answers as Keycloak does when the mail server is down. */
   sending: () => Promise<"sent" | "unsent">;
+  /** Runs before a change to an account, given the call. `down` drops the connection with nothing changed. */
+  changing: (call: string) => Promise<"done" | "down">;
+  /** The people signed out everywhere, in order, by id. */
+  signedOut: string[];
   /** Every call, as `METHOD path?query`. */
   calls: string[];
   tokensIssued: number;
@@ -113,6 +117,20 @@ export async function startFakeKeycloak(): Promise<FakeKeycloak> {
       const email = url.searchParams.get("email")?.toLowerCase();
       return json(res, 200, [...[...fake.members.values()].flat(), ...fake.outsiders].filter((m) => m.email?.toLowerCase() === email));
     }
+    const [, account, action] = /^\/admin\/realms\/setpiece\/users\/([^/]+)(?:\/(logout|execute-actions-email))?$/.exec(url.pathname) ?? [];
+    if (account !== undefined) {
+      const body = await read(req);
+      if ((await fake.changing(`${req.method} ${url.pathname}`)) === "down") return void req.socket.destroy();
+      const person = [...fake.members.values()].flat().find((m) => m.id === account);
+      if (person === undefined) return json(res, 404, { error: "User not found" });
+      if (action === "logout") fake.signedOut.push(account);
+      else if (action === undefined) Object.assign(person, JSON.parse(body));
+      else {
+        if ((await fake.sending()) === "unsent") return json(res, 500, { errorMessage: "Failed to send execute actions email: Error when attempting to send the email to the server." });
+        fake.mail.push(`${person.email} ${body} ${url.search}`);
+      }
+      return void res.writeHead(204).end();
+    }
     const [, org, invitePath] = /^\/admin\/realms\/setpiece\/organizations\/org-([^/]+)\/(members\/invite-user|invitations.*)$/.exec(url.pathname) ?? [];
     if (org !== undefined && invitePath !== undefined) return invitations(req, res, url, org, invitePath);
     const [, orgId, person] = /^\/admin\/realms\/setpiece\/organizations(?:\/([^/]+)\/members(?:\/([^/]+))?)?$/.exec(url.pathname) ?? [];
@@ -153,6 +171,8 @@ export async function startFakeKeycloak(): Promise<FakeKeycloak> {
     invites: new Map(),
     mail: [],
     sending: () => Promise.resolve("sent"),
+    changing: () => Promise.resolve("done"),
+    signedOut: [],
     calls: [],
     tokensIssued: 0,
     forgetTokens: () => {

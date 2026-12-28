@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The people service's own Keycloak login (plan 2.2, ADR 0014's note of 25 Dec 2026) can read who is in an
-# organization, and send and cancel its invites (plan 3.4). It can change no person and no membership. Runs against a Keycloak that holds keycloak/realm.test.json. Each assertion
+# organization, send and cancel its invites (plan 3.4), and turn an account off and on, sign its person out and email them a
+# password reset (plan 3.5). Runs against a Keycloak that holds keycloak/realm.test.json. Each assertion
 # prints PASS or FAIL by name; any FAIL makes the exit status non-zero. No token or password is printed.
 #
 # Usage: people-login-check.sh <keycloak-url> <people-secret-file> <admin-password-file>
@@ -51,12 +52,12 @@ echo "PASS the login gets a token"
 admin=$(curl -fsS --data-urlencode "password@$pwfile" -d username=admin -d grant_type=password -d client_id=admin-cli \
   "$url/realms/master/protocol/openid-connect/token" | jq -er .access_token)
 
-# The refusals below can't try every right there is, so first: these three roles and no others.
+# The refusals below can't try every right there is, so first: these four roles and no others.
 call "$admin" GET "/users?username=service-account-$client&exact=true" >/dev/null
 account=$(jq -er '.[0].id' "$answer")
 call "$admin" GET "/users/$account/role-mappings" >/dev/null
-report "it holds manage-organizations, view-organizations and view-users, and no other admin role" \
-  "$(jq -e '.clientMappings | keys == ["realm-management"] and (.["realm-management"].mappings | map(.name) | sort) == ["manage-organizations", "view-organizations", "view-users"]' "$answer" >/dev/null; echo $?)" \
+report "it holds manage-organizations, manage-users, view-organizations and view-users, and no other admin role" \
+  "$(jq -e '.clientMappings | keys == ["realm-management"] and (.["realm-management"].mappings | map(.name) | sort) == ["manage-organizations", "manage-users", "view-organizations", "view-users"]' "$answer" >/dev/null; echo $?)" \
   "$(jq -c '.clientMappings | map_values(.mappings | map(.name))' "$answer")"
 
 # What the people service needs.
@@ -89,33 +90,41 @@ invite=$(jq -r '.[0].id // "none"' "$answer")
 status=$(call "$people" DELETE "/organizations/$org/invitations/$invite")
 report "may cancel an invite" "$([ "$status" = 204 ] || { [ "$invite" = none ] && [ "$status" = 404 ]; }; echo $?)" "HTTP $status"
 
-# Every change to a person or the realm it could be asked to make. The bodies are ones an admin may send, so only the login's rights can refuse them.
 call "$admin" GET "/users/$bob" >/dev/null
-before=$(jq -cS . "$answer")
-rename=$(jq -c '.firstName = "Changed"' <<<"$before")
-refused "renaming a person" PUT "/users/$bob" "$rename"
-refused "turning a person's account off" PUT "/users/$bob" "$(jq -c '.enabled = false' <<<"$before")"
-refused "setting a password" PUT "/users/$bob/reset-password" '{"type":"password","value":"a-long-new-password","temporary":false}'
-refused "sending a person an email" PUT "/users/$bob/execute-actions-email" '["UPDATE_PASSWORD"]'
-refused "signing a person out" POST "/users/$bob/logout"
-refused "deleting a person" DELETE "/users/$bob"
-refused "creating a person" POST /users '{"username":"people-login-check","enabled":true}'
-refused "adding a member" POST "/organizations/$org/members" "\"$outsider\""
-refused "removing a member" DELETE "/organizations/$org/members/$bob"
+before=$(jq -cS 'del(.notBefore)' "$answer") # signing out moves notBefore
+may() { # name, method, path, body
+  local status
+  status=$(call "$people" "$2" "$3" "${4:-}")
+  report "may $1" "$([ "$status" = 204 ]; echo $?)" "HTTP $status $(head -c 300 "$answer")"
+}
+may "turn an account off" PUT "/users/$bob" '{"enabled":false}'
+reads "sees that it is off" "/organizations/$org/members/$bob" '.enabled == false'
+may "sign its person out" POST "/users/$bob/logout"
+may "turn it on again" PUT "/users/$bob" '{"enabled":true}'
+status=$(call "$people" PUT "/users/$bob/execute-actions-email?lifespan=1800&client_id=setpiece-alpha-web" '["UPDATE_PASSWORD"]')
+report "may email a password reset" "$([ "$status" = 204 ] || { [ "$status" = 500 ] && jq -e '.errorMessage | startswith("Failed to send execute actions email:")' "$answer" >/dev/null; }; echo $?)" \
+  "HTTP $status $(head -c 300 "$answer")"
+call "$admin" GET "/users/$bob" >/dev/null
+report "the rest of the person is unchanged" "$([ "$(jq -cS 'del(.notBefore)' "$answer")" = "$before" ]; echo $?)" "$(jq -c . "$answer")"
+
+# manage-users is wider than that: Keycloak has no smaller role, so the service keeps itself to the changes above. What
+# stops at Keycloak is the realm, and any admin role but the login's own.
 refused "changing the realm" PUT "" '{"realm":"setpiece","bruteForceProtected":false}'
+call "$admin" GET "/clients?clientId=realm-management" >/dev/null
+management=$(jq -er '.[0].id' "$answer")
+call "$admin" GET "/clients/$management/roles/realm-admin" >/dev/null
+role=$(jq -c '[{id, name}]' "$answer")
+refused "making someone a realm admin" POST "/users/$bob/role-mappings/clients/$management" "$role"
+# The control: the same change from an admin goes through, so the refusal is about the login and not the request.
+status=$(call "$admin" POST "/users/$bob/role-mappings/clients/$management" "$role")
+report "an admin can make the same change" "$([ "$status" = 204 ]; echo $?)" "HTTP $status, expected 204"
+call "$admin" DELETE "/users/$bob/role-mappings/clients/$management" "$role" >/dev/null
 
 # What it has no reason to read.
 refused "reading the clients and their secrets" GET /clients
 refused "reading the sign-in events" GET /events
 status=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $people" "$url/admin/realms/master/users")
 report "reading the master realm is refused" "$([ "$status" = 401 ] || [ "$status" = 403 ]; echo $?)" "HTTP $status, expected 401 or 403"
-
-call "$admin" GET "/users/$bob" >/dev/null
-report "the person is unchanged" "$([ "$(jq -cS . "$answer")" = "$before" ]; echo $?)" "$(jq -c . "$answer")"
-# The control: the same change from an admin goes through, so the refusals above are about the login and not the request.
-status=$(call "$admin" PUT "/users/$bob" "$rename")
-report "an admin can make the same change" "$([ "$status" = 204 ]; echo $?)" "HTTP $status, expected 204"
-call "$admin" PUT "/users/$bob" "$before" >/dev/null
 
 # The login is for the people service alone: no person signs in with it, and the edge does not take its token.
 # (edge-auth wants setpiece-edge in `aud`.)

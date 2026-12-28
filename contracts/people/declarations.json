@@ -40,6 +40,11 @@
         "major": 1,
         "rev": 1,
         "type": "people.audit.invite.v1"
+      },
+      {
+        "major": 1,
+        "rev": 1,
+        "type": "people.audit.person.v1"
       }
     ],
     "commandTargets": [
@@ -128,6 +133,69 @@
         "idempotent": true,
         "method": "DELETE",
         "path": "/v1/people/invites/{id}",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "GET",
+        "path": "/v1/people/members",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "GET",
+        "path": "/v1/people/members/{id}",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "POST",
+        "path": "/v1/people/members/{id}/deactivate",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "POST",
+        "path": "/v1/people/members/{id}/reactivate",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "POST",
+        "path": "/v1/people/members/{id}/make-admin",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "POST",
+        "path": "/v1/people/members/{id}/remove-admin",
+        "public": false,
+        "timeoutMs": 15000
+      },
+      {
+        "auth": "internal",
+        "callers": "person",
+        "idempotent": true,
+        "method": "POST",
+        "path": "/v1/people/members/{id}/reset-password",
         "public": false,
         "timeoutMs": 15000
       }

@@ -67,8 +67,40 @@ check.
 
 - **The first admin (3.2).** Only `people` may set admins, and its routes will need an admin, so nobody can make the first one through them. `people` makes the person Harry names an admin at start-up, as itself, through the same grant. It does this once per organisation, marked in its own database in the same transaction, so a restart never restores an admin who was removed.
 - **An admin can still reach an item in two steps.** They could transfer it to themselves, or to a colleague who shares it back. The model can't prevent that. 3.11 refuses the admin as the new owner (Harry, 28 Dec 2026), and the new owner must be an active person in the same organisation. That closes only the direct route, so every transfer is recorded: below.
-- **The last admin (3.5).** A revoke is sent before the database change and stands even if that change then fails. Two admins removing each other at the same moment could therefore both succeed. `people` must hold a lock, or claim the change in its own database, before it sends the revoke.
+- **The last admin (3.5).** A revoke is sent before the database change and stands even if that change then fails, so two admins removing each other at the same moment could both succeed. How 3.5 stops that is in "Admins and accounts".
 - **Checks in `people`** use a relation of its own, such as `can_manage_people: admin` in an `extend type tenant` block, not `admin` directly.
+
+## Admins and accounts
+
+Built in 3.5, in `people` (`services/people/src/routes/members.ts`), for admins only.
+
+- **`GET /v1/people/members`** lists everyone in the organisation, and **`GET /v1/people/members/{id}`** one of them: `{ id, name?, email?, status, admin }`, with `status` `active` or `deactivated`. `GET /v1/people` still lists only active people, for everyone.
+- **`POST /v1/people/members/{id}/<change>`** makes a change: `deactivate`, `reactivate`, `make-admin`, `remove-admin` or `reset-password`. Each takes `{}` and an `Idempotency-Key`, and answers only `{ id }`, because the answer is stored and Keycloak is the only store of names and addresses (ADR 0014). Making a change that is already made is a 200.
+
+| Answer | Meaning |
+|---|---|
+| 409 `last-admin` | No other active admin would be left |
+| 409 `member-deactivated` | Someone deactivated can't be made an admin or sent a reset |
+| 409 `no-email` | Keycloak has no address for them |
+| 503 `email-not-sent` | The mail server didn't take the reset |
+| 404 `not-found` | Nobody in the organisation has the id |
+| 503, 504, 409 `idempotency-in-progress` | Not decided. Send it again |
+
+**One admin is always left.** The organisation's row in `people` holds its admins (`admins`). Changes run one at a time in each organisation (`src/turns.ts`; there is one `people` container, ADR 0003), and each reads the row again when its turn comes, so of two admins who remove each other at once the second is refused. A removal first notes the person in `admins_leaving`, because its revoke stands even if the change then fails. Nobody noted there counts as an admin who is left. Sending the change again finishes it. An admin whose removal has started may change nobody but themselves, and can't make themselves an admin again. Once the revoke has worked they are no longer let in at all, so another admin finishes it. If that other admin's account is turned off in Keycloak itself before then, the operator turns that account on again there.
+
+**Deactivating** turns the account off in Keycloak and ends the person's sessions. Reactivating ends them again first, in case a deactivation stopped before it did. An admin stops being one first, and is not one again when reactivated: otherwise they could use their last minute to undo it. What they own stays theirs.
+
+**How long they can carry on.** They can't sign in or refresh from that moment. An access token they already have works until it runs out, plus the 5 seconds `edge-auth` allows for clocks that differ. Measured on the whole stack on 28 December 2026 with a token issued just before: 64 seconds for the alpha's own client, whose tokens last 60, and 34 for the test client, whose tokens last 30.
+
+**A password reset** is Keycloak's `execute-actions-email`, with a link that lasts 30 minutes and works once. The old password works until a new one is chosen. A second reset leaves the first link working. A link is refused while the account is off, and works again if the account is turned back on within its 30 minutes. The email says "an admin at your organisation" because Keycloak doesn't give it the organisation's name.
+
+**The record.** Each change leaves `people.audit.person.v1` with the change, the person's id and the admin. A change to the admins also publishes `people.organisation.changed.v1`, and `permissions` publishes the grant or revoke. One gap, as for invites: a change in Keycloak that ends after its request failed has no record until it is sent again.
+
+**For the security review (3.13).** The login of `people` now has `manage-users`, the only Keycloak role that turns an account off. It is wide: whoever holds that login could change, delete or set the password of any person in the realm, and give `manage-users` to someone else. It can't change the realm or give anyone more than that (`keycloak/init/people-login-check.sh` tries both). `people` itself touches only members of the caller's organisation.
+
+**A development stack kept from 3.2** already has an admin, but its row doesn't name them, so every change answers 403. Start it afresh, or add the person's id to `organisations.admins`. No deployed stack has one.
+
+The proof on the whole stack is `members-on-the-stack` in `platform/e2e/authz/members.test.ts`, which the `authz-stack` workflow runs.
 
 ## Transferring an item
 

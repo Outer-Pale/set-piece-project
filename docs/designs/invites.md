@@ -10,7 +10,7 @@ Plan 3.3, 28 Dec 2026. Plan 3.4 built send, resend and cancel in `people` on it 
 | What does `people` need? | The realm role `manage-organizations`, beside the two it has. It doesn't need `manage-users` for this |
 | How does the person join? | They fill in one form (username, password, name). Keycloak makes the account, puts it in the organisation and signs them in. The account doesn't exist before that |
 | How do they reach the app? | The organisation's `redirectUrl`, set by this plan in `platform/generate/realm.ts`, sends them to the app's `/auth/login`, which finds them signed in and opens Home |
-| How long does a link last? | 7 days, from the realm's `actionTokenGeneratedByAdminLifespan` (Keycloak's own 12 hours runs out overnight). It can't be set per invite. That setting also covers every other email an admin sends, so 3.9's password reset must pass its own `lifespan` |
+| How long does a link last? | 7 days, from the realm's `actionTokenGeneratedByAdminLifespan` (Keycloak's own 12 hours runs out overnight). It can't be set per invite. That setting also covers every other email an admin sends, so an admin's password reset passes its own `lifespan` (3.5) |
 | Can a link be stopped? | Yes. Cancelled, replaced by a resend, used, or past its time: each answers 400 with no form. Cancelling also works while the person has the form open |
 
 ## What 3.4 built
@@ -22,7 +22,7 @@ Four routes in `people`, for admins only (`services/people/src/routes/invites.ts
 - **Send and resend answer without the name or email address,** because the answer is stored in `people`'s database under its Idempotency-Key, and Keycloak is the only store of those (ADR 0014). The list has them.
 - **A resend answers 404 when the address has an account by now,** as for a used invite. Keycloak would email that account a link to join as it is.
 - **The proof** that a cancelled, replaced or expired link stops is `invites-on-the-stack` in `platform/e2e/authz/invites.test.ts`, which the `authz-stack` workflow runs with a mailbox.
-- **For 3.5 and 3.6:** `requireAdmin`, `askKeycloak` and `page` in `src/routes/shared.ts`, and the idempotency store in `src/main.ts`. `manage-organizations` doesn't let `people` turn an account off, or add or remove a member.
+- **For 3.6:** `requireAdmin`, `askKeycloak` and `page` in `src/routes/shared.ts`, and the idempotency store in `src/main.ts`. Turning an account off needs `manage-users`, which 3.5 added: see "Admins and accounts" in `org-admin.md`.
 
 ## The calls
 
