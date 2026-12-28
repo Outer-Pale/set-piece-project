@@ -80,7 +80,7 @@ const STEP_LASTS_S = '36000';
  *   to set one up. The password doesn't last (level 1's age of 0), so asking for level 2 in a browser that is already signed
  *   in asks for it again. Someone who has an app is asked for its code at every sign-in, as in Keycloak's own flow.
  * - A password reset asks for that code. Keycloak's own lets whoever holds the link set up a new app in its place.
- * The two required actions are Keycloak's own too, with a change each: a link to the page that adds an app asks for a new
+ * The required actions are Keycloak's own too, with a change each: nobody changes their own name or email address, a link to the page that adds an app asks for a new
  * sign-in first (Keycloak allows 5 minutes), and no page removes one. The others stay as they are (keycloak/init/import.sh).
  * keycloak/init/two-step-check.mjs tries all of it.
  */
@@ -145,6 +145,9 @@ function signInFlows(): { authenticationFlows: Json[]; authenticatorConfig: Json
       })),
     ],
     requiredActions: [
+      // Off (plan 3.13): it let anyone change their own name and email address, unchecked, to a colleague's, or send their own
+      // password reset elsewhere. Nothing in the app opens it.
+      { alias: 'UPDATE_PROFILE', name: 'Update Profile', providerId: 'UPDATE_PROFILE', enabled: false, defaultAction: false, priority: 40 },
       { alias: 'CONFIGURE_TOTP', name: 'Configure OTP', providerId: 'CONFIGURE_TOTP', enabled: true, defaultAction: false, priority: 54, config: { max_auth_age: '0' } },
       { alias: 'delete_credential', name: 'Delete Credential', providerId: 'delete_credential', enabled: false, defaultAction: false, priority: 110 },
     ],

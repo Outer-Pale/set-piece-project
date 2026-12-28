@@ -50,6 +50,13 @@ receivers:
             - targets: [kong:8100]
 processors:
   batch: {}
+  # An emailed link carries its token in the query, and an invite's works for 7 days. Kong's access log leaves the query out
+  # (platform/generate/kong.ts); its error log can't, so the token goes here, before a log line is stored (plan 3.13).
+  # Keycloak's event log names the person a refused invite or sign-in was for; Keycloak alone keeps those (ADR 0014). The id stays.
+  transform/personal:
+    log_statements:
+      - replace_pattern(log.body, "([?&](?:key|token)=)[^&\\s\"]+", "$${1}REDACTED")
+      - replace_pattern(log.body, "\\b([a-z_]*(?:email|first_name|last_name|username))=\"[^\"]*\"", "$${1}=\"REDACTED\"")
 exporters:
   otlp:
     endpoint: otel-lgtm:4317
@@ -63,7 +70,7 @@ service:
   pipelines:
     logs:
       receivers: [otlp, fluent_forward]
-      processors: [batch]
+      processors: [transform/personal, batch]
       exporters: [otlp]
     metrics:
       receivers: [otlp, sqlquery, kafkametrics, prometheus]
