@@ -9,7 +9,7 @@ import { buildCoolify, readEnvPins, COOLIFY_FILE, COOLIFY_IMAGES_FILE, INIT_PIN_
 import { buildFga, moduleTypes, FGA_MOD_FILE, FGA_MODEL_FILE } from './fga.ts';
 import { buildKafkaInit, eventServices } from './kafka-init.ts';
 import { loadDeclarations, readDeclarationFiles, type DeclarationsFile } from './inputs.ts';
-import { buildKong } from './kong.ts';
+import { buildKong, KONG_ACCESS_LOG } from './kong.ts';
 import { buildPlatformIndex, PLATFORM_INDEX_FILE } from './platform-index.ts';
 import { DEFAULT_MAX_CONNECTIONS } from './platform-services.ts';
 import { buildHba, buildInitSql, checkPoolSum } from './pg.ts';
@@ -38,6 +38,7 @@ export function generate(inputs: Inputs): Map<string, string> {
   const declarations = loadDeclarations(inputs.declarations ?? []);
   checkPoolSum(declarations, inputs.maxConnections ?? DEFAULT_MAX_CONNECTIONS);
   files.set('kong/kong.yaml', buildKong(declarations));
+  files.set('kong/access-log.conf', KONG_ACCESS_LOG);
   files.set('edge-auth/clients.json', buildClients(declarations));
   const readModule = inputs.readFile ?? ((): string => { throw new Error('no readFile given'); });
   const fga = buildFga(declarations, readModule);

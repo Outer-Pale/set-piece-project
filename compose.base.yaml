@@ -115,16 +115,12 @@ services:
       KONG_DNS_STALE_TTL: "0"
       # The status API serves the prometheus plugin's /metrics; only the Collector scrapes it (plan 07-06). Not published.
       KONG_STATUS_LISTEN: "0.0.0.0:8100"
-      # The access log leaves out the query and the Referer, because an emailed link carries its token in the query and an
-      # invite's works for 7 days (plan 3.4). Kong puts a semicolon after the value, so the log format comes last. nginx's
-      # error log can't be changed this way: it still has the whole address when an upstream can't be reached.
-      KONG_NGINX_HTTP_MAP: >-
-        $$request_uri $$log_path { "~^(?<p>[^?]*)" $$p; }
-        log_format setpiece '$$remote_addr - $$remote_user [$$time_local] "$$request_method $$log_path $$server_protocol"
-        $$status $$body_bytes_sent "$$http_user_agent" kong_request_id: "$$request_id"'
+      # The access log without the query, which holds an emailed link's token (kong/access-log.conf, plan 3.4).
+      KONG_NGINX_HTTP_INCLUDE: /etc/kong/access-log.conf
       KONG_PROXY_ACCESS_LOG: /dev/stdout setpiece
     volumes:
       - ./kong/kong.yaml:/etc/kong/kong.yaml:ro  # generated (plan 02-07); the spike overlay mounts kong/kong.spike.yaml instead
+      - ./kong/access-log.conf:/etc/kong/access-log.conf:ro
     secrets: [kong_tls.crt, kong_tls.key]
     ports:
       - "0.0.0.0:${KONG_PUBLISH_PORT:-443}:8443"

@@ -117,9 +117,9 @@ describe("invites", () => {
     await send();
     const again = () => s.change("POST", `${INVITES}/${inviteId(1)}/resend`, {});
     s.keycloak.outsiders.push({ id: id(21), username: "sam", enabled: true, email: SAM.email });
-    expect(await again()).toMatchObject({ status: 409, body: { code: "email-unavailable" } });
+    expect(await again()).toMatchObject({ status: 404, body: { code: "not-found" } });
     s.keycloak.members.get(TENANT_A)!.push(s.keycloak.outsiders.pop()!);
-    expect(await again()).toMatchObject({ status: 409, body: { code: "already-member", personId: id(21) } });
+    expect(await again()).toMatchObject({ status: 404, body: { code: "not-found" } });
     expect(s.keycloak.mail).toEqual([SAM.email]);
   });
 

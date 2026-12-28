@@ -51,7 +51,8 @@ interface Turn {
 /**
  * Makes one change to the organisation's invites, and its audit record. One at a time in each organisation (src/turns.ts).
  * Keycloak's change comes first and can't be undone by the transaction, so when the record can't be stored the change stands,
- * and trying again finds it. A change that ends after its request was answered with a 504 has no record either. The transaction is open meanwhile, so the answer is stored under the request's Idempotency-Key.
+ * and trying again finds it. A change that ends after its request failed has no record either. The transaction is open
+ * meanwhile, so the answer is stored under the request's Idempotency-Key.
  */
 async function change<T>(request: Request, { keycloak, authz }: Runtime, make: (turn: Turn) => Promise<{ body: T; audit: InviteAudit }>): Promise<T> {
   await requireAdmin(request, authz);
@@ -153,8 +154,8 @@ export const sendInvite = (runtime: () => Runtime): RouteDeclaration => ({
 
 /**
  * `POST /v1/people/invites/{id}/resend`: emails a new link, and the old one stops working. For admins. The answer is the invite
- * under its new id. 404 when the invite was used, cancelled or sent again. The 409s about an account are as
- * for a new invite, for an address that got one since. `email-not-sent` (503) leaves the old link working.
+ * under its new id. 404 when the invite was used, cancelled or sent again, or its address has an account by now, which
+ * Keycloak would email a link to join as it is. `email-not-sent` (503) leaves the old link working.
  */
 export const resendInvite = (runtime: () => Runtime): RouteDeclaration => ({
   method: "POST",
@@ -170,7 +171,7 @@ export const resendInvite = (runtime: () => Runtime): RouteDeclaration => ({
       const old = await keycloak.invite(tenant, id, deadline);
       if (old === undefined) throw gone();
       const email = old.email.toLowerCase();
-      await refuseAccount(turn, email);
+      if ((await keycloak.accountWithEmail(email, deadline)) !== undefined) throw gone();
       const invite = await sent(turn, email, id, keycloak.resendInvite(tenant, id, deadline));
       if (invite === "unsent") throw notSent();
       if (invite === "gone") throw gone();

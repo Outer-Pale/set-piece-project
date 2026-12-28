@@ -16,6 +16,7 @@ const fixedFiles: Record<string, string> = {
   'deploy/tenants.yaml': 'tenants: []\n',
   'edge-auth/clients.json': '{"routes":{}}\n',
   'kong/kong.yaml': '_format_version: "3.0"\n',
+  'kong/access-log.conf': 'log_format setpiece x;\n',
   'pg/init.sql': 'select 1;\n',
   'kafka/init.sh': '#!/usr/bin/env bash\n',
   'connect/sample.json': '{"name":"cdc-sample"}\n',
@@ -127,13 +128,14 @@ describe('edge-auth from the platform-services table', () => {
   it('gives sample a config-hash label over the platform index only (D-23)', () => {
     expect(doc.services.sample.labels['setpiece.config-hash']).toMatch(/^[0-9a-f]{64}$/);
   });
-  it('adds a kong override that holds the hash of kong.yaml and starts Kong after the services it routes to', () => {
+  it('adds a kong override that holds the hash of kong.yaml and its access log format, and starts Kong after the services it routes to', () => {
     expect(Object.keys(doc.services.kong)).toEqual(['labels', 'depends_on']);
     expect(doc.services.kong.depends_on.sample).toEqual({ condition: 'service_healthy' });
     expect(doc.services.kong.depends_on['edge-auth']).toBeUndefined();
     const label = doc.services.kong.labels['setpiece.config-hash'];
     expect(label).toMatch(/^[0-9a-f]{64}$/);
     expect(build({ 'kong/kong.yaml': 'x: 1\n' }).services.kong.labels['setpiece.config-hash']).not.toBe(label);
+    expect(build({ 'kong/access-log.conf': 'x;\n' }).services.kong.labels['setpiece.config-hash']).not.toBe(label);
   });
 
   it('gives sample and edge-auth one issuer from one constant, and a JWKS URL on the declared route (D-06)', () => {

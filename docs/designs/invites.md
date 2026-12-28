@@ -18,9 +18,9 @@ Plan 3.3, 28 Dec 2026. Plan 3.4 built send, resend and cancel in `people` on it 
 Four routes in `people`, for admins only (`services/people/src/routes/invites.ts`): list, send, resend and cancel, at `/v1/people/invites`. The code and the reason for each refusal are in the comments there.
 
 - **One change at a time in each organisation** (`src/turns.ts`). When the email takes longer than the request may, the answer is 504 and the next change waits until Keycloak has finished (for a minute at most), so trying again can't send a second link.
-- **An audit record for each change,** `people.audit.invite.v1`, with the invite's id and never the email address. One gap: a change that ends after its request got a 504 has no record, and the retry answers 409 or 404.
+- **An audit record for each change,** `people.audit.invite.v1`, with the invite's id and never the email address. One gap: a change that ends after its request failed (a 504, or a 503 for a cancel whose answer was lost) has no record, and the retry answers 409 or 404.
 - **Send and resend answer without the name or email address,** because the answer is stored in `people`'s database under its Idempotency-Key, and Keycloak is the only store of those (ADR 0014). The list has them.
-- **A resend is refused when the address has an account by now,** with the same codes as a send. Keycloak would email that account a link to join as it is.
+- **A resend answers 404 when the address has an account by now,** as for a used invite. Keycloak would email that account a link to join as it is.
 - **The proof** that a cancelled, replaced or expired link stops is `invites-on-the-stack` in `platform/e2e/authz/invites.test.ts`, which the `authz-stack` workflow runs with a mailbox.
 - **For 3.5 and 3.6:** `requireAdmin`, `askKeycloak` and `page` in `src/routes/shared.ts`, and the idempotency store in `src/main.ts`. `manage-organizations` doesn't let `people` turn an account off, or add or remove a member.
 

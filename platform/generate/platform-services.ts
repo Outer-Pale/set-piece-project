@@ -49,8 +49,8 @@ export const PLATFORM_SERVICES: Record<string, PlatformService> = {
   // The one service besides edge-auth on Keycloak's network (ADR 0014, note of 25 Dec 2026). No dependsOn: it starts and
   // answers 503 with Keycloak down. FIRST_ADMIN is the username of each organisation's first admin (plan 3.2).
   people: { networks: ['services', 'idp'], environment: { FIRST_ADMIN: '${FIRST_ADMIN:-}' }, hashFiles: [] },
-  // Kong reads kong.yaml from the base file's mount; only the hash label is added here.
-  kong: { labelsOnly: true, hashFiles: ['kong/kong.yaml'] },
+  // Kong reads both files from the base file's mounts; only the hash label is added here.
+  kong: { labelsOnly: true, hashFiles: ['kong/kong.yaml', 'kong/access-log.conf'] },
 };
 
 /**
