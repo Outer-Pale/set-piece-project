@@ -66,6 +66,7 @@ jobs:
             -e KEYCLOAK_PASSWORD="$(cat "$SECRETS/keycloak-admin-password")" \
             -e IMPORT_FILES_LOCATIONS=/config/realm.test.json \
             -e IMPORT_VARSUBSTITUTION_ENABLED=true \
+            -e IMPORT_MANAGED_REQUIRED_ACTION=no-delete \
             -e PUBLIC_URL="$KEYCLOAK_URL" \
             -e ALPHA_WEB_ORIGIN=http://localhost:4000 \
             -e LOGGING_LEVEL_KEYCLOAKCONFIGCLI=debug \
@@ -98,6 +99,12 @@ jobs:
 
       - name: The sign-in and error pages carry Setpiece's theme and the operator's contact (plan 1.10)
         run: bash keycloak/init/sign-in-pages-check.sh "$KEYCLOAK_URL" http://localhost:4000
+
+      - name: Two-step sign-in shows in the tokens, and no emailed link gets round it (plan 3.6)
+        run: |
+          node keycloak/init/two-step-check.mjs "$KEYCLOAK_URL" http://localhost:4000 \
+            "$SECRETS/keycloak-admin-password" "$SECRETS/keycloak-alpha-web-secret" \
+            "$(docker network inspect -f '{{(index .IPAM.Config 0).Gateway}}' bridge)"
 
       - name: The realm locks out repeated wrong passwords, and admin-cli refuses the password grant (skeleton review M2)
         run: |

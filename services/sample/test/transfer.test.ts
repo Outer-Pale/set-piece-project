@@ -28,8 +28,9 @@ describe("transfer", () => {
   let olive: string;
   let bob: string;
 
-  const as = async (sub: string, extra: Record<string, string> = {}, tenant = TENANT) => ({
-    "x-chassis-internal-token": await mintInternalToken({ aud: "sample", tenant, sub }, { jwks }),
+  /** In a session that used two-step sign-in, unless `scope` says otherwise. */
+  const as = async (sub: string, extra: Record<string, string> = {}, tenant = TENANT, scope = "openid two-step") => ({
+    "x-chassis-internal-token": await mintInternalToken({ aud: "sample", tenant, sub, scope }, { jwks }),
     ...extra,
   });
   const key = () => `transfer-${randomUUID()}`;
@@ -85,6 +86,18 @@ describe("transfer", () => {
   beforeEach(() => {
     olive = randomUUID();
     bob = randomUUID();
+  });
+
+  it("transfer-two-step: an admin whose session used a password alone may neither list nor transfer, and is told why; nobody else is", async () => {
+    const id = await example(olive);
+    const ask = async (who: string) => [
+      await app.inject({ method: "GET", url: `/v1/owners/${olive}/examples`, headers: await as(who, {}, TENANT, "openid") }),
+      await app.inject({ method: "POST", url: `/v1/examples/${id}/transfer`, headers: await as(who, { "if-match": '"1"', "idempotency-key": key() }, TENANT, "openid"), payload: { from: olive, to: bob } }),
+    ];
+    for (const [who, code] of [[ADMIN, "two-step-needed"], [olive, "forbidden"]] as const) {
+      for (const res of await ask(who)) expect([res.statusCode, res.json<{ code: string }>().code]).toEqual([403, code]);
+    }
+    expect((await owned(olive)).items).toEqual([{ id, type: "example", name: "minutes", version: 1 }]);
   });
 
   it("transfer-moves: the new owner can change and share, the old one can do nothing, a viewer keeps reading, and the admin still can't open it", async () => {

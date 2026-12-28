@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # People stay in their organization when a changed realm is imported (OP-466). keycloak/realm.json lists no
 # members, and keycloak-config-cli skips an unchanged file, so this imports it with keycloak-init's own import.sh,
-# adds a person, imports it again with another ALPHA_WEB_ORIGIN, and looks for that person.
+# adds a person, imports it again with another ALPHA_WEB_ORIGIN, and looks for that person. It also looks for what two-step
+# sign-in needs from the realm after that (plan 3.6), and for a required action that the realm file doesn't name.
 #
 # Usage: members-survive-check.sh <keycloak-url> <admin-password-file> <alpha-web-secret-file> <people-secret-file>
 # Env:   CONFIG_CLI_IMAGE: the keycloak-config-cli image to run.
@@ -45,3 +46,9 @@ api "clients?clientId=setpiece-alpha-web" | jq -e '.[0].redirectUris | any(start
 api "organizations/$org/members" | jq -e --arg p "$person" 'any(.[]; .username == $p)' >/dev/null ||
   { echo "FAIL importing a changed realm removed $person from the organization" >&2; exit 1; }
 echo "PASS a changed realm import keeps people in their organization"
+api "" | jq -e '.browserFlow == "setpiece browser" and .resetCredentialsFlow == "setpiece reset credentials"' >/dev/null ||
+  { echo "FAIL the changed realm does not use the two-step sign-in flows" >&2; exit 1; }
+api authentication/required-actions | jq -e 'map({key: .alias, value: .enabled}) | from_entries |
+  .UPDATE_PASSWORD == true and .CONFIGURE_TOTP == true and .delete_credential == false' >/dev/null ||
+  { echo "FAIL importing a changed realm changed Keycloak's required actions" >&2; exit 1; }
+echo "PASS a changed realm import keeps the sign-in flows and Keycloak's required actions"

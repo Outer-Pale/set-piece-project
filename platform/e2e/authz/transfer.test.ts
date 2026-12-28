@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
-import { dump, etagVersion, person, psql, startStack, TENANT_A, within, type Person, type Stack } from "./harness.ts";
+import { dump, etagVersion, person, psql, startStack, TENANT_A, useTwoSteps, within, type Person, type Stack } from "./harness.ts";
 import { ON_HOST } from "./target.ts";
 
 // Plan 3.11 (docs/designs/org-admin.md, "Transferring an item"): under the real model and the real permissions, an admin of the
@@ -44,6 +44,8 @@ describe("authz: an admin transfers an example", () => {
         headers: { "if-match": `"${etagVersion(created)}"`, "idempotency-key": `transfer-${randomUUID()}` },
       });
 
+    if (ON_HOST) expect((await owned(ada, olive)).body, "with a password alone").toMatchObject({ code: "two-step-needed" });
+    await useTwoSteps(ada);
     expect((await owned(bob, olive)).status).toBe(403);
     expect((await transfer(bob, bob)).status).toBe(403);
     expect(await ids(olive)).toContain(id);

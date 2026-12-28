@@ -20,7 +20,7 @@ contact='Need help? Contact Sam &lt;b&gt;Lee&lt;/b&gt; (sam@example.com).'
 page=$(curl -fsS "$auth$origin/auth/callback")
 has "the sign-in page has the app's name" '<title>Sign in · Setpiece alpha</title>' "$page"
 has "the sign-in page shows the contact as typed" "$contact" "$page"
-for file in css/setpiece.css js/setpiece.js; do
+for file in css/setpiece.css js/setpiece-2.js; do
   path=$(grep -oE "/resources/[^\"]+/$file" <<< "$page" | head -n1 || true)
   code=$(curl -s -o /dev/null -w '%{http_code}' "$base${path:-/missing}")
   has "$file is served" 200 "$code"

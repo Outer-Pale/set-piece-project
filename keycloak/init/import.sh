@@ -12,6 +12,9 @@ export KEYCLOAK_PASSWORD IMPORT_FILES_LOCATIONS="/config/keycloak/$file" IMPORT_
 # realm.json lists no members, and by default the import takes that as "remove everyone": a changed file or origin
 # would empty the organization of a deploy (OP-466). An organization dropped from tenants.yaml now also stays.
 export IMPORT_MANAGED_ORGANIZATION=no-delete
+# The same for Keycloak's required actions, such as "choose a new password": the realm file names only the two it changes, and
+# one dropped from it stays.
+export IMPORT_MANAGED_REQUIRED_ACTION=no-delete
 
 # Email. Port 465 is TLS from the first byte; any other port starts in the clear and upgrades with STARTTLS.
 if [ -n "${SMTP_HOST:-}" ]; then

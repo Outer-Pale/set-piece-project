@@ -70,6 +70,23 @@ describe('REQ-5.2 realm.json', () => {
     expect(realm.clients.find((c: any) => c.clientId === 'setpiece-alpha-web').baseUrl).toBe('$(env:ALPHA_WEB_ORIGIN)/');
   });
 
+  it("replaces Keycloak's own flows, whose password reset lets the emailed link set up a new app (plan 3.6)", () => {
+    expect([realm.browserFlow, realm.resetCredentialsFlow]).toEqual(['setpiece browser', 'setpiece reset credentials']);
+    const flows = Object.fromEntries(realm.authenticationFlows.map((f: any) => [f.alias, f.authenticationExecutions]));
+    const inFull = (alias: string): string[] => flows[alias].flatMap((e: any) => (e.authenticatorFlow ? inFull(e.flowAlias) : [e.authenticator]));
+    expect(inFull(realm.resetCredentialsFlow)).toEqual(['reset-credentials-choose-user', 'reset-credential-email', 'conditional-user-configured', 'auth-otp-form', 'reset-password']);
+    const configs = realm.authenticatorConfig.map((c: any) => c.alias);
+    for (const e of Object.values(flows).flat() as any[]) if (e.authenticatorConfig) expect(configs).toContain(e.authenticatorConfig);
+  });
+
+  it('counts the code for as long as a session can last, and the password not at all', () => {
+    expect(realm.ssoSessionMaxLifespan).toBeUndefined(); // Keycloak's default, 10 hours
+    const config = Object.fromEntries(realm.authenticatorConfig.map((c: any) => [c.alias, c.config]));
+    expect(config['setpiece level 1']['loa-max-age']).toBe('0');
+    expect(config['setpiece level 2']['loa-max-age']).toBe('36000');
+    for (const code of ['setpiece code asked for', 'setpiece code', 'setpiece reset code']) expect(config[code]['default.reference.maxAge']).toBe('36000');
+  });
+
   it('sends a person who accepts an invite to the app, already signed in (plan 3.3)', () => {
     for (const o of realm.organizations) expect(o.redirectUrl).toBe('$(env:ALPHA_WEB_ORIGIN)/auth/login');
   });

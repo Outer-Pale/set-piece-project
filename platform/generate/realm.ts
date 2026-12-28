@@ -65,6 +65,92 @@ function clientIdMapper(clientId: string) {
 /** The theme in keycloak/theme, mounted into Keycloak under this name (compose.base.yaml). */
 export const THEME_NAME = 'setpiece';
 
+/** The `acr` of a sign-in that asked for two steps and got them, and the `amr` entry of one that used the code. */
+export const TWO_STEP_LEVEL = '2';
+export const OTP_REFERENCE = 'otp';
+export const BROWSER_FLOW = 'setpiece browser';
+export const RESET_FLOW = 'setpiece reset credentials';
+/** How long the code counts, in seconds: Keycloak's longest session (ssoSessionMaxLifespan's default), so for all of it. */
+const STEP_LASTS_S = '36000';
+
+/**
+ * Two-step sign-in (plan 3.6; docs/designs/org-admin.md, "Two-step sign-in"). These are Keycloak 26.8's own `browser` and
+ * `reset credentials` flows, without what this realm doesn't use, and with two changes:
+ * - A sign-in may ask for level 2 (`acr_values=2`), which asks for a code from an app and, of someone who has no app yet,
+ *   to set one up. The password doesn't last (level 1's age of 0), so asking for level 2 in a browser that is already signed
+ *   in asks for it again. Someone who has an app is asked for its code at every sign-in, as in Keycloak's own flow.
+ * - A password reset asks for that code. Keycloak's own lets whoever holds the link set up a new app in its place.
+ * The two required actions are Keycloak's own too, with a change each: a link to the page that adds an app asks for a new
+ * sign-in first (Keycloak allows 5 minutes), and no page removes one. The others stay as they are (keycloak/init/import.sh).
+ * keycloak/init/two-step-check.mjs tries all of it.
+ */
+function signInFlows(): { authenticationFlows: Json[]; authenticatorConfig: Json[]; requiredActions: Json[] } {
+  const step = (authenticator: string, requirement: string, authenticatorConfig?: string): Json => ({
+    authenticator,
+    requirement,
+    ...(authenticatorConfig === undefined ? {} : { authenticatorConfig }),
+    authenticatorFlow: false,
+  });
+  const inner = (flowAlias: string, requirement: string): Json => ({ flowAlias, requirement, authenticatorFlow: true });
+  const flow = (alias: string, topLevel: boolean, executions: Json[]): Json => ({
+    alias,
+    providerId: 'basic-flow',
+    topLevel,
+    builtIn: false,
+    authenticationExecutions: executions.map((e, i) => ({ ...e, priority: (i + 1) * 10 })),
+  });
+  const hasApp = step('conditional-user-configured', 'REQUIRED');
+  return {
+    authenticationFlows: [
+      flow(BROWSER_FLOW, true, [
+        step('auth-cookie', 'ALTERNATIVE'),
+        inner('setpiece organization', 'ALTERNATIVE'),
+        inner('setpiece forms', 'ALTERNATIVE'),
+      ]),
+      flow('setpiece organization', false, [inner('setpiece organization member', 'CONDITIONAL')]),
+      flow('setpiece organization member', false, [hasApp, step('organization', 'ALTERNATIVE')]),
+      flow('setpiece forms', false, [
+        inner('setpiece password', 'CONDITIONAL'),
+        inner('setpiece two-step asked for', 'CONDITIONAL'),
+        inner('setpiece two-step set up', 'CONDITIONAL'),
+      ]),
+      flow('setpiece password', false, [
+        step('conditional-level-of-authentication', 'REQUIRED', 'setpiece level 1'),
+        step('auth-username-password-form', 'REQUIRED'),
+      ]),
+      flow('setpiece two-step asked for', false, [
+        step('conditional-level-of-authentication', 'REQUIRED', 'setpiece level 2'),
+        step('auth-otp-form', 'REQUIRED', 'setpiece code asked for'),
+      ]),
+      flow('setpiece two-step set up', false, [
+        hasApp,
+        step('conditional-credential', 'REQUIRED', 'setpiece no code yet'),
+        step('auth-otp-form', 'REQUIRED', 'setpiece code'),
+      ]),
+      flow(RESET_FLOW, true, [
+        step('reset-credentials-choose-user', 'REQUIRED'),
+        step('reset-credential-email', 'REQUIRED'),
+        inner('setpiece reset two-step', 'CONDITIONAL'),
+        step('reset-password', 'REQUIRED'),
+      ]),
+      flow('setpiece reset two-step', false, [hasApp, step('auth-otp-form', 'REQUIRED', 'setpiece reset code')]),
+    ],
+    authenticatorConfig: [
+      { alias: 'setpiece level 1', config: { 'loa-condition-level': '1', 'loa-max-age': '0' } },
+      { alias: 'setpiece level 2', config: { 'loa-condition-level': TWO_STEP_LEVEL, 'loa-max-age': STEP_LASTS_S } },
+      { alias: 'setpiece no code yet', config: { credentials: 'otp', included: 'false' } },
+      ...['setpiece code asked for', 'setpiece code', 'setpiece reset code'].map((alias) => ({
+        alias,
+        config: { 'default.reference.value': OTP_REFERENCE, 'default.reference.maxAge': STEP_LASTS_S },
+      })),
+    ],
+    requiredActions: [
+      { alias: 'CONFIGURE_TOTP', name: 'Configure OTP', providerId: 'CONFIGURE_TOTP', enabled: true, defaultAction: false, priority: 54, config: { max_auth_age: '0' } },
+      { alias: 'delete_credential', name: 'Delete Credential', providerId: 'delete_credential', enabled: false, defaultAction: false, priority: 110 },
+    ],
+  };
+}
+
 export function buildRealm(tenants: Tenants): Record<string, unknown> {
   const edgeClient = {
     clientId: EDGE_CLIENT_ID,
@@ -102,6 +188,13 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
           'introspection.token.claim': 'true',
         },
       },
+      // Plan 3.6: edge-auth reads from these whether the session used two-step sign-in (TWO_STEP_LEVEL, OTP_REFERENCE).
+      ...(['acr', 'amr'] as const).map((claim) => ({
+        name: claim,
+        protocol: 'openid-connect',
+        protocolMapper: `oidc-${claim}-mapper`,
+        config: { 'id.token.claim': 'false', 'access.token.claim': 'true', 'introspection.token.claim': 'true' },
+      })),
     ],
   };
 
@@ -155,6 +248,9 @@ export function buildRealm(tenants: Tenants): Record<string, unknown> {
     // Plan 3.4: how long an emailed invite works, 7 days. Keycloak has one setting for every email an admin sends, so an
     // admin's password reset must ask for a shorter one of its own.
     actionTokenGeneratedByAdminLifespan: 604800,
+    browserFlow: BROWSER_FLOW,
+    resetCredentialsFlow: RESET_FLOW,
+    ...signInFlows(),
     loginTheme: THEME_NAME,
     emailTheme: THEME_NAME,
     smtpServer: SMTP_SERVER,

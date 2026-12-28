@@ -85,6 +85,8 @@ describe("members", () => {
     expect((await s.asPerson(`${MEMBERS}/${CAROL}`, TENANT_A, undefined, DAVE)).status).toBe(403);
     expect((await s.asPerson(MEMBERS, TENANT_B, undefined, ALICE)).status).toBe(403);
     expect((await s.asService(MEMBERS)).status).toBe(403);
+    // Without two-step sign-in they hear only that they aren't an admin (an admin does hear of it: two-step.test.ts).
+    expect(await s.withPasswordAlone("GET", MEMBERS)).toMatchObject({ status: 403, body: { code: "forbidden" } });
     expect(s.keycloak.calls).toEqual([]);
   });
 

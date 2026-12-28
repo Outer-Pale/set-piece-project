@@ -217,6 +217,44 @@ another name does nothing. If nobody active in the organisation has that usernam
 the name. On a plain Docker host, put the variable in `.env` and run `scripts/up`. If the person was made after that, restart
 the container: `docker restart "$(docker ps -qf label=com.docker.compose.service=people)"`.
 
+Admins need two-step sign-in. The app asks them to set it up when they first open Organisation settings: ask them to do that
+straight away, because until then their password is enough to set it up. Once they have, make sure that nobody else did too:
+
+1. Restart Keycloak, which closes a set-up page that someone else may still have open. Nobody can sign in until it is back, a
+   minute or so:
+
+   ```sh
+   docker restart "$(docker ps -qf label=com.docker.compose.service=keycloak)"
+   ```
+
+2. List how they sign in, as under [A lost phone](#a-lost-phone). There must be one line that starts with `otp`.
+
+If there are two, remove both, have them change their password, end their sessions and restart Keycloak again. Then they set it
+up again.
+
+### A lost phone
+
+An admin who has lost their phone can't sign in, and nothing in the app or by email gets round that. Make sure that it is
+really them asking. Then, with the shell functions from [People](#people), list how they sign in:
+
+```sh
+kc get "users/$(person alice)/credentials" -r setpiece --fields type,id,userLabel --format csv --noquotes
+```
+
+Remove the app, which is the line that starts with `otp`, using its id:
+
+```sh
+kc delete "users/$(person alice)/credentials/<id>" -r setpiece
+```
+
+End their sessions. Removing the app doesn't, so whoever has the phone could still be signed in as an admin:
+
+```sh
+kc create "users/$(person alice)/logout" -r setpiece
+```
+
+They sign in with their password, and the app asks them to set up their new phone when they open Organisation settings.
+
 ## What to know
 
 - **Secrets:** generated ones are written once into `secrets/` in the resource's directory and kept across redeploys.

@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it, onTestFailed } from "vitest";
-import { compose, dump, hostHttps, person, ROOT, sleep, type Stack, startStack, TENANT_A, within } from "./harness.ts";
+import { compose, dump, hostHttps, kcadm, person, sleep, type Stack, startStack, TENANT_A, useTwoSteps, within } from "./harness.ts";
 import { ON_HOST } from "./target.ts";
 
 const { MAILBOX_URL, FIRST_ADMIN } = process.env;
@@ -26,13 +25,7 @@ async function link(url: string): Promise<"works" | "stopped"> {
 
 /** How long the next invites last. The realm's own setting is 7 days. */
 function invitesLast(seconds: number): void {
-  const password = readFileSync(`${ROOT}secrets/keycloak_admin_password`, "utf8");
-  const script = `set -e
-k=/opt/keycloak/bin/kcadm.sh
-$k config credentials --server http://localhost:8080 --realm master --user admin --password '${password}'
-$k update realms/setpiece -s actionTokenGeneratedByAdminLifespan=${seconds}
-`;
-  expect(compose(["exec", "-T", "keycloak", "bash", "-s"], script).status).toBe(0);
+  kcadm(`$k update realms/setpiece -s actionTokenGeneratedByAdminLifespan=${seconds}`);
 }
 
 // Plan 3.4 (docs/designs/invites.md), through Kong, with the real Keycloak and a mailbox.
@@ -55,6 +48,7 @@ describe("authz: invites", () => {
     };
     const invite = (email: string, who = admin) => change(who, "POST", INVITES, { email, firstName: "Sam", lastName: "Shaw" });
     const email = () => `invite-${randomUUID()}@example.test`;
+    await useTwoSteps(admin);
     expect(await within(30_000, async () => (await s.call(admin, "GET", INVITES, INVITES)).status === 200)).toBe(true);
 
     expect((await invite(email(), member)).status).toBe(403);

@@ -1,6 +1,263 @@
 {
   "actionTokenGeneratedByAdminLifespan": 604800,
   "actionTokenGeneratedByUserLifespan": 1800,
+  "authenticationFlows": [
+    {
+      "alias": "setpiece browser",
+      "authenticationExecutions": [
+        {
+          "authenticator": "auth-cookie",
+          "authenticatorFlow": false,
+          "priority": 10,
+          "requirement": "ALTERNATIVE"
+        },
+        {
+          "authenticatorFlow": true,
+          "flowAlias": "setpiece organization",
+          "priority": 20,
+          "requirement": "ALTERNATIVE"
+        },
+        {
+          "authenticatorFlow": true,
+          "flowAlias": "setpiece forms",
+          "priority": 30,
+          "requirement": "ALTERNATIVE"
+        }
+      ],
+      "builtIn": false,
+      "providerId": "basic-flow",
+      "topLevel": true
+    },
+    {
+      "alias": "setpiece organization",
+      "authenticationExecutions": [
+        {
+          "authenticatorFlow": true,
+          "flowAlias": "setpiece organization member",
+          "priority": 10,
+          "requirement": "CONDITIONAL"
+        }
+      ],
+      "builtIn": false,
+      "providerId": "basic-flow",
+      "topLevel": false
+    },
+    {
+      "alias": "setpiece organization member",
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-configured",
+          "authenticatorFlow": false,
+          "priority": 10,
+          "requirement": "REQUIRED"
+        },
+        {
+          "authenticator": "organization",
+          "authenticatorFlow": false,
+          "priority": 20,
+          "requirement": "ALTERNATIVE"
+        }
+      ],
+      "builtIn": false,
+      "providerId": "basic-flow",
+      "topLevel": false
+    },
+    {
+      "alias": "setpiece forms",
+      "authenticationExecutions": [
+        {
+          "authenticatorFlow": true,
+          "flowAlias": "setpiece password",
+          "priority": 10,
+          "requirement": "CONDITIONAL"
+        },
+        {
+          "authenticatorFlow": true,
+          "flowAlias": "setpiece two-step asked for",
+          "priority": 20,
+          "requirement": "CONDITIONAL"
+        },
+        {
+          "authenticatorFlow": true,
+          "flowAlias": "setpiece two-step set up",
+          "priority": 30,
+          "requirement": "CONDITIONAL"
+        }
+      ],
+      "builtIn": false,
+      "providerId": "basic-flow",
+      "topLevel": false
+    },
+    {
+      "alias": "setpiece password",
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-level-of-authentication",
+          "authenticatorConfig": "setpiece level 1",
+          "authenticatorFlow": false,
+          "priority": 10,
+          "requirement": "REQUIRED"
+        },
+        {
+          "authenticator": "auth-username-password-form",
+          "authenticatorFlow": false,
+          "priority": 20,
+          "requirement": "REQUIRED"
+        }
+      ],
+      "builtIn": false,
+      "providerId": "basic-flow",
+      "topLevel": false
+    },
+    {
+      "alias": "setpiece two-step asked for",
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-level-of-authentication",
+          "authenticatorConfig": "setpiece level 2",
+          "authenticatorFlow": false,
+          "priority": 10,
+          "requirement": "REQUIRED"
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "authenticatorConfig": "setpiece code asked for",
+          "authenticatorFlow": false,
+          "priority": 20,
+          "requirement": "REQUIRED"
+        }
+      ],
+      "builtIn": false,
+      "providerId": "basic-flow",
+      "topLevel": false
+    },
+    {
+      "alias": "setpiece two-step set up",
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-configured",
+          "authenticatorFlow": false,
+          "priority": 10,
+          "requirement": "REQUIRED"
+        },
+        {
+          "authenticator": "conditional-credential",
+          "authenticatorConfig": "setpiece no code yet",
+          "authenticatorFlow": false,
+          "priority": 20,
+          "requirement": "REQUIRED"
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "authenticatorConfig": "setpiece code",
+          "authenticatorFlow": false,
+          "priority": 30,
+          "requirement": "REQUIRED"
+        }
+      ],
+      "builtIn": false,
+      "providerId": "basic-flow",
+      "topLevel": false
+    },
+    {
+      "alias": "setpiece reset credentials",
+      "authenticationExecutions": [
+        {
+          "authenticator": "reset-credentials-choose-user",
+          "authenticatorFlow": false,
+          "priority": 10,
+          "requirement": "REQUIRED"
+        },
+        {
+          "authenticator": "reset-credential-email",
+          "authenticatorFlow": false,
+          "priority": 20,
+          "requirement": "REQUIRED"
+        },
+        {
+          "authenticatorFlow": true,
+          "flowAlias": "setpiece reset two-step",
+          "priority": 30,
+          "requirement": "CONDITIONAL"
+        },
+        {
+          "authenticator": "reset-password",
+          "authenticatorFlow": false,
+          "priority": 40,
+          "requirement": "REQUIRED"
+        }
+      ],
+      "builtIn": false,
+      "providerId": "basic-flow",
+      "topLevel": true
+    },
+    {
+      "alias": "setpiece reset two-step",
+      "authenticationExecutions": [
+        {
+          "authenticator": "conditional-user-configured",
+          "authenticatorFlow": false,
+          "priority": 10,
+          "requirement": "REQUIRED"
+        },
+        {
+          "authenticator": "auth-otp-form",
+          "authenticatorConfig": "setpiece reset code",
+          "authenticatorFlow": false,
+          "priority": 20,
+          "requirement": "REQUIRED"
+        }
+      ],
+      "builtIn": false,
+      "providerId": "basic-flow",
+      "topLevel": false
+    }
+  ],
+  "authenticatorConfig": [
+    {
+      "alias": "setpiece level 1",
+      "config": {
+        "loa-condition-level": "1",
+        "loa-max-age": "0"
+      }
+    },
+    {
+      "alias": "setpiece level 2",
+      "config": {
+        "loa-condition-level": "2",
+        "loa-max-age": "36000"
+      }
+    },
+    {
+      "alias": "setpiece no code yet",
+      "config": {
+        "credentials": "otp",
+        "included": "false"
+      }
+    },
+    {
+      "alias": "setpiece code asked for",
+      "config": {
+        "default.reference.maxAge": "36000",
+        "default.reference.value": "otp"
+      }
+    },
+    {
+      "alias": "setpiece code",
+      "config": {
+        "default.reference.maxAge": "36000",
+        "default.reference.value": "otp"
+      }
+    },
+    {
+      "alias": "setpiece reset code",
+      "config": {
+        "default.reference.maxAge": "36000",
+        "default.reference.value": "otp"
+      }
+    }
+  ],
+  "browserFlow": "setpiece browser",
   "bruteForceProtected": true,
   "clientScopes": [
     {
@@ -40,6 +297,26 @@
           "name": "edge-audience",
           "protocol": "openid-connect",
           "protocolMapper": "oidc-audience-mapper"
+        },
+        {
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          },
+          "name": "acr",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-acr-mapper"
+        },
+        {
+          "config": {
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          },
+          "name": "amr",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-amr-mapper"
         }
       ]
     },
@@ -232,6 +509,28 @@
   "organizationsEnabled": true,
   "passwordPolicy": "length(12) and notUsername",
   "realm": "setpiece",
+  "requiredActions": [
+    {
+      "alias": "CONFIGURE_TOTP",
+      "config": {
+        "max_auth_age": "0"
+      },
+      "defaultAction": false,
+      "enabled": true,
+      "name": "Configure OTP",
+      "priority": 54,
+      "providerId": "CONFIGURE_TOTP"
+    },
+    {
+      "alias": "delete_credential",
+      "defaultAction": false,
+      "enabled": false,
+      "name": "Delete Credential",
+      "priority": 110,
+      "providerId": "delete_credential"
+    }
+  ],
+  "resetCredentialsFlow": "setpiece reset credentials",
   "resetPasswordAllowed": "$(env:RESET_PASSWORD_ALLOWED:-false)",
   "smtpServer": {
     "auth": "$(env:SMTP_AUTH:-false)",

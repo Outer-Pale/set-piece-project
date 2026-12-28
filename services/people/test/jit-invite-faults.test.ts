@@ -84,7 +84,7 @@ afterEach(async () => {
 
 /** A request by an admin of `tenant`, under a new Idempotency-Key unless one is given. */
 async function call(method: "GET" | "POST" | "DELETE", url: string, { payload, key = randomUUID(), tenant = TENANT_A }: { payload?: object; key?: string; tenant?: string } = {}) {
-  const token = await mintInternalToken({ aud: "people", sub: CALLER, client_id: "setpiece-test", tenant }, { jwks });
+  const token = await mintInternalToken({ aud: "people", sub: CALLER, client_id: "setpiece-test", tenant, scope: "two-step" }, { jwks });
   const res = await app.inject({
     method,
     url,

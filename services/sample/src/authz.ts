@@ -189,10 +189,16 @@ export async function ownedBy(request: Request, person: string, page: { pageSize
   return { ids: items.map((i) => i.object.slice(EXAMPLE_TYPE.length + 1)), ...(nextPageToken === undefined ? {} : { nextPageToken }) };
 }
 
-/** Refuses (403, audited) anyone but an admin of the caller's own organisation. */
+/**
+ * Refuses (403, audited) anyone but an admin of the caller's own organisation, and then an admin whose session didn't use
+ * two-step sign-in (403 `two-step-needed`, plan 3.6). edge-auth puts `two-step` in the token's scope when it did.
+ */
 export async function requireAdmin(request: Request): Promise<void> {
   const tenant = request.caller?.tenant ?? "";
   await access().require(request, "can_transfer_examples", { type: ORGANISATION_TYPE, id: tenant, tenant });
+  if (!request.caller?.scope.split(" ").includes("two-step")) {
+    throw new ProblemException(problem("two-step-needed", 403, { detail: "Admins need to sign in with two steps." }));
+  }
 }
 
 /**

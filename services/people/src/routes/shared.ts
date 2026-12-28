@@ -22,12 +22,16 @@ export function called(request: Request): { tenant: string; deadline: number } {
 }
 
 /**
- * Lets only an admin of the caller's own organisation on. Every admin route calls this first. Anyone else gets a 403, which
- * is audited; with OpenFGA down the answer is 503.
+ * Lets only an admin of the caller's own organisation on, in a session that used two-step sign-in. Every admin route calls
+ * this first. Anyone else gets a 403, which is audited; with OpenFGA down the answer is 503. An admin whose session didn't
+ * use two-step sign-in gets 403 `two-step-needed` (plan 3.6). edge-auth puts `two-step` in the token's scope when it did.
  */
 export async function requireAdmin(request: Request, authz: Pick<Authz, "require">): Promise<void> {
   const { tenant } = called(request);
   await authz.require(request, "can_manage_people", { type: "tenant", id: tenant, tenant });
+  if (!request.caller.scope.split(" ").includes("two-step")) {
+    throw new ProblemException(problem("two-step-needed", 403, { detail: "Admins need to sign in with two steps." }));
+  }
 }
 
 /** Runs `ask` for the caller's own tenant, and answers 503 or 504 when Keycloak gives no answer to trust. */

@@ -34,6 +34,14 @@ export async function buildApp(url: string, jwksUrl: string, lines: string[] = [
 /** The person `asPerson` calls as. */
 export const CALLER = "11111111-1111-4111-8111-111111111111";
 
+interface Claims {
+  sub: string;
+  client_id: string;
+  tenant: string;
+  /** A session that used two-step sign-in, unless this says otherwise. */
+  scope?: string;
+}
+
 /** With `db`, the routes that make a change work too, but those about admins need `permissionsUrl` as well: something that answers for permissions and edge-auth. */
 export async function startPeople(db?: Db<DB>, permissionsUrl?: string) {
   const keycloak = await startFakeKeycloak();
@@ -41,12 +49,12 @@ export async function startPeople(db?: Db<DB>, permissionsUrl?: string) {
   const lines: string[] = [];
   const openfga = await startFakeOpenFga(FGA);
   const app = await buildApp(keycloak.url, jwks.url, lines, openfga.url, db, permissionsUrl);
-  const call = async (method: "GET" | "POST" | "DELETE", url: string, claims: { sub: string; client_id: string; tenant: string }, headers: Record<string, string> = {}, payload?: object) => {
-    const token = await mintInternalToken({ aud: "people", ...claims }, { jwks });
+  const call = async (method: "GET" | "POST" | "DELETE", url: string, claims: Claims, headers: Record<string, string> = {}, payload?: object) => {
+    const token = await mintInternalToken({ aud: "people", scope: "openid two-step", ...claims }, { jwks });
     const res = await app.inject({ method, url, headers: { "x-chassis-internal-token": token, ...headers }, ...(payload && { payload }) });
     return { status: res.statusCode, body: JSON.parse(res.body) as Record<string, unknown> };
   };
-  const get = (url: string, claims: { sub: string; client_id: string; tenant: string }, headers?: Record<string, string>) => call("GET", url, claims, headers);
+  const get = (url: string, claims: Claims, headers?: Record<string, string>) => call("GET", url, claims, headers);
   return {
     keycloak,
     openfga,
@@ -56,6 +64,9 @@ export async function startPeople(db?: Db<DB>, permissionsUrl?: string) {
     /** A change made as the same person, under a new Idempotency-Key unless one is given. */
     change: (method: "POST" | "DELETE", url: string, payload?: object, key: string = randomUUID(), tenant = TENANT_A, sub = CALLER) =>
       call(method, url, { sub, client_id: "setpiece-test", tenant }, { "idempotency-key": key }, payload),
+    /** The same person in a session that used a password alone. */
+    withPasswordAlone: (method: "GET" | "POST" | "DELETE", url: string, payload?: object) =>
+      call(method, url, { sub: CALLER, client_id: "setpiece-test", tenant: TENANT_A, scope: "openid" }, method === "GET" ? {} : { "idempotency-key": randomUUID() }, payload),
     asService: (url: string, tenant = TENANT_A) => get(url, { sub: "svc:sample", client_id: "svc:sample", tenant }),
     close: async () => {
       await app.close();
