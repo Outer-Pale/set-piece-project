@@ -183,9 +183,9 @@ function migrate(service: string): void {
 }
 
 /**
- * Vitest global setup: run once before every authz file. Migrates sample and permissions with their own `chassis migrate`,
- * then puts both generated connectors through connector-up.sh. permissions-connector runs with its dependencies, so Compose
- * waits for Connect to be healthy; sample-connector then runs with --no-deps, because its stand-in dependency
+ * Vitest global setup: run once before every authz file. Migrates sample, permissions and people with their own `chassis
+ * migrate`, then puts their generated connectors through connector-up.sh. permissions-connector runs with its dependencies, so
+ * Compose waits for Connect to be healthy; sample-connector then runs with --no-deps, because its stand-in dependency
  * `sample-migrate` applies the event tables by hand and would now find them made by the real migration.
  */
 export function setup(): void {
@@ -194,7 +194,8 @@ export function setup(): void {
   mkdirSync(WORK, { recursive: true });
   migrate("sample");
   migrate("permissions");
-  for (const args of [["permissions-connector"], ["--no-deps", "sample-connector"]]) {
+  migrate("people");
+  for (const args of [["permissions-connector"], ["people-connector"], ["--no-deps", "sample-connector"]]) {
     const r = compose(["--profile", "authz", "run", "--rm", "-T", ...args]);
     process.stdout.write(r.stdout);
     if (r.status !== 0) throw new Error(`${args.join(" ")} failed (${r.status}):\n${r.stderr}`);

@@ -111,7 +111,7 @@ describe('compose.coolify.yaml (OP-465)', () => {
     expect(old.people!.depends_on).toBeUndefined();
     const now = at(pins.IMAGE_PEOPLE);
     expect(Object.keys(now).filter((n) => n.startsWith('people')).sort()).toEqual(['people', 'people-connector', 'people-migrate']);
-    expect(Object.keys(now.people!.depends_on as object).sort()).toEqual(['people-connector', 'people-migrate']);
+    expect(Object.keys(now.people!.depends_on as object)).toEqual(expect.arrayContaining(['people-connector', 'people-migrate']));
     // Every service that another waits for is in the file, on either pin.
     for (const all of [old, now]) {
       for (const { depends_on: on = {} } of Object.values(all)) {

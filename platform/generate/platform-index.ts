@@ -39,8 +39,15 @@ export function buildPlatformIndex(
       `${unaccepted.join(', ')} list permissions in events.commandTargets, but permissions' acceptsCommandsFrom does not name ${unaccepted.length === 1 ? 'it' : 'them'} (or permissions is not declared); their grants would be dropped as forgeries (Pitfall 14)`,
     );
   }
-  return emitJson({ tenants: tenants.tenants.map((t) => t.id), senders, ownedTypes: checkOwnership(known, ownedTypes) });
+  const owned = checkOwnership(known, ownedTypes);
+  for (const [type, service] of Object.entries(BASE_TYPE_OWNERS)) {
+    if (declarations.some((d) => d.service.name === service && d.authz !== undefined)) owned[service] = [...(owned[service] ?? []), type].sort();
+  }
+  return emitJson({ tenants: tenants.tenants.map((t) => t.id), senders, ownedTypes: owned });
 }
+
+/** The base module's types with an owner (docs/designs/org-admin.md): `people` alone may set what a person is in an organisation. */
+const BASE_TYPE_OWNERS = { tenant: 'people' };
 
 const underscored = (service: string): string => service.replaceAll('-', '_');
 

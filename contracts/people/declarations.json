@@ -1,5 +1,22 @@
 {
-  "calls": [],
+  "authz": {
+    "model": "src/authz/model.fga",
+    "relations": [
+      {
+        "relation": "admin",
+        "sensitive": true,
+        "type": "tenant"
+      },
+      {
+        "relation": "can_manage_people",
+        "sensitive": true,
+        "type": "tenant"
+      }
+    ]
+  },
+  "calls": [
+    "permissions"
+  ],
   "database": {
     "poolMax": 10
   },
@@ -13,9 +30,16 @@
         "major": 1,
         "rev": 1,
         "type": "people.audit.discard.v1"
+      },
+      {
+        "major": 1,
+        "rev": 1,
+        "type": "people.audit.refusal.v1"
       }
     ],
-    "commandTargets": [],
+    "commandTargets": [
+      "permissions"
+    ],
     "commands": [],
     "schemaBase": "https://outer-pale.github.io/set-piece-project",
     "subscriptions": [],
@@ -57,8 +81,11 @@
     "keycloak_people_secret"
   ],
   "service": {
-    "chassisVersion": "0.12.1",
+    "chassisVersion": "0.13.0",
     "name": "people"
   },
-  "uses": []
+  "uses": [
+    "edge-auth",
+    "permissions"
+  ]
 }

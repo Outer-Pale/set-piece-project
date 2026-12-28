@@ -17,6 +17,8 @@ RUN --mount=type=secret,id=npm \
 FROM ghcr.io/outer-pale/chassis-base@sha256:c28435683f9605cf596c785ee8b142396a652a0198203772f6b9e1e03c23c1a4
 WORKDIR /app
 COPY --from=build /out/ /app/
+# The platform's base model module: src/authz.ts checks the relations it declares against it.
+COPY --from=build /repo/fga/base.fga /app/fga/base.fga
 USER nonroot
 EXPOSE 8080
 HEALTHCHECK --interval=5s --timeout=3s --start-period=60s --retries=3 \

@@ -169,6 +169,7 @@ services:
       - sample_cdc
       - sample_sink_cdc
       - permissions_cdc
+      - people_cdc
     volumes:
       - ./connect-start.sh:/connect/start.sh:ro
     healthcheck:
@@ -214,6 +215,24 @@ services:
     user: "65532:65532"
     volumes:
       - ../../../connect/permissions.json:/connect/permissions.json:ro
+
+  # Plan 3.1: people's generated connector, for the grants people sends (platform/e2e/authz/people-grants.test.ts).
+  people-connector:
+    image: ${IMAGE_INIT:?}
+    command: ["cdc-people", "/connect/people.json"]
+    restart: "no"
+    profiles: ["authz"]
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      connect:
+        condition: service_healthy
+    environment:
+      CONNECT_URL: http://connect:8083
+      CONNECTOR_TIMEOUT_S: "120"
+    user: "65532:65532"
+    volumes:
+      - ../../../connect/people.json:/connect/people.json:ro
 
   # Plan 05-23 (CONTEXT D-04, D-30): the real OpenFGA. The preshared key is read from a git-ignored env file that
   # secrets-init.sh writes, never from a value in this file (T-05-59).
@@ -304,4 +323,5 @@ secrets:
   permissions_cdc_scram: { file: ./.secrets/permissions_cdc.scram }
   people_owner_scram: { file: ./.secrets/people_owner.scram }
   people_app_scram: { file: ./.secrets/people_app.scram }
+  people_cdc: { file: ./.secrets/people_cdc }
   people_cdc_scram: { file: ./.secrets/people_cdc.scram }

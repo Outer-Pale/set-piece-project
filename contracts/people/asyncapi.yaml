@@ -30,6 +30,22 @@ channels:
             - kafkaOffset
             - ceId
           type: object
+      people.audit.refusal.v1:
+        name: people.audit.refusal.v1
+        payload:
+          $schema: https://json-schema.org/draft/2020-12/schema
+          properties:
+            action:
+              type: string
+            object:
+              type: string
+            reason:
+              type: string
+          required:
+            - action
+            - object
+            - reason
+          type: object
   ev.people.organisation:
     address: ev.people.organisation
     messages:

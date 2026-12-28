@@ -42,6 +42,8 @@ services:
     secrets:
       - source: edge_auth_signing_key
         target: /run/secrets/chassis/edge_auth_signing_key
+      - source: client-people
+        target: /run/secrets/chassis/clients/people
       - source: client-sample
         target: /run/secrets/chassis/clients/sample
     depends_on:
@@ -61,7 +63,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: b19d181178ef6d47af087faf26810d1351e594e4b60bac5044431464735a1e76
+      setpiece.config-hash: 1e9358fad9ec1fdd7b0009e1cd2eb95e446a8812391aaccdbcb0f65a1ef71810
   people:
     image: ${IMAGE_PEOPLE:?}
     restart: unless-stopped
@@ -102,22 +104,33 @@ services:
         mode: non-blocking
         tag: people
     depends_on:
+      edge-auth:
+        condition: service_healthy
+      permissions:
+        condition: service_healthy
       people-connector:
         condition: service_completed_successfully
       people-migrate:
         condition: service_completed_successfully
+    env_file:
+      - path: ./generated/fga.env
+        required: false
     secrets:
       - source: keycloak_people_secret
         target: /run/secrets/chassis/keycloak_people_secret
       - source: people_app
         target: /run/secrets/chassis/db-password
+      - source: openfga-key
+        target: /run/secrets/chassis/openfga-key
+      - source: client-people
+        target: /run/secrets/chassis/client-secret
     volumes:
       - type: bind
         source: ./platform/index.json
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: 5e34bc23e6d1ef88b01287fbe033c112881cbbdc476b371b47ca6ede38fc2656
+      setpiece.config-hash: deb2f3db63c6192b44c7d19301eb154a7236ce6534eb775daf33158f51c3e79f
   people-migrate:
     image: ${IMAGE_PEOPLE:?}
     entrypoint:
@@ -198,7 +211,7 @@ services:
         target: /connect/people.json
         read_only: true
     labels:
-      setpiece.config-hash: 70dbe743a16ec091838ffd0d769e80a888a32ab1ac9507417ef68fbb046b0dbc
+      setpiece.config-hash: 2cfe1b3865ba998e6fcca614da4252ad3a6e58b67627157886b21cce580641ae
   permissions:
     image: ${IMAGE_PERMISSIONS:?}
     restart: unless-stopped
@@ -258,7 +271,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: 5e34bc23e6d1ef88b01287fbe033c112881cbbdc476b371b47ca6ede38fc2656
+      setpiece.config-hash: deb2f3db63c6192b44c7d19301eb154a7236ce6534eb775daf33158f51c3e79f
   permissions-migrate:
     image: ${IMAGE_PERMISSIONS:?}
     entrypoint:
@@ -407,7 +420,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: 5e34bc23e6d1ef88b01287fbe033c112881cbbdc476b371b47ca6ede38fc2656
+      setpiece.config-hash: deb2f3db63c6192b44c7d19301eb154a7236ce6534eb775daf33158f51c3e79f
   sample-migrate:
     image: ${IMAGE_SAMPLE:?}
     entrypoint:
@@ -543,7 +556,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
     labels:
-      setpiece.config-hash: 5e34bc23e6d1ef88b01287fbe033c112881cbbdc476b371b47ca6ede38fc2656
+      setpiece.config-hash: deb2f3db63c6192b44c7d19301eb154a7236ce6534eb775daf33158f51c3e79f
   sample-sink-migrate:
     image: ${IMAGE_SAMPLE_SINK:?}
     entrypoint:
@@ -777,6 +790,8 @@ secrets:
     file: ./secrets/svc-sample
   svc-sample-sink:
     file: ./secrets/svc-sample-sink
+  client-people:
+    file: ./secrets/client-people
   client-sample:
     file: ./secrets/client-sample
   openfga-key:

@@ -1,6 +1,6 @@
 // JiT (plan 2.3; ADR 0014, note of 25 Dec 2026): in the committed files the people service is the only one besides
-// edge-auth that joins Keycloak's network, it alone holds its Keycloak login, its only other secret is its database password
-// (plan 3.1), it does not wait
+// edge-auth that joins Keycloak's network, it alone holds its Keycloak login, its only other secrets are its database
+// password and the two for permissions (plan 3.1), it does not wait
 // for Keycloak, and Coolify's file runs it the same way, on an image pinned by digest (plan 2.4).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,7 +50,7 @@ function checkPeople(file, blocks) {
   const people = blocks.get('people');
   assert.ok(people, `${file} has no people service`);
   assert.deepEqual(under(people, 'networks').sort(), ['idp', 'services']);
-  assert.deepEqual(under(people, 'secrets'), ['keycloak_people_secret', 'people_app']);
+  assert.deepEqual(under(people, 'secrets'), ['keycloak_people_secret', 'people_app', 'openfga-key', 'client-people']);
   assert.doesNotMatch(people, /^ {4}ports:/m, 'people is published on the host');
   assert.deepEqual(under(people, 'depends_on').filter((n) => n.startsWith('keycloak')), [], 'people waits for Keycloak');
   // keycloak-init gives the login's secret to Keycloak.

@@ -761,6 +761,8 @@ services:
     secrets:
       - source: edge_auth_signing_key
         target: /run/secrets/chassis/edge_auth_signing_key
+      - source: client-people
+        target: /run/secrets/chassis/clients/people
       - source: client-sample
         target: /run/secrets/chassis/clients/sample
     depends_on:
@@ -791,6 +793,8 @@ services:
       OTEL_METRIC_EXPORT_INTERVAL: "15000"
       AUTH__ISSUER: http://edge-auth:8080
       AUTH__JWKS_URL: http://edge-auth:8080/.well-known/jwks.json
+      AUTHZ__STORE_ID: ${AUTHZ__STORE_ID:-}
+      AUTHZ__MODEL_ID: ${AUTHZ__MODEL_ID:-}
     healthcheck:
       test:
         - CMD
@@ -823,6 +827,10 @@ services:
         target: /run/secrets/chassis/keycloak_people_secret
       - source: people_app
         target: /run/secrets/chassis/db-password
+      - source: openfga-key
+        target: /run/secrets/chassis/openfga-key
+      - source: client-people
+        target: /run/secrets/chassis/client-secret
     volumes:
       - type: bind
         source: ./platform/index.json
@@ -1493,6 +1501,8 @@ secrets:
     file: ./secrets/svc-sample
   svc-sample-sink:
     file: ./secrets/svc-sample-sink
+  client-people:
+    file: ./secrets/client-people
   client-sample:
     file: ./secrets/client-sample
   openfga-key:

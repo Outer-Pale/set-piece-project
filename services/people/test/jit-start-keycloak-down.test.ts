@@ -20,6 +20,8 @@ import { syncBuiltinESMExports } from "node:module";
 const files = ${JSON.stringify({
   "/run/secrets/chassis/keycloak_people_secret": SECRET,
   "/run/secrets/chassis/db-password": TEST_DB_PASSWORD,
+  "/run/secrets/chassis/openfga-key": "openfga-key-test",
+  "/run/secrets/chassis/client-secret": "client-secret-test",
 })};
 const read = fs.readFileSync;
 fs.readFileSync = (path, ...rest) => files[String(path)] ?? read(path, ...rest);
@@ -80,6 +82,8 @@ it("jit-start-keycloak-down: main.ts is ready with Keycloak down, answers 503, a
         AUTH__ISSUER: TEST_ISSUER,
         AUTH__JWKS_URL: jwks.url,
         PLATFORM__INDEX: index,
+        AUTHZ__STORE_ID: "store",
+        AUTHZ__MODEL_ID: "model",
         DB__HOST: pg.host,
         DB__PORT: String(pg.port),
       },

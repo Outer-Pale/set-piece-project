@@ -49,10 +49,15 @@ test('fga-committed-model: module copies, fga.mod, stand-in bases, owned types a
     assert.equal(read(join('fga', 'modules', `${svc}.fga`)), own, `fga/modules/${svc}.fga is not a copy of services/${svc}/${d.authz.model}`);
 
     const types = definedTypes(own);
-    assert.deepEqual([...(index.ownedTypes[svc] ?? [])].sort(), types, `platform/index.json ownedTypes.${svc} differs from its module`);
+    // The organisation is the base module's, and people owns it (plan 3.1).
+    const ofBase = svc === 'people' ? ['tenant'] : [];
+    assert.deepEqual([...(index.ownedTypes[svc] ?? [])].sort(), [...types, ...ofBase].sort(), `platform/index.json ownedTypes.${svc} differs from its module`);
     const prefix = `${svc.replaceAll('-', '_')}_`;
     for (const t of types) assert.ok(t.startsWith(prefix), `${svc} defines ${t}, which does not start with ${prefix}`);
     allTypes.push(...types);
+    for (const { type, relation } of d.authz.relations) {
+      assert.ok(modelTypes.get(type)?.relations?.[relation], `${svc} declares ${type}#${relation}, which fga/model.json does not have`);
+    }
 
     for (const t of types) {
       const def = modelTypes.get(t);

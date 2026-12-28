@@ -10,7 +10,7 @@
   "key.converter": "org.apache.kafka.connect.storage.StringConverter",
   "plugin.name": "pgoutput",
   "predicates": "isOutbox,isMine",
-  "predicates.isMine.pattern": "^(ev\\.people\\..+|audit\\.people|__debezium-heartbeat\\.cdc\\.people)$",
+  "predicates.isMine.pattern": "^(ev\\.people\\..+|audit\\.people|cmd\\.(permissions)|__debezium-heartbeat\\.cdc\\.people)$",
   "predicates.isMine.type": "org.apache.kafka.connect.transforms.predicates.TopicNameMatches",
   "predicates.isOutbox.pattern": "cdc\\.people\\.public\\.chassis_outbox",
   "predicates.isOutbox.type": "org.apache.kafka.connect.transforms.predicates.TopicNameMatches",

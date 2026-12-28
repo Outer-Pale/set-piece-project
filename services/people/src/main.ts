@@ -1,5 +1,6 @@
 import { createOutbound, defineService } from "@outer-pale/chassis-core";
 import { http, routeMeta } from "@outer-pale/chassis-http";
+import { openAuthz, readAuthzSecrets, registration } from "./authz.ts";
 import { Config } from "./config.ts";
 import { openDb, readDbPassword } from "./db.ts";
 import { ev } from "./events/organisation.ts";
@@ -14,9 +15,12 @@ const service = defineService({
     file: new URL("../config/config.yaml", import.meta.url).pathname,
     secrets: ["keycloak_people_secret"],
   },
+  // OpenFGA and Keycloak are not here: neither is a start-up dependency.
+  uses: ["edge-auth", "permissions"],
   http: { routes: routeMeta(routes) },
   database: { poolMax: 10 },
   events: ev.declaration,
+  authz: registration.declaration,
 });
 
 // The service is ready once it listens and its database is reachable and migrated.
@@ -24,11 +28,17 @@ const { config, logger, lifecycle, platformIndex } = await service.start();
 const { settings } = config;
 const secret = config.secret("keycloak_people_secret");
 const outbound = createOutbound({
-  targets: { keycloak: { url: settings.keycloakUrl } },
+  targets: {
+    keycloak: { url: settings.keycloakUrl },
+    openfga: { url: settings.authz.url },
+    permissions: { url: settings.uses.permissions.url },
+    edgeAuth: { url: settings.uses["edge-auth"].url },
+  },
   settings: settings.outbound,
   report: (r) => logger.warn({ event: r.event, target: r.target }, `breaker open for ${r.target}`),
 });
-const db = openDb({ service: "people", settings: settings.db, password: readDbPassword(), lifecycle });
+const authz = openAuthz({ outbound, settings: settings.authz, ...readAuthzSecrets(), logger });
+const db = openDb({ service: "people", settings: settings.db, password: readDbPassword(), lifecycle, authz });
 const app = await http({
   routes: createRoutes({ keycloak: createKeycloak({ outbound, secret }), secret }),
   logger,
