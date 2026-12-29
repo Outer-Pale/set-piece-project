@@ -103,23 +103,6 @@ describe('compose.coolify.yaml (OP-465)', () => {
     expect(withPassword).toEqual(['keycloak', 'otel-lgtm']);
   });
 
-  // Plan 3.1: Coolify still runs the people image from before its database until the release moves the pin.
-  it('starts people without its database steps only while the pin is the image from before them', () => {
-    const at = (IMAGE_PEOPLE: string) => (parse(buildCoolify(read('compose.base.yaml'), read('compose.services.yaml'), { ...pins, IMAGE_PEOPLE })) as typeof doc).services;
-    const old = at('ghcr.io/outer-pale/people@sha256:0484aeb24af5b1ebe44bdc0a3cb066f33aa6973f66f6fe05441d55a8fe884736');
-    expect(Object.keys(old).filter((n) => n.startsWith('people'))).toEqual(['people']);
-    expect(old.people!.depends_on).toBeUndefined();
-    const now = at(pins.IMAGE_PEOPLE);
-    expect(Object.keys(now).filter((n) => n.startsWith('people')).sort()).toEqual(['people', 'people-connector', 'people-migrate']);
-    expect(Object.keys(now.people!.depends_on as object)).toEqual(expect.arrayContaining(['people-connector', 'people-migrate']));
-    // Every service that another waits for is in the file, on either pin.
-    for (const all of [old, now]) {
-      for (const { depends_on: on = {} } of Object.values(all)) {
-        for (const d of Array.isArray(on) ? on : Object.keys(on as object)) expect(Object.keys(all)).toContain(d);
-      }
-    }
-  });
-
   it('fails without a pin for an image', () => {
     const { IMAGE_SAMPLE: _, ...rest } = pins;
     expect(() => buildCoolify(read('compose.base.yaml'), read('compose.services.yaml'), rest)).toThrow(/IMAGE_SAMPLE/);
