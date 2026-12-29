@@ -54,6 +54,7 @@ describe.each(realms)('jit two-step %s', (_name, realm: any) => {
 
     const action = (alias: string) => realm.requiredActions.find((a: any) => a.alias === alias);
     expect(action('CONFIGURE_TOTP')).toMatchObject({ enabled: true, config: { max_auth_age: '0' } });
+    expect(action('UPDATE_PASSWORD')).toMatchObject({ enabled: true, defaultAction: false, config: { max_auth_age: '0' } });
     expect(action('UPDATE_PROFILE')).toMatchObject({ enabled: false });
     expect(action('delete_credential')).toMatchObject({ enabled: false });
   });

@@ -217,6 +217,10 @@ try {
   at = await start(old, { acr_values: '2' });
   check('a browser that is already signed in needs the password again to set an app up', at.at.kind === 'password', at.at.kind);
   check('a sign-in with a password alone does not count as two-step', !before.twoStep, before);
+  at = await start(old, { kc_action: 'UPDATE_PASSWORD' });
+  check('changing a password asks for the current one, however new the sign-in', at.at.kind === 'password', at.at.kind);
+  const chosen = await withPassword(old, at.at, pass);
+  check('and then for the new one', chosen.kind === 'new-password', chosen.kind);
 
   const b = browser();
   await start(b).then(async (s) => signedIn(s, await withPassword(b, s.at, pass)));
