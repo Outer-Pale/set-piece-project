@@ -519,7 +519,7 @@
       "defaultAction": false,
       "enabled": true,
       "name": "Update Password",
-      "priority": 30,
+      "priority": 57,
       "providerId": "UPDATE_PASSWORD"
     },
     {

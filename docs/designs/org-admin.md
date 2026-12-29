@@ -122,7 +122,7 @@ Built in 3.6. An admin's powers need a session in which the person used two-step
 
 **For the security review (3.13).**
 
-- Until an admin has set up an app, their password alone is enough to set one up, and so is their mailbox, by way of a password reset. So an admin should set it up as soon as they are made one. The same holds after the operator removes a lost phone. A browser left signed in is not enough by itself: setting one up asks for the password again. But for 5 minutes after they last typed it, "Change password" doesn't ask for the old one, so someone at that browser could choose a new one and use it.
+- Until an admin has set up an app, their password alone is enough to set one up, and so is their mailbox, by way of a password reset. So an admin should set it up as soon as they are made one. The same holds after the operator removes a lost phone. A browser left signed in is not enough by itself: setting one up asks for the password again. So does "Change password".
 - Someone with the password who opened the set-up page before the admin had an app, and left it open, can still finish it afterwards. The account then has two apps, and theirs works. Keycloak doesn't check again, reloading the page keeps it alive, and neither a new password nor ending the sessions closes it. Restarting Keycloak does. So the operator restarts it once an admin has set up their app, and checks that it is the only one: `docs/coolify.md`, "The first admin".
 - Removing an app doesn't end the sessions that used it, so the operator must end those too.
 
