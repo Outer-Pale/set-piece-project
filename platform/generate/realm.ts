@@ -145,6 +145,8 @@ function signInFlows(): { authenticationFlows: Json[]; authenticatorConfig: Json
       })),
     ],
     requiredActions: [
+      // The current password every time (Harry, 29 Dec 2026). Keycloak's default asks nobody who signed in within 5 minutes.
+      { alias: 'UPDATE_PASSWORD', name: 'Update Password', providerId: 'UPDATE_PASSWORD', enabled: true, defaultAction: false, priority: 30, config: { max_auth_age: '0' } },
       // Off (plan 3.13): it let anyone change their own name and email address, unchecked, to a colleague's, or send their own
       // password reset elsewhere. Nothing in the app opens it.
       { alias: 'UPDATE_PROFILE', name: 'Update Profile', providerId: 'UPDATE_PROFILE', enabled: false, defaultAction: false, priority: 40 },
