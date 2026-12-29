@@ -187,6 +187,8 @@ kc create "organizations/$ORG/members" -r setpiece -b "\"$(person "$NEW")\""
 unset PASSWORD
 ```
 
+Give everyone a first and a last name: without one, Keycloak asks for it at sign-in and lets them change their address there.
+
 **Give someone an email address**, or change it:
 
 ```sh

@@ -66,7 +66,7 @@ The words, and the Keycloak key each one goes under in `keycloak/theme`, are in 
 
 ## For the security review (3.13)
 
-- Kong's access log leaves out the query, on every route, so it holds no link (3.4). nginx's error log still has the whole address when Keycloak can't be reached at that moment. Such a link hasn't been used, so anyone who can read the logs could use it until it is used, cancelled or expired. Kong has no setting for that log's format.
+- Kong's access log leaves out the query, on every route, so it holds no link (3.4). nginx's error log has the whole address when Keycloak can't be reached at that moment, and Kong has no setting for that log's format. So the Collector takes the token out before a log line is stored (`otel/collector.yaml`, 3.13), and the resilience drill checks it. Docker's own short copy on the server (`docker logs`) still has it, for root there only.
 - `people` can now change or delete any organisation in the realm: Keycloak has no smaller role for invites.
 
 ## The other way, and why not

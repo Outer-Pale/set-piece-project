@@ -264,6 +264,8 @@ try {
   }
   at = await start(old, { kc_action: `delete_credential:${app}` });
   check('nobody can remove an app from the browser', at.at.kind === 'app' && at.at.query.get('kc_action_status') === 'error', at.at.kind);
+  at = await start(old, { kc_action: 'UPDATE_PROFILE' });
+  check('nobody can change their own name or email address', at.at.kind === 'app' && at.at.query.get('kc_action_status') === 'error', at.at.kind);
   check('the person still has their one app', JSON.stringify(await apps()) === JSON.stringify([app]), await apps());
 
   // "Forgotten your password?": the emailed link, opened by someone who has the mailbox and no phone.

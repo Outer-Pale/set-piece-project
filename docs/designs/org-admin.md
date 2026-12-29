@@ -122,9 +122,17 @@ Built in 3.6. An admin's powers need a session in which the person used two-step
 
 **For the security review (3.13).**
 
-- Until an admin has set up an app, their password alone is enough to set one up, and so is their mailbox, by way of a password reset. So an admin should set it up as soon as they are made one. The same holds after the operator removes a lost phone. A browser left signed in is not enough: setting one up asks for the password again.
+- Until an admin has set up an app, their password alone is enough to set one up, and so is their mailbox, by way of a password reset. So an admin should set it up as soon as they are made one. The same holds after the operator removes a lost phone. A browser left signed in is not enough by itself: setting one up asks for the password again. But for 5 minutes after they last typed it, "Change password" doesn't ask for the old one, so someone at that browser could choose a new one and use it.
 - Someone with the password who opened the set-up page before the admin had an app, and left it open, can still finish it afterwards. The account then has two apps, and theirs works. Keycloak doesn't check again, reloading the page keeps it alive, and neither a new password nor ending the sessions closes it. Restarting Keycloak does. So the operator restarts it once an admin has set up their app, and checks that it is the only one: `docs/coolify.md`, "The first admin".
 - Removing an app doesn't end the sessions that used it, so the operator must end those too.
+
+**What the review found (3.13, 28 December 2026).** An independent reviewer and the release's own thread attacked the realm, Kong and the whole stack.
+
+- Fixed: Keycloak's "Update profile" page was open to anyone who typed its address. A member could take a colleague's name and an invited person's email address, which then showed in People, and an invite to that address answered that the member already had it. At a browser signed in for less than 5 minutes it also moved an admin's password reset to another mailbox. The page is now off. `VERIFY_PROFILE` still asks someone with no first or last name for both and shows their address, so give every account both names.
+- Fixed: the stored logs held the token of an emailed link opened while Keycloak was down, and names and addresses from Keycloak's events. The Collector takes them out (`otel/collector.yaml`).
+- Left: a password page opened from a reset link before an account is deactivated can still be finished, which changes the password of the account while it is off. After a stolen mailbox, restart Keycloak and set a new password before reactivating.
+- Left: an invited person can send any free username with the form, someone else's address included. That person's own invite then says that the address is taken. The operator renames or deletes the account in Keycloak.
+- Left: whoever takes over the `people` container holds every account in the realm (above), and its OpenFGA key can make anyone an admin. Neither Keycloak's admin API nor OpenFGA can be reached from outside: 144 ways to write a path past Kong gave 400 or 404.
 
 ## Transferring an item
 

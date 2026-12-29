@@ -654,6 +654,14 @@
   "realm": "setpiece",
   "requiredActions": [
     {
+      "alias": "UPDATE_PROFILE",
+      "defaultAction": false,
+      "enabled": false,
+      "name": "Update Profile",
+      "priority": 40,
+      "providerId": "UPDATE_PROFILE"
+    },
+    {
       "alias": "CONFIGURE_TOTP",
       "config": {
         "max_auth_age": "0"
