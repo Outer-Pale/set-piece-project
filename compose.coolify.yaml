@@ -723,7 +723,7 @@ services:
       start_period: 60s
       start_interval: 5s
   edge-auth:
-    image: ${IMAGE_EDGE_AUTH:-ghcr.io/outer-pale/edge-auth@sha256:c8a2f0428219d47346b87a95c8e5e29277738a51713e3ea53a98ec96178de62c}
+    image: ${IMAGE_EDGE_AUTH:-ghcr.io/outer-pale/edge-auth@sha256:397a39516ffb2851a529282f160bf9b166194a799733de24ffb66f3162b2f61e}
     restart: unless-stopped
     networks:
       - services
@@ -785,7 +785,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
   people:
-    image: ${IMAGE_PEOPLE:-ghcr.io/outer-pale/people@sha256:0484aeb24af5b1ebe44bdc0a3cb066f33aa6973f66f6fe05441d55a8fe884736}
+    image: ${IMAGE_PEOPLE:-ghcr.io/outer-pale/people@sha256:32748df9f3000eaf642aec24ad3192d7ada2f4970ecf9c39711ef0320356f8a3}
     restart: unless-stopped
     networks:
       - services
@@ -826,6 +826,15 @@ services:
         fluentd-request-ack: "true"
         mode: non-blocking
         tag: people
+    depends_on:
+      edge-auth:
+        condition: service_healthy
+      permissions:
+        condition: service_healthy
+      people-connector:
+        condition: service_completed_successfully
+      people-migrate:
+        condition: service_completed_successfully
     secrets:
       - source: keycloak_people_secret
         target: /run/secrets/chassis/keycloak_people_secret
@@ -840,8 +849,87 @@ services:
         source: ./platform/index.json
         target: /etc/chassis/platform/index.json
         read_only: true
+  people-migrate:
+    image: ${IMAGE_PEOPLE:-ghcr.io/outer-pale/people@sha256:32748df9f3000eaf642aec24ad3192d7ada2f4970ecf9c39711ef0320356f8a3}
+    entrypoint:
+      - /nodejs/bin/node
+    command:
+      - /app/node_modules/@outer-pale/chassis-core/bin/chassis.js
+      - migrate
+      - --service
+      - /app/src/main.ts
+      - --dir
+      - /app
+    restart: no
+    networks:
+      - services
+    depends_on:
+      pg-init-services:
+        condition: service_completed_successfully
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: 65532:65532
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 256m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
+        fluentd-async: "true"
+        fluentd-request-ack: "true"
+        mode: non-blocking
+        tag: people-migrate
+    secrets:
+      - source: people_owner
+        target: /run/secrets/chassis/db-password
+  people-connector:
+    image: ${IMAGE_INIT:-ghcr.io/outer-pale/setpiece-init@sha256:7bd4d8522912f509b1ac64d0caca7f63ae371d585f3806a80d2228461d4f5b47}
+    command:
+      - cdc-people
+      - /connect/people.json
+    restart: no
+    networks:
+      - data
+    depends_on:
+      kafka-init:
+        condition: service_completed_successfully
+      people-migrate:
+        condition: service_completed_successfully
+      connect:
+        condition: service_healthy
+    environment:
+      CONNECT_URL: http://connect:8083
+      CONNECTOR_TIMEOUT_S: "120"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    user: 65532:65532
+    read_only: true
+    tmpfs:
+      - /tmp
+    mem_limit: 64m
+    pids_limit: 256
+    logging:
+      driver: fluentd
+      options:
+        fluentd-address: tcp://127.0.0.1:${FLUENT_PORT:-24224}
+        fluentd-async: "true"
+        fluentd-request-ack: "true"
+        mode: non-blocking
+        tag: people-connector
+    volumes:
+      - type: bind
+        source: ./connect/people.json
+        target: /connect/people.json
+        read_only: true
   permissions:
-    image: ${IMAGE_PERMISSIONS:-ghcr.io/outer-pale/permissions@sha256:d781489d93f784531a3feaba15f0b7eefe993d8bdc12c36658b4f1366d53b678}
+    image: ${IMAGE_PERMISSIONS:-ghcr.io/outer-pale/permissions@sha256:341dd3adc4aad00811597c9d350ea4c371382b103a26405731754cefb217eb6d}
     restart: unless-stopped
     networks:
       - services
@@ -898,7 +986,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
   permissions-migrate:
-    image: ${IMAGE_PERMISSIONS:-ghcr.io/outer-pale/permissions@sha256:d781489d93f784531a3feaba15f0b7eefe993d8bdc12c36658b4f1366d53b678}
+    image: ${IMAGE_PERMISSIONS:-ghcr.io/outer-pale/permissions@sha256:341dd3adc4aad00811597c9d350ea4c371382b103a26405731754cefb217eb6d}
     entrypoint:
       - /nodejs/bin/node
     command:
@@ -977,7 +1065,7 @@ services:
         target: /connect/permissions.json
         read_only: true
   sample:
-    image: ${IMAGE_SAMPLE:-ghcr.io/outer-pale/sample@sha256:23c1923c189a22673c4ff11cee580b804137a5561e486ab66a06783fe52d1e07}
+    image: ${IMAGE_SAMPLE:-ghcr.io/outer-pale/sample@sha256:917c4228de02c60108bdf47e4a987613901b6539e7577233b4853e340e598649}
     restart: unless-stopped
     networks:
       - services
@@ -1042,7 +1130,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
   sample-migrate:
-    image: ${IMAGE_SAMPLE:-ghcr.io/outer-pale/sample@sha256:23c1923c189a22673c4ff11cee580b804137a5561e486ab66a06783fe52d1e07}
+    image: ${IMAGE_SAMPLE:-ghcr.io/outer-pale/sample@sha256:917c4228de02c60108bdf47e4a987613901b6539e7577233b4853e340e598649}
     entrypoint:
       - /nodejs/bin/node
     command:
@@ -1121,7 +1209,7 @@ services:
         target: /connect/sample.json
         read_only: true
   sample-sink:
-    image: ${IMAGE_SAMPLE_SINK:-ghcr.io/outer-pale/sample-sink@sha256:b0239aa19da929b8b8b229e0c15579955063ed1c45846eaa9e8818f623a592bb}
+    image: ${IMAGE_SAMPLE_SINK:-ghcr.io/outer-pale/sample-sink@sha256:9d51b83769675befea4b0713c0b9c14082bcc43c94df6b6b7cae71cadf19a865}
     restart: unless-stopped
     networks:
       - services
@@ -1174,7 +1262,7 @@ services:
         target: /etc/chassis/platform/index.json
         read_only: true
   sample-sink-migrate:
-    image: ${IMAGE_SAMPLE_SINK:-ghcr.io/outer-pale/sample-sink@sha256:b0239aa19da929b8b8b229e0c15579955063ed1c45846eaa9e8818f623a592bb}
+    image: ${IMAGE_SAMPLE_SINK:-ghcr.io/outer-pale/sample-sink@sha256:9d51b83769675befea4b0713c0b9c14082bcc43c94df6b6b7cae71cadf19a865}
     entrypoint:
       - /nodejs/bin/node
     command:

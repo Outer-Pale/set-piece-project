@@ -33,7 +33,7 @@ The `coolify` workflow runs it as Coolify does on every change: `scripts/coolify
    | --- | --- |
    | `PUBLIC_URL` | `https://auth.example.com`: where browsers reach Keycloak, and every token's issuer |
    | `ALPHA_WEB_ORIGIN` | `https://alpha.example.com`: the alpha's origin and its sign-in redirect |
-   | `IMAGE_EDGE_AUTH`, `IMAGE_PERMISSIONS`, `IMAGE_PEOPLE`, `IMAGE_SAMPLE`, `IMAGE_SAMPLE_SINK` | optional: the images to run. They default to `deploy/coolify-images.env`. To deploy a signed release, set them from its `release.json`. Don't set `IMAGE_PEOPLE` to an image built after 28 December 2026 while `compose.coolify.yaml` has no `people-migrate` service: `people` would never be ready, and the site would stay down |
+   | `IMAGE_EDGE_AUTH`, `IMAGE_PERMISSIONS`, `IMAGE_PEOPLE`, `IMAGE_SAMPLE`, `IMAGE_SAMPLE_SINK` | optional: the images to run. They default to `deploy/coolify-images.env`. To deploy a signed release, set them from its `release.json`. |
    | `ALPHA_IMAGE_TAG` | optional: `main` by default, or `sha-<commit>` |
    | `SUPPORT_CONTACT` | optional: who people should ask for help, such as `Sam Lee (sam@example.com)`. It shows as typed on every sign-in page and in the alpha's error messages. Anyone who can open the sign-in page can read it, so give only a contact you are happy to make public. Without it, no contact shows |
    | `FIRST_ADMIN` | the username of the person who becomes the organisation's first admin. See [The first admin](#the-first-admin) |
@@ -206,7 +206,7 @@ unset PASSWORD
 ### The first admin
 
 An admin manages the organisation's people in the app, and only an admin can make another one. The first comes from
-here, once the stack runs release 3's `people` image:
+here:
 
 1. Add the person, as above.
 2. In Coolify, set `FIRST_ADMIN` to their username, not their email address. Case doesn't matter.
